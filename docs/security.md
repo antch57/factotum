@@ -85,10 +85,11 @@ report carries the summary only, never secret values.
 rules and one line per pinned skill. Skill bodies and reference files load only
 on demand: one skill per brief, two reference files at most. Reading every
 candidate in full would add about 43k tokens to a run (a rough estimate: bytes
-divided by 4, measured on the Trail of Bits files at their pinned commit and on the
+divided by 4, measured on the Trail of Bits files at the reviewed commit and on the
 upstream `security-review` prompt), which is why the role is capped. The
 `sharp-edges` folder is the largest, so its references are read by topic or
-language only.
+language only. The sizes come from the Measurements table in the
+security-review-skills OpenSpec design.
 
 **Why Superpowers is not pinned.** The `superpowers` entry in the
 `claude-plugins-official` marketplace records one commit in its `source.sha`
