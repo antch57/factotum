@@ -1,15 +1,32 @@
-/* Edit these four values to restyle the site. Dark overrides are below. */
+/* Edit these values to restyle the site. Dark (the default) overrides are below. */
 :root {
-  --fct-primary: #4f46e5; /* header, links */
-  --fct-accent: #0d9488;  /* hover, highlights */
+  --fct-primary: #6d28d9; /* header, links (light scheme) */
+  --fct-accent: #c026d3;  /* hover, highlights (light scheme) */
+  --fct-bg: #0a0612;      /* page background (dark scheme) */
   --fct-radius: 0.5rem;   /* code blocks, notes, tables */
   --fct-width: 72rem;     /* page width */
 }
 
 [data-md-color-scheme="slate"] {
-  --fct-primary: #818cf8;
-  --fct-accent: #2dd4bf;
-  --md-hue: 235; /* tint of the dark background */
+  --fct-primary: #8b5cf6;
+  --fct-accent: #e879f9;
+  --md-hue: 265; /* tint of the dark background */
+  --md-default-bg-color: var(--fct-bg);
+  --md-default-bg-color--light: #140d24;
+  --md-default-bg-color--lighter: #1c1230;
+  --md-default-bg-color--lightest: #261a40;
+  --md-code-bg-color: #120a20;
+  --md-footer-bg-color: #07040d;
+  --md-footer-bg-color--dark: #05030a;
+  --md-typeset-a-color: #a78bfa; /* AA on the dark background */
+  --md-default-fg-color--lightest: rgba(167, 139, 250, 0.18); /* borders */
+  --md-default-fg-color--lighter: rgba(196, 181, 253, 0.32);
+}
+
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: #fcfaff;
+  --md-code-bg-color: #f3eefc;
+  --md-default-fg-color--lightest: rgba(109, 40, 217, 0.12);
 }
 
 [data-md-color-primary="custom"] {
@@ -19,8 +36,32 @@
   --md-typeset-a-color: var(--fct-primary);
 }
 
+[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-typeset-a-color: #a78bfa;
+}
+
 [data-md-color-accent="custom"] {
   --md-accent-fg-color: var(--fct-accent);
+}
+
+/* Subtle starfield: a few dots on the dark header and page, pure CSS. */
+[data-md-color-scheme="slate"] .md-header {
+  background-color: #0f0820;
+  background-image:
+    radial-gradient(1px 1px at 12% 30%, #e9d5ff 50%, transparent 51%),
+    radial-gradient(1px 1px at 38% 70%, #c4b5fd 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 63% 25%, #f5d0fe 50%, transparent 51%),
+    radial-gradient(1px 1px at 86% 65%, #e9d5ff 50%, transparent 51%);
+  box-shadow: 0 1px 0 rgba(167, 139, 250, 0.25);
+}
+
+[data-md-color-scheme="slate"] body {
+  background-image:
+    radial-gradient(1px 1px at 15% 20%, rgba(233, 213, 255, 0.35) 50%, transparent 51%),
+    radial-gradient(1px 1px at 70% 55%, rgba(196, 181, 253, 0.3) 50%, transparent 51%),
+    radial-gradient(1px 1px at 90% 12%, rgba(245, 208, 254, 0.3) 50%, transparent 51%),
+    radial-gradient(1px 1px at 30% 85%, rgba(233, 213, 255, 0.25) 50%, transparent 51%);
+  background-attachment: fixed;
 }
 
 .md-typeset pre > code,

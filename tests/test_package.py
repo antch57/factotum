@@ -962,7 +962,6 @@ class DocsSiteTest(unittest.TestCase):
         for palette in project["theme"]["palette"]:
             self.assertEqual(palette["primary"], "custom")
             self.assertEqual(palette["accent"], "custom")
-            self.assertIn("prefers-color-scheme", palette["media"])
         titles = [next(iter(item)) for item in project["nav"]]
         self.assertEqual(
             titles,

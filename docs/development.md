@@ -34,14 +34,14 @@ Two files control how it looks:
 
 - `docs/stylesheets/extra.css` sets the colors, corner radius and page width. Under
   `:root`, `--fct-primary` colors the header and links, `--fct-accent` colors hover and
-  highlights, `--fct-radius` rounds code blocks, notes and tables, and `--fct-width` sets the
+  highlights, `--fct-bg` is the dark page background, `--fct-radius` rounds code blocks, notes and tables, and `--fct-width` sets the
   page width. The `[data-md-color-scheme="slate"]` block holds the dark values:
   `--fct-primary`, `--fct-accent` and `--md-hue` (the tint of the dark background). Radius and
-  width have no dark override.
+  width have no dark override. The default look is a purple and black space theme.
 - `zensical.toml` sets the rest. `nav` lists the sidebar groups and the page order. Under
   `[project.theme]`, `logo` and `favicon` point at `assets/logo.svg`, and `font.text` and
-  `font.code` name the fonts. The two `[[project.theme.palette]]` entries are the light and dark
-  schemes; `media` makes each follow the system setting, and the toggle still switches by hand.
+  `font.code` name the fonts. The two `[[project.theme.palette]]` entries are the dark scheme (the default,
+  listed first) and the light scheme; the toggle switches between them.
 
 To try a color quickly, change one `--fct-primary` value in `:root` (for example `#b91c1c`),
 save, and reload the preview page. Keep `primary = "custom"` and `accent = "custom"` on both
