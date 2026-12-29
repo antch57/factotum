@@ -34,10 +34,20 @@ if git merge-base --is-ancestor "$main_sha" "$beta_sha"; then
   exit 0
 fi
 
+# merge-tree exits 1 on a conflict; keep it inside an if so set -e does not end the script.
+conflict=false
+if ! git merge-tree --write-tree "$beta_sha" "$main_sha" >/dev/null; then
+  conflict=true
+fi
+
 existing="$(gh pr list --base beta --head main --state open --json number,isCrossRepository \
   --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
 if [ -n "$existing" ]; then
   echo "::warning::beta has diverged from main; sync pull request #$existing is already open. Merge it with a merge commit."
+  if [ "$conflict" = true ]; then
+    echo "::error::main conflicts with beta; resolve sync pull request #$existing by hand."
+    exit 1
+  fi
   exit 0
 fi
 
@@ -45,3 +55,7 @@ gh pr create --base beta --head main \
   --title "chore(beta): sync main into beta" \
   --body "beta has diverged from main, so it cannot be fast-forwarded. Merge this pull request with a merge commit (not squash) to bring main into beta."
 echo "::warning::beta has diverged from main; opened a sync pull request. Merge it with a merge commit."
+if [ "$conflict" = true ]; then
+  echo "::error::main conflicts with beta; resolve the sync pull request by hand."
+  exit 1
+fi

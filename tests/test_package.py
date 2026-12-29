@@ -645,7 +645,10 @@ class PackageTest(unittest.TestCase):
             def git(*args):
                 return run("git", *args, cwd=work)
 
-            def commit(name):
+            def commit(name, files=None):
+                for rel, text in (files or {}).items():
+                    (work / rel).write_text(text)
+                    git("add", rel)
                 git("commit", "-q", "--allow-empty", "-m", name)
 
             setup(git, commit)
@@ -746,6 +749,23 @@ class PackageTest(unittest.TestCase):
         self.assertIn("chore(beta): sync main into beta", creates[0])
         self.assertIn("::warning::", result.stdout)
         self.assertIn("merge commit", result.stdout)
+
+    def test_sync_beta_fails_on_a_conflicting_divergence(self):
+        def setup(git, commit):
+            commit("add file", {"f.txt": "one\n"})
+            git("checkout", "-q", "-b", "beta")
+            commit("beta edit", {"f.txt": "beta\n"})
+            git("push", "-q", "origin", "beta")
+            git("checkout", "-q", "main")
+            commit("main edit", {"f.txt": "main\n"})
+
+        result, before, after, main, calls = self._sync_beta(setup)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error::", result.stdout)
+        self.assertIn("conflict", result.stdout)
+        self.assertEqual(before, after)
+        self.assertEqual(len([c for c in calls if c.startswith("pr create")]), 1, calls)
+        self.assertEqual([c for c in calls if c.startswith("pr merge")], [])
 
     def test_sync_beta_reuses_an_open_pull_request(self):
         result, before, after, main, calls = self._sync_beta(self._diverge, open_pr="42\n")
