@@ -392,8 +392,14 @@
   color: var(--fct-c1);
 }
 
-.fct-sl span:nth-child(2) { color: var(--fct-c2); opacity: 0; }
-.fct-sl span:nth-child(3) { color: var(--fct-c3); opacity: 0; }
+.fct-sl span:nth-child(2) { color: var(--fct-c2); }
+.fct-sl span:nth-child(3) { color: var(--fct-c3); }
+
+/* Reduced motion: list every mapping line instead of cycling them. */
+@media (prefers-reduced-motion: reduce) {
+  .fct-sl { height: auto; }
+  .fct-sl span { position: static; display: block; }
+}
 
 /* Plan first timeline. */
 .fct-tl {
@@ -520,6 +526,7 @@
   .fct-kw { animation: fct-lit1 12s infinite; }
   .fct-kp { animation: fct-lit2 12s infinite; }
   .fct-ks { animation: fct-lit3 12s infinite; }
+  .fct-sl span:nth-child(2), .fct-sl span:nth-child(3) { opacity: 0; }
   .fct-sl span:nth-child(1) { animation: fct-s1 12s infinite; }
   .fct-sl span:nth-child(2) { animation: fct-s2 12s infinite; }
   .fct-sl span:nth-child(3) { animation: fct-s3 12s infinite; }
