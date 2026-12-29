@@ -1,3 +1,4 @@
+import colorsys
 import importlib.util
 import json
 from pathlib import Path
@@ -968,6 +969,44 @@ class DocsSiteTest(unittest.TestCase):
             ["Home", "Getting started", "Concepts", "Guides", "Reference",
              "Security and help", "Project"],
         )
+        palettes = project["theme"]["palette"]
+        self.assertEqual(palettes[0]["scheme"], "slate")
+        for palette in palettes:
+            self.assertNotIn("media", palette)
+        css = (ROOT / "docs" / "stylesheets" / "extra.css").read_text()
+        colors = re.findall(r"--fct-(?:primary|accent):\s*#([0-9a-fA-F]{6})", css)
+        self.assertTrue(colors)
+        for color in colors:
+            r, g, b = (int(color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            hue = colorsys.rgb_to_hls(r, g, b)[0] * 360
+            self.assertTrue(250 <= hue <= 285, f"#{color} hue {hue:.0f}")
+
+    def test_home_is_a_landing_page(self):
+        text = (ROOT / "docs" / "index.md").read_text()
+        front = re.match(r"---\n(.*?)\n---\n", text, re.S)
+        self.assertIsNotNone(front, "docs/index.md has no front matter")
+        hidden = re.search(r"hide:\s*\n((?:\s+-\s*\w+\s*\n)+)", front.group(1) + "\n")
+        self.assertIsNotNone(hidden, "no hide list")
+        for name in ("navigation", "toc"):
+            self.assertIn(name, hidden.group(1))
+        for needle in (
+            "(getting-started.md){ .md-button .md-button--primary }",
+            "(install.md){ .md-button }",
+            "One command starts your AI lead agent, set up for the client you are working for.",
+            'class="grid cards',
+        ):
+            self.assertIn(needle, text)
+        self.assertNotIn("<script", text)
+
+    def test_overview_opens_getting_started(self):
+        config = tomllib.loads((ROOT / "zensical.toml").read_text())
+        group = next(i["Getting started"] for i in config["project"]["nav"]
+                     if "Getting started" in i)
+        self.assertEqual(group[0], "overview.md")
+        text = (ROOT / "docs" / "overview.md").read_text()
+        self.assertTrue(text.startswith("# What is Factotum"))
+        self.assertEqual(re.findall(r"^## .*$", text, re.M)[-1], "## Next steps")
+        self.assertNotIn("grid cards", text)
 
 
 class BetaChannelDocsTest(unittest.TestCase):
