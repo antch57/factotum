@@ -793,6 +793,39 @@ class LaunchTests(CoreTestCase):
             self.assertIn(flag, argv)
         self.assertEqual(Path(cwd), self.home / "factotum" / "acme")
 
+    def test_compact_window_defaults_to_150k(self):
+        folder = self.make_client("acme")
+        argv = self.command()[0]
+        self.assertIn("--autocompact", argv)
+        self.assertEqual(argv[argv.index("--autocompact") + 1], "150k")
+        self.assertNotIn("autoCompactWindow", json.loads((folder / "state" / "claude-settings.json").read_text()))
+
+    def test_a_chosen_compact_window_replaces_the_default(self):
+        folder = self.make_client("acme")
+        user, own = self.home / ".claude" / "settings.json", folder / ".claude" / "settings.json"
+        saved = {"modelSettings": {"claude-opus-5-6": {"autoCompactWindow": 300000}}}
+        auto = {"modelSettings": {"claude-opus-5-6": {"autoCompactWindow": "auto"}}}
+        for path, chosen in ((own, {"autoCompactWindow": 300000}), (user, {"autoCompactWindow": 300000}),
+                             (user, saved), (user, auto)):
+            with self.subTest(file=path.relative_to(self.home), chosen=chosen):
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(json.dumps(chosen))
+                argv = self.command()[0]
+                launch = json.loads((folder / "state" / "claude-settings.json").read_text())
+                path.unlink()
+                self.assertFalse("--autocompact" in argv, "the default was passed")
+                self.assertEqual(launch.get("autoCompactWindow"), 300000 if path == own else None)
+
+    def test_other_user_settings_keep_the_default_compact_window(self):
+        self.make_client("acme")
+        user = self.home / ".claude" / "settings.json"
+        user.parent.mkdir(exist_ok=True)
+        for text in ('{"modelSettings": {"claude-opus-5-6": {"effortLevel": "high"}}}', '{"modelSettings": []}',
+                     "[]", "not json"):
+            with self.subTest(text=text):
+                user.write_text(text)
+                self.assertTrue("--autocompact" in self.command()[0], "the default is missing")
+
     def test_a_model_with_odd_characters_is_refused(self):
         self.make_client("acme", {"model": "opus --dangerous"})
         with self.assertRaisesRegex(Exception, "invalid model"):
