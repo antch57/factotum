@@ -37,7 +37,8 @@ fails.
 Factotum starts it as:
 
 ```text
-claude [--continue] --model <model> --agents <json> --settings <state/claude-settings.json>
+claude [--continue] --model <model> [--autocompact 150k] --agents <json>
+       --settings <state/claude-settings.json>
        [--mcp-config <global .mcp.json> <client .mcp.json>] [--plugin-dir <install>/mods/factotum-bar]
        --append-system-prompt <lead prompt>
 ```
@@ -46,6 +47,7 @@ claude [--continue] --model <model> --agents <json> --settings <state/claude-set
 |---|---|
 | `--continue` | Added unless you pass `fresh`, and only when Claude Code already has a saved chat for the workspace. |
 | `--model` | The lead's `model` setting (default `sonnet`). |
+| `--autocompact` | Compacts the lead's conversation near 150k tokens. Left out when you have [chosen a size](reference/files.md#compact-window). |
 | `--agents` | One agent per role file, built from the built-in, global and client layers, with `models` applied. |
 | `--settings` | The client's `.claude/settings.json` plus the deny hook, the `plugins` setting and a status line naming the client, written to `state/claude-settings.json`. |
 | `--mcp-config` | The global `.mcp.json` and the client's, when they exist. |

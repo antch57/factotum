@@ -54,6 +54,24 @@ client.
     it, set `statusLine` in the client's own Claude settings, or set
     `status_line: false`.
 
+### Compact window
+
+Claude Code compacts (summarizes) older conversation when the context nears the
+auto-compact window. Factotum starts the lead with a window of 150k tokens
+unless you have chosen a size. To choose one:
+
+- Run `/autocompact 300k` in the session. It applies at once, and Claude Code
+  saves it in `~/.claude/settings.json` for later launches.
+- Or set `"autoCompactWindow": 300000` in the client's `.claude/settings.json`
+  for one client, or in `~/.claude/settings.json` for every session.
+
+`/autocompact` saves a size per model. Once either file holds a size for any
+model, Factotum's default is off, and models without a saved size use Claude
+Code's own default. A top-level `autoCompactWindow` covers every model.
+
+A size in the workspace's own `.claude/settings*.json` is hidden by Factotum's
+default. Set it in the client's file instead.
+
 ## Built-ins in the install
 
 These ship with Factotum and are used when neither the client nor the global
