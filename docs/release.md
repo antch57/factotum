@@ -116,6 +116,9 @@ takes deployments from `beta`, and the `stable` environment only from `main`.
 neither has required reviewers or a wait timer, and the secrets stay repository
 secrets.
 
+a third environment, `docs`, is used by the pages deploy of the docs site and
+allows deployments from `main` and `beta`.
+
 the maintainer sets the environments up once. github creates a missing
 environment on first use, but without the branch policy, so run these with
 repository admin rights (the first command is safe to repeat; the second fails
