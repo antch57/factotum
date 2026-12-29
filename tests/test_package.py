@@ -506,6 +506,29 @@ class PackageTest(unittest.TestCase):
         guard = before[before.rindex("      - name:"):]
         self.assertIn("if: github.ref == 'refs/heads/beta'", guard)
 
+    def test_sync_beta_workflow_runs_after_main_release_runs_only(self):
+        path = ROOT / ".github" / "workflows" / "sync-beta.yml"
+        self.assertTrue(path.exists())
+        workflow = path.read_text()
+        self.assertIn("name: Sync beta", workflow)
+        self.assertIn("  workflow_run:\n    workflows: [Release]\n    types: [completed]\n"
+                      "    branches: [main]\n", workflow)
+        self.assertIn("  workflow_dispatch:\n", workflow)
+        self.assertIn("if: github.event_name == 'workflow_dispatch' || "
+                      "(github.event.workflow_run.conclusion == 'success' && "
+                      "github.event.workflow_run.event == 'push')", workflow)
+        self.assertIn("concurrency:\n  group: sync-beta\n  cancel-in-progress: false\n", workflow)
+        self.assertIn("permissions:\n  contents: read\n", workflow)
+        self.assertIn("fetch-depth: 0", workflow)
+        token = "${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}"
+        self.assertIn("token: " + token, workflow)
+        self.assertIn("GH_TOKEN: " + token, workflow)
+        self.assertIn('git config user.name "github-actions[bot]"', workflow)
+        self.assertIn('git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
+                      workflow)
+        self.assertIn("run: bash scripts/sync_beta.sh origin", workflow)
+        self.assertNotIn("antch57", workflow)
+
     def _sync_beta(self, setup, open_pr="", reject_beta=False):
         """Run sync_beta.sh in a clone of a temp bare origin; setup(git, work) shapes main and beta."""
         script = ROOT / "scripts" / "sync_beta.sh"
