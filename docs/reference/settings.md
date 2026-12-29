@@ -53,9 +53,9 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
     `bar` adds `--plugin-dir` for the bar's mod and sets `FACTOTUM_BAR` for the
     session. The bar needs Claude Code mods (2.1.287 or later; Factotum already
     requires 2.1.295). The corner needs Claude Code 2.1.331 or later. On 2.1.295
-    to 2.1.330 the bar stays the row above the prompt. Claude Code's own switches that turn off hooks or mods,
-    such as `disableAllHooks` or a managed policy that allows only managed mods,
-    also stop the bar. The status line still names the client. See
+    to 2.1.330 the bar stays the row above the prompt. Claude Code's own
+    switches that turn off hooks or mods, such as `disableAllHooks` or a managed
+    policy that allows only managed mods, also stop the bar. The status line still names the client. See
     [Harnesses](../harness.md).
 
     To turn the bar off for one client, set `bar` to `false` in that client's

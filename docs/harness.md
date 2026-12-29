@@ -86,7 +86,8 @@ The bar has two placements. It never shows in both at once.
 
 The row steps aside while the corner shows. Nothing shows while a picker or
 help screen is open: the corner is not drawn then, and the row stays hidden
-until the corner returns.
+until the corner returns. If the session leaves fullscreen (for example with
+`/tui default`), the row comes back.
 
 The bar runs `check` once when the session starts and then about every 60
 seconds. It never runs two checks at once, and each check ends within 25

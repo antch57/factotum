@@ -83,14 +83,14 @@ export function register(on) {
       if (summary && left.length + 1 + summary.length <= room) {
         cell = Box({
           flexDirection: 'row',
-          children: [Text({ children: [left] }), Text({ children: [' '] }), Text({ dimColor: true, children: [summary] })],
+          children: [Text({ children: [left] }), Box({ marginLeft: 1, children: [Text({ dimColor: true, children: [summary] })] })],
         })
       } else if (left.length <= room) {
         cell = Box({ flexDirection: 'row', children: [Text({ children: [left] })] })
       }
     }
     const shown = cell !== null
-    if (shown !== cornerShown) {
+    if (e.surface === 'terminal' && shown !== cornerShown) {
       cornerShown = shown
       try {
         $.ui.invalidate('ui.render').catch(() => {})
@@ -101,7 +101,7 @@ export function register(on) {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (!bar) return next(e)
-    if (cornerShown && e.surface === 'terminal') return next(e)
+    if (cornerShown && e.surface === 'terminal' && e.viewport.isFullscreen) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const right = connectorText(bar.connectors, states)
     const children = [Box({ flexShrink: 0, children: [Text({ children: ['factotum: ' + bar.client] })] })]

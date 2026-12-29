@@ -80,8 +80,12 @@ test('fullscreen corner draws the summary and the row steps aside', async ($, on
   expect((await ui.find({ type: 'Text', text: summary }))?.text).toBe(summary)
   await ui.unmount()
 
-  ui = await $.ui.mount(ROW)
+  ui = await $.ui.mount({ ...ROW, viewport: { columns: 120, rows: 30, isFullscreen: true } })
   expect(await texts(ui)).toEqual([undefined, undefined])
+  await ui.unmount()
+
+  ui = await $.ui.mount({ ...ROW, viewport: { columns: 120, rows: 30, isFullscreen: false } })
+  expect((await texts(ui))[0]).toBe('factotum: acme')
   await ui.unmount()
 })
 
