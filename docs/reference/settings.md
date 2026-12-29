@@ -26,7 +26,7 @@ client file; "both" means either, with the client overriding the global.
 | `models` | both, merged per role | see below | Model per role group. | `{"security": "opus"}` |
 | `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false}` | Which installed plugins are on or off in the lead's session. The two plugins the groups rely on are off by default. | `{"some-plugin@market": true}` |
 | `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns off Factotum's line and its note; a client's own `statusLine` is still passed through. | `false` |
-| `bar` | both | `true` | Show the Factotum bar, a row above the prompt in Claude Code with `factotum: <client>` at the left and the connectors with their state (`ok`, `reauth`, `not connected`) at the right. `false` loads neither the bar nor its `FACTOTUM_BAR` variable. | `false` |
+| `bar` | both | `true` | Show the Factotum bar in Claude Code: the bottom-right corner beside the prompt in fullscreen, otherwise a row above the prompt with `factotum: <client>` at the left and the connectors with their state (`ok`, `reauth`, `not connected`) at the right. `false` loads neither the bar nor its `FACTOTUM_BAR` variable. | `false` |
 | `blocked_owners` | both, union | `[]` | GitHub owners nobody may touch. | `["blockedco"]` |
 | `guard_allow` | both, union | `[]` | Connector tools the [outward guard](../concepts/outward-guard.md) lets through without asking. Each starts with `mcp__`; `*` matches anything. | `["mcp__memory__save"]` |
 
@@ -53,9 +53,10 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
 
     `bar` adds `--plugin-dir` for the bar's mod and sets `FACTOTUM_BAR` for the
     session. The bar needs Claude Code mods (2.1.287 or later; Factotum already
-    requires 2.1.295). Claude Code's own switches that turn off hooks or mods,
-    such as `disableAllHooks` or a managed policy that allows only managed mods,
-    also stop the bar. The status line still names the client. See
+    requires 2.1.295). The corner needs Claude Code 2.1.331 or later. On 2.1.295
+    to 2.1.330 the bar stays the row above the prompt. Claude Code's own
+    switches that turn off hooks or mods, such as `disableAllHooks` or a managed
+    policy that allows only managed mods, also stop the bar. The status line still names the client. See
     [Harnesses](../harness.md).
 
     To turn the bar off for one client, set `bar` to `false` in that client's

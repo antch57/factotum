@@ -69,10 +69,29 @@ variable `FACTOTUM_BAR` for the session. It is a JSON object with:
 - `check`: the command that asks for the connectors' states, `factotum.py
   connector-state <client>`, with the running Python.
 
-The bar draws a row above the prompt: `factotum: <client>` at the left and
-`connectors:` at the right, with each name followed by its state. It runs
-`check` once when the session starts and then about every 60 seconds. It never
-runs two checks at once, and each check ends within 25 seconds.
+The bar has two placements. It never shows in both at once.
+
+- **The corner.** In the fullscreen terminal (`/tui fullscreen`), the bar is a
+  cell at the bottom right, beside the prompt. It shows `factotum: <client>`
+  and a short summary, such as `2 ok, jira reauth`: the number of connected
+  connectors, then up to two names that need attention with their words, then
+  ` +N more` if more need attention. When the terminal is too narrow for the
+  summary, the corner shows only `factotum: <client>`. When it is too narrow for
+  that, the corner hides. The corner needs Claude Code 2.1.331 or later. On an
+  older version it never shows.
+- **The row.** Above the prompt: `factotum: <client>` at the left and
+  `connectors:` at the right, with each name followed by its state. It shows on
+  the main screen, with a screen reader on, on an older Claude Code, and when
+  the corner has no room.
+
+The row steps aside while the corner shows. Nothing shows while a picker or
+help screen is open: the corner is not drawn then, and the row stays hidden
+until the corner returns. If the session leaves fullscreen (for example with
+`/tui default`), the row comes back.
+
+The bar runs `check` once when the session starts and then about every 60
+seconds. It never runs two checks at once, and each check ends within 25
+seconds.
 
 The check asks Claude Code for the connectors' MCP status without a model
 request, with hooks off and no saved session. It prints only names and words:
@@ -80,6 +99,13 @@ request, with hooks off and no saved session. It prints only names and words:
 `not connected`. Any other status, and any failure, shows the name alone. The
 check writes no file. If mods are off in Claude Code, the bar does not show;
 the status line still names the client. Set `bar: false` to turn the bar off.
+
+To see both placements, use a client with a connector that fails to start (for
+example a `broken` server in its `.mcp.json`). Run `factotum <client>`, then
+`/tui fullscreen`, and wait about a minute: the corner shows `factotum: <client>`
+with the summary, and no row sits above the prompt. Narrow the terminal until
+the corner hides, and the row comes back. To see the row on the main screen,
+quit and start again with `CLAUDE_CODE_NO_FLICKER=0 factotum <client>`.
 
 You can also install the repository as a Claude Code plugin; see
 [Use as a plugin](guides/plugin.md).
