@@ -43,7 +43,7 @@ and any tool limits) and a body that says what the group does.
 | `build` | Builds exactly one `tasks.md` task, test first, with one commit | Its worktree | `sonnet` | An approved task is ready |
 | `review` | Reviews a branch and ranks findings by severity | Nothing | `sonnet` | A change is finished and needs a second look |
 | `research` | Looks things up in code, git, connectors and the web | Nothing | `sonnet` | A question needs sourced facts |
-| `security` | Finds exploitable risks and suggests mitigations | Nothing | `sonnet` | Work touches secrets, trust boundaries or user data |
+| `security` | Finds exploitable risks and suggests mitigations, using capped, pinned review skills and local scans | Nothing | `sonnet` | Work touches secrets, trust boundaries or user data |
 | `docs` | Writes docs checked against the code | Docs paths in its brief | `haiku` | Docs or a README need writing or fixing |
 | `triage` | Reproduces and classifies a report, then recommends a next step | Nothing (it may run repro commands) | `haiku` | An incoming report is vague or unranked |
 

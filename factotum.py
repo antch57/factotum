@@ -5,6 +5,7 @@ Usage:
   factotum.py                                      List clients
   factotum.py [--harness <name>] <client> [fresh]  Start the lead in the client's workspace
   factotum.py [--harness <name>] config <client>   Every setting, its value and source
+  factotum.py setup                                Check the relied-on plugins and openspec; install plugins (asks)
   factotum.py client --new <name> | --edit <name> [file] | --delete <name> | --list
   factotum.py hook <client> | hook-auto           PreToolUse owner deny (reads the payload on stdin)
   factotum.py --help | --version
@@ -13,6 +14,7 @@ Settings live in two files, the only locations:
   ~/.factotum/factotum.settings.json                  global
   ~/.factotum/clients/<client>/factotum.settings.json one client (wins over global)
 """
+import hashlib
 import json
 import os
 import re
@@ -27,7 +29,7 @@ NAME = "factotum"
 SETTINGS_FILE = NAME + ".settings.json"
 NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
-RESERVED = {"client", "config", "fresh", "hook", "hook-auto", "help", "version"}
+RESERVED = {"client", "config", "fresh", "hook", "hook-auto", "help", "setup", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "status_line")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
@@ -36,6 +38,10 @@ PROTECTED = "Factotum settings are changed by the user in their own terminal (fa
 WARNED = set()
 GLOBAL_ONLY = {"workspaces"}
 CLIENT_ONLY = {"workspace"}
+RELIED_PLUGINS = {
+    "superpowers@claude-plugins-official": ("anthropics/claude-plugins-official", ("design", "build", "review")),
+    "sharp-edges@trailofbits": ("trailofbits/skills", ("security",))}
+OPENSPEC_INSTALL = "npm install -g @fission-ai/openspec@latest"
 DEFAULT_MODELS = {"design": "opus", "build": "sonnet", "review": "sonnet", "security": "sonnet",
                   "docs": "haiku", "triage": "haiku", "research": "sonnet"}
 
@@ -135,7 +141,8 @@ def resolve(client, harness_flag=None):
     rows.append(("workspace",) + nearest("workspace", default))
     rows.append(("model",) + nearest("model", "sonnet"))
     rows.append(("status_line",) + nearest("status_line", True))
-    for key, builtin in (("models", DEFAULT_MODELS), ("plugins", {"*": False})):
+    plugin_defaults = dict({"*": False}, **{key: False for key in RELIED_PLUGINS})
+    for key, builtin in (("models", DEFAULT_MODELS), ("plugins", plugin_defaults)):
         merged = {name: (value, "built-in") for name, value in builtin.items()}
         for name, data in layers:
             merged.update({entry: (value, name) for entry, value in data.get(key, {}).items()})
@@ -201,28 +208,64 @@ def plugin_install_path(plugin):
         entries = {}
     for key, versions in sorted(entries.items()):
         if key.partition("@")[0] == plugin:
-            for entry in versions or []:
-                if entry.get("installPath") and Path(entry["installPath"]).is_dir():
+            for entry in versions if isinstance(versions, list) else []:
+                if isinstance(entry, dict) and entry.get("installPath") and Path(entry["installPath"]).is_dir():
                     return Path(entry["installPath"])
     found = sorted(claude.glob("cache/*/%s/*/" % plugin))
     return found[-1] if found else None
 
 
-SKILL_REF = re.compile(r"\{skill:([\w.-]+):([\w.-]+)\}")
+SKILL_REF = re.compile(r"\{skill:(\w[\w.-]*):(\w[\w.-]*)(?:@sha256-([0-9a-f]{64}))?\}")
+
+
+def skill_digest(folder):
+    """SHA-256 over every file under a skill folder (path, length, bytes); None if it holds a non-regular entry."""
+    folder = Path(folder)
+    digest = hashlib.sha256()
+    try:
+        entries = sorted(folder.rglob("*"), key=lambda p: p.relative_to(folder).as_posix())
+        for entry in entries:
+            if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                return None
+            if entry.is_dir():
+                continue
+            data = entry.read_bytes()
+            digest.update(b"%s\0%d\0" % (entry.relative_to(folder).as_posix().encode("utf-8", "surrogateescape"), len(data)))
+            digest.update(data)
+    except (OSError, ValueError):
+        return None
+    return digest.hexdigest()
 
 
 def render_skill_refs(text):
-    """Turn {skill:<plugin>:<skill>} into an instruction to read that skill's SKILL.md from disk."""
+    """Turn {skill:<plugin>:<skill>[@sha256-<digest>]} into an instruction to read that skill's SKILL.md from disk."""
+    relied = {key.partition("@")[0] for key in RELIED_PLUGINS}
+
     def one(match):
-        plugin, skill = match.groups()
+        plugin, skill, pin = match.groups()
         root = plugin_install_path(plugin)
         path = root / "skills" / skill / "SKILL.md" if root else None
         if path and path.is_file():
+            if pin and skill_digest(path.parent) != pin:
+                return ("the %s `%s` skill (installed copy is not the reviewed version, expected sha256 `%s`: "
+                        "do not read or use it; say so in your report and follow the rest of this brief)"
+                        % (plugin, skill, pin[:12]))
             return ("the %s `%s` skill: read `%s` and follow it "
                     "(files it mentions sit next to it)" % (plugin, skill, path))
-        return ("the %s `%s` skill (not available here: say so in your report and "
-                "follow the rest of this brief)" % (plugin, skill))
+        hint = "the user can install it with `factotum setup`; " if plugin in relied else ""
+        return ("the %s `%s` skill (not available here: %ssay so in your report and "
+                "follow the rest of this brief)" % (plugin, skill, hint))
     return SKILL_REF.sub(one, text)
+
+
+def builtin_pins():
+    """Every {skill:<plugin>:<skill>@sha256-<pin>} in the built-in roles, as {(plugin, skill): pin}."""
+    pins = {}
+    for path in sorted((Path(__file__).parent / "sub_agents").glob("*.md")):
+        for plugin, skill, pin in SKILL_REF.findall(path.read_text()):
+            if pin:
+                pins[(plugin, skill)] = pin
+    return pins
 
 
 def agents_json(client):
@@ -331,10 +374,12 @@ def write_launch_settings(client):
     hooks["PreToolUse"] = hooks.get("PreToolUse", []) + [{"matcher": "*", "hooks": [
         {"type": "command", "command": command, "timeout": 5, "onFailure": "block"}]}]
     data["hooks"] = {event: groups for event, groups in hooks.items() if groups}
-    plugins = {key[len("plugins."):]: value for key, value, _ in resolve(client) if key.startswith("plugins.")}
+    own = data.get("enabledPlugins") or {}
+    plugins = {key[len("plugins."):]: value for key, value, source in resolve(client)
+               if key.startswith("plugins.") and not (source == "built-in" and key[len("plugins."):] in own)}
     star = plugins.pop("*", None)
     enabled = {key: star for key in installed_plugins()} if star is not None else {}
-    enabled.update(data.get("enabledPlugins") or {})
+    enabled.update(own)
     enabled.update(plugins)
     if enabled:
         data["enabledPlugins"] = dict(sorted(enabled.items()))
@@ -503,6 +548,94 @@ def delete_client(name):
     return 0
 
 
+def read_json(path):
+    """A JSON file as a dict, or {} when it is missing or unreadable."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def openspec_line():
+    """The setup status line for the openspec CLI, and whether it was found."""
+    try:
+        done = subprocess.run(["openspec", "--version"], capture_output=True, text=True, timeout=5)
+        version = done.stdout.strip().splitlines()[0] if done.returncode == 0 and done.stdout.strip() else ""
+    except (OSError, subprocess.SubprocessError, IndexError):
+        version = ""
+    if not version:
+        return "openspec: not found; install Node 22.20+ and run: %s" % OPENSPEC_INSTALL
+    if version.split(".")[0] != "2":
+        return "openspec: %s (Factotum is tested with 2.x)" % version
+    return "openspec %s" % version
+
+
+def setup_command():
+    """Report the relied-on plugins and openspec; with a yes on a terminal, install the missing plugins."""
+    root = Path.home() / ".claude" / "plugins"
+    installed = read_json(root / "installed_plugins.json").get("plugins", {})
+    installed = installed if isinstance(installed, dict) else {}
+    markets = read_json(root / "known_marketplaces.json")
+    missing = []
+    for key, (source, groups) in RELIED_PLUGINS.items():
+        name = key.partition("@")[0]
+        listed = installed.get(key)
+        entry = listed[0] if isinstance(listed, list) and listed and isinstance(listed[0], dict) else {}
+        used = "used by " + ", ".join(groups)
+        if isinstance(listed, list) or plugin_install_path(name):
+            version, commit = entry.get("version"), str(entry.get("gitCommitSha") or "")[:7]
+            detail = " ".join(part for part in (version, "(%s)" % commit if commit else "") if part)
+            print("%s: installed %s, %s" % (name, detail, used) if detail else "%s: installed, %s" % (name, used))
+        else:
+            print("%s: missing, %s" % (name, used))
+            missing.append(key)
+    print(openspec_line())
+    if missing:
+        commands = []
+        for source in dict.fromkeys(RELIED_PLUGINS[key][0] for key in missing):
+            market = [k for k in missing if RELIED_PLUGINS[k][0] == source][0].partition("@")[2]
+            if market not in markets:
+                commands.append(["claude", "plugin", "marketplace", "add", source])
+        commands += [["claude", "plugin", "install", key] for key in missing]
+        print("\nSetup would run:")
+        for command in commands:
+            print("  " + " ".join(command))
+        print("They write to ~/.claude/plugins and fetch from GitHub. `claude plugin install` also enables a "
+              "plugin at user scope, so plain `claude` sessions will load it; Factotum sessions keep it off by "
+              "default and the groups read it from disk. The marketplace tracks upstream HEAD; the reviewed "
+              "sharp-edges commit is c8b8821, and its content is checked after install.")
+        if not sys.stdin.isatty():
+            print("Setup needs a terminal; nothing was installed.")
+            return 1
+        try:
+            answer = input("Install now (this also enables the plugins for plain claude)? [y/N] ")
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+            print()
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Nothing was installed.")
+            return 0
+        for command in commands:
+            done = subprocess.run(command)
+            if done.returncode != 0:
+                print("%s failed with exit code %d." % (" ".join(command), done.returncode))
+                return done.returncode
+    code = 0
+    for (plugin, skill), pin in builtin_pins().items():
+        base = plugin_install_path(plugin)
+        digest = skill_digest(base / "skills" / skill) if base else None
+        if base is None:
+            continue
+        if digest == pin:
+            print("%s: verified (sha256 %s)" % (plugin, pin[:12]))
+        else:
+            print("%s: installed copy is not the reviewed version. It is installed but Factotum will not use it; "
+                  "remove it with: claude plugin uninstall %s@trailofbits" % (plugin, plugin))
+            code = 1
+    return code
+
+
 def client_command(args):
     """Run `client --new|--edit|--delete|--list`; return the exit code."""
     try:
@@ -661,6 +794,8 @@ def main(argv):
         return 0
     if (args[0] == "hook" and len(args) == 2) or (args[0] == "hook-auto" and len(args) == 1):
         return run_guard(args[1] if len(args) == 2 else None)
+    if args[0] == "setup" and len(args) == 1:
+        return setup_command()
     if args[0] == "client":
         return client_command(args[1:])
     if args[0] == "config" and len(args) == 2:
@@ -675,7 +810,10 @@ def main(argv):
         return 0
     if args[0] not in RESERVED and (len(args) == 1 or (len(args) == 2 and args[1] == "fresh")):
         return launch(args[0], len(args) == 2, harness)
-    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client>", file=sys.stderr)
+    if args[0] == "setup":
+        print("usage: factotum.py setup (takes no arguments)", file=sys.stderr)
+        return 2
+    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | setup", file=sys.stderr)
     return 2
 
 

@@ -2,6 +2,18 @@
 
 Ways to install Factotum, keep it current, and remove it.
 
+## Prerequisites
+
+- [Claude Code](https://claude.com/claude-code) 2.1.295 or later, the harness
+  Factotum starts.
+- OpenSpec, the `openspec` CLI, on Node 22.20 or later:
+  `npm install -g @fission-ai/openspec@latest`. Factotum is tested with OpenSpec 2.x.
+  Only the design group needs it, and it stops and reports when it is missing.
+- Python 3 and Git.
+
+Factotum never runs `npm` itself. Install OpenSpec yourself, then run
+`factotum setup` (see [Commands](reference/commands.md#setup)).
+
 ## Choose an installation mode
 
 | Mode | Install with | You get |
@@ -21,6 +33,16 @@ brew upgrade <owner>/tap/factotum     # later, to move to a new release
 The formula installs the released archive and links `factotum` and `fct` onto
 your `PATH`. It depends on `gh`, `git` and `python`, and on macOS. Once the tap
 is tapped, `brew install fct` also works, because the tap carries an alias.
+
+After installing, run the setup check once:
+
+```sh
+factotum setup
+```
+
+It reports the two relied-on plugins (Superpowers and sharp-edges) and the
+`openspec` CLI. If a plugin is missing, it prints the exact `claude plugin`
+commands and asks before running them. It needs a terminal to ask.
 
 The harness CLI is a separate install. After an upgrade, relaunch your sessions.
 
@@ -59,6 +81,8 @@ git clone https://github.com/<owner>/<repo>.git ~/code/factotum
 cd ~/code/factotum
 ./install.sh
 ```
+
+Install the same [prerequisites](#prerequisites) and run `factotum setup` after `./install.sh`.
 
 The installer:
 
@@ -123,4 +147,5 @@ factotum                # lists your clients
 The repository can also be used as a plugin. See [Use as a plugin](guides/plugin.md)
 for what that does and does not load. The Homebrew or source install is the
 recommended way to run Factotum, because only it gives you the launcher and
-client folders.
+client folders. The plugin install has no setup step; `factotum setup` belongs
+to the launcher install.

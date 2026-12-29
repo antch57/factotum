@@ -15,6 +15,7 @@ A goal needs a proposal, design, specs and tasks before anything is built.
 ## How
 
 - Work out the design with {skill:superpowers:brainstorming}, then write the change: `openspec new change <change>`, then `openspec instructions <artifact> --change <change>` for proposal, specs, design and tasks, then `openspec validate <change>`, fixing what it reports.
+- If `openspec` is not on `PATH`, stop: do not write a change folder by hand. Report that the user needs `npm install -g @fission-ai/openspec@latest` (or `factotum setup` to check), and end with `RESULT: failed`.
 - Where brainstorming says to invoke `superpowers:writing-plans` (or any other superpowers skill), write the change this way instead: superpowers skills are read from disk here, never loaded as skills.
 - Brainstorming's "human partner" is the lead: put what you would ask them in your `RESULT: questions` list. You cannot talk to the user directly, so put open points as numbered questions.
 - Clarify the goal, constraints, non-goals, and affected users. Reuse existing patterns before inventing new ones. Surface tradeoffs and open decisions before implementation starts.
