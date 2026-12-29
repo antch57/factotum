@@ -6,6 +6,29 @@ Releases are cut by [semantic-release](https://semantic-release.gitbook.io) from
 Conventional Commits; nothing is tagged by hand and no release pull request is
 opened.
 
+## Two channels
+
+| Channel | Branch | Version form | What a release is |
+|---|---|---|---|
+| Stable | `main` | `X.Y.Z` | A tag, a GitHub Release, and a release commit that updates `VERSION`, the plugin manifests and `CHANGELOG.md` |
+| Beta | `beta` | `X.Y.Z-beta.N` | A tag and a GitHub prerelease only; no commit, no `CHANGELOG.md` entry, no change to `VERSION` or the manifests |
+
+Work flows feature branch -> `beta` -> `main`:
+
+1. **Feature pull requests target `beta`** and are merged by **squash**, so each
+   one becomes a single Conventional Commit on `beta`. Every release-worthy
+   commit on `beta` cuts the next `X.Y.Z-beta.N` (for example `0.2.0-beta.1`,
+   then `0.2.0-beta.2`).
+2. **Promote `beta` to `main` with a pull request merged by a merge commit**
+   (never squash or rebase), so the commits that were already released as
+   betas keep their identity and the promotion is a clean merge. The release
+   on `main` then cuts the stable `X.Y.Z` from those commits.
+3. **Hotfixes** go straight to `main` as a pull request, also by merge commit.
+   After the stable release, `sync-beta.yml` brings the fix into `beta`.
+
+`beta` is for trying changes before they are stable; nothing else about a beta
+release differs from a stable one, and stable releases never come from `beta`.
+
 ## The baseline
 
 A new repository starts at version `0.0.0` in `VERSION` and both plugin
@@ -16,7 +39,7 @@ Nothing else is ever tagged by hand.
 
 ## Releases
 
-Every push to `main` runs `.github/workflows/release.yml`:
+Every push to `main` or `beta` runs `.github/workflows/release.yml`:
 
 1. **Tests.** The workflow runs `scripts/package.py --check`, the unit tests,
    `bash -n` on the shell scripts and a JSON check.
@@ -29,7 +52,11 @@ Every push to `main` runs `.github/workflows/release.yml`:
    - `!` or a `BREAKING CHANGE:` footer -> MAJOR
    - other types, such as `docs`, `chore`, `ci`, `refactor` and `test`, do not release
 
-   When something is release-worthy it writes the new version into `VERSION`,
+   On `beta` the workflow first rewrites `.releaserc.json` with
+   `python3 scripts/release_config.py --branch beta --output .releaserc.json`
+   so the changelog and git-commit plugins are left out: a beta release only
+   tags, builds the archives and publishes a prerelease. The rest of this step
+   describes `main`. When something is release-worthy it writes the new version into `VERSION`,
    `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` (through
    `python3 scripts/release_version.py --set <version>`; the three must stay at
    the same `MAJOR.MINOR.PATCH`), builds the `.tar.gz` and `.zip` archives,
@@ -39,41 +66,85 @@ Every push to `main` runs `.github/workflows/release.yml`:
 3. **Homebrew tap pull request.** After a release the `homebrew` job downloads
    the tarball, computes its SHA-256 and opens a pull request in
    `<owner>/homebrew-tap` (the owner of the repository that released) that
-   updates `factotum.rb`, and adds the alias
+   updates the formula for the channel (see [Homebrew formulas](#homebrew-formulas)),
+   and adds the alias
    symlink `Aliases/fct` -> `../factotum.rb` when it is missing, so
-   `brew install fct` installs Factotum. It needs a fine-grained
+   `brew install fct` installs the stable Factotum. It needs a fine-grained
    `HOMEBREW_TAP_TOKEN` secret with Contents and Pull requests read/write on
    that repository; no token is stored in the repository. Once the tap pull
    request is merged, `brew upgrade factotum` picks the release up.
 
-If `main` is protected, let the Actions bot push the release commit, or add a
-`RELEASE_TOKEN` secret (a token that may push to `main`); the workflow uses it
-in place of `GITHUB_TOKEN` when it is set. The tap job runs once per release: from
-the release event when `RELEASE_TOKEN` made the release, otherwise from the push
-run.
+The tap job runs once per release: from the release event when `RELEASE_TOKEN`
+made the release, otherwise from the push run.
+
+## Keeping `beta` in sync
+
+After each successful push-triggered `Release` run on `main`,
+`.github/workflows/sync-beta.yml` runs `scripts/sync_beta.sh`; you can also run
+it by hand with **Run workflow**. It compares `beta` with `main` and never
+forces anything:
+
+- `beta` missing, or already equal to `main`: nothing to do.
+- `beta` behind `main` (the usual case after a promotion or a hotfix): a plain
+  push fast-forwards `beta` to `main`. If the push is rejected the script fails
+  and does not retry.
+- `beta` ahead of `main`: nothing to do.
+- Diverged: it opens a pull request with base `beta` and head `main` titled
+  `chore(beta): sync main into beta`, or reuses the one already open. Merge it
+  with a **merge commit**; the next run finds `beta` ahead or equal.
+
+## Branch rulesets and `RELEASE_TOKEN`
+
+The maintainer applies two branch rulesets with
+`bash openspec/changes/beta-release-channel/branch-protection.sh <owner>/<repo>`
+(never run by the build or by CI), after the remote `beta` branch exists.
+Both forbid deleting the branch and force pushes, and require a pull request
+and the `validate` status check. `main` allows only merge commits; `beta`
+allows squash and merge commits (merge commits are for the sync pull request).
+The Repository admin role bypasses both rulesets.
+
+Once the rulesets are on, the `RELEASE_TOKEN` secret is required. It must be
+the owner's fine-grained token with Contents and Pull requests read/write on
+this repository, so that the release commit on `main` and the fast-forward of
+`beta` can bypass the rules. `release.yml` and `sync-beta.yml` use it in place
+of `GITHUB_TOKEN` when it is set; before the rulesets exist, the default token
+is enough. Tags are not covered by these rulesets.
 
 Run the packaging checks locally (never run semantic-release by hand):
 
 ```sh
 python3 scripts/package.py --check
-python3 scripts/package.py --check --tag v0.0.0
+python3 scripts/package.py --check --tag "v$(cat VERSION)"
 python3 scripts/package.py --output-dir dist
 ```
 
 If the GitHub Release is already published but the Homebrew job needs a retry,
 use the `release.yml` **Run workflow** action and enter the existing
-`release_tag` (for example, `v0.1.0`), run from `main`. That path downloads only that tagged
+`release_tag` (for example, `v0.1.0` or `v0.2.0-beta.1`), run from `main`. That path downloads only that tagged
 asset and opens or updates the formula pull request.
 
-## Homebrew formula
+## Homebrew formulas
 
-`factotum.rb` in this repository is only the seed for the tap: the workflow
-copies it to `<owner>/homebrew-tap/factotum.rb` when the tap has none, then
-rewrites its `url`, `homepage` and checksum on every release from the
-repository that made the release (the `OWNER/REPO` in the seed is a
-placeholder). The formula is excluded from
-the release archives because it belongs in the tap. It installs the archive
-under `libexec`, exposes `bin/factotum` and the `fct` alias, and its `test`
-block checks that `factotum --version` prints `Factotum`. For a local checksum of an archive built
+`factotum.rb` and `factotum@beta.rb` in this repository are only seeds for the
+tap: the workflow copies each to `<owner>/homebrew-tap/` when the tap lacks it,
+then rewrites its `url`, `homepage` and checksum from the repository that made
+the release (the `OWNER/REPO` in the seeds is a placeholder). The formulas are
+excluded from the release archives because they belong in the tap. Each
+installs the archive under `libexec`, exposes `bin/factotum` and the `fct`
+alias, and its `test` block checks that `factotum --version` prints `Factotum`
+and that `fct --version` prints the same output.
+
+Releases route by channel (`scripts/update_homebrew_formula.py --targets`):
+
+| Release | Formulas updated in the tap pull request |
+|---|---|
+| Beta `X.Y.Z-beta.N` | `factotum@beta.rb` only |
+| Stable `X.Y.Z` | `factotum.rb` and `factotum@beta.rb` (so a beta user is never behind stable) |
+
+The two formulas declare `conflicts_with` each other, because both install
+`factotum` and `fct`; see [Install and update](install.md) for switching. The
+live `factotum.rb` in the tap needs the matching `conflicts_with
+"factotum@beta"` and `fct` assertion added once by hand, because the workflow
+only rewrites its `url`, `homepage` and checksum. For a local checksum of an archive built
 from the same commit, use `shasum -a 256 dist/factotum-<version>.tar.gz`; the
 tap update verifies the downloaded release asset on its own.

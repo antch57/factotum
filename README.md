@@ -18,7 +18,9 @@ brew install <owner>/tap/factotum
 ```
 
 Once the tap is tapped, `brew install fct` works too: the tap carries an alias.
-Factotum is MIT licensed.
+To try prereleases, install the beta formula `factotum@beta` instead (it
+conflicts with the stable one); see [Install and update](docs/install.md) for
+switching between them. Factotum is MIT licensed.
 
 (No Homebrew? Clone the repository and run `./install.sh`; see
 [Install and update](docs/install.md).)

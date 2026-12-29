@@ -24,9 +24,13 @@ environment, `pip install zensical` then `zensical serve`.
 
 ## Branches and commits
 
-- Branch from the current `main` and never work on `main` directly. Name the
-  branch with a type prefix and a short scope: `feat/`, `fix/`, `chore/`,
-  `docs/`, `refactor/`, `test/`, `build/`, `ci/`, `perf/` or `revert/`.
+- Branch from the current `beta` and open your pull request against `beta`; it
+  is merged by squash and released as a beta (`X.Y.Z-beta.N`). `main` takes
+  only promotions from `beta` and hotfixes, both merged by merge commit, and
+  `beta` is resynced from `main` automatically. Never work on `beta` or `main`
+  directly. Name the branch with a type prefix and a short scope: `feat/`,
+  `fix/`, `chore/`, `docs/`, `refactor/`, `test/`, `build/`, `ci/`, `perf/` or
+  `revert/`.
 - Write [Conventional Commits](https://www.conventionalcommits.org/):
   `type(scope): subject`, with an imperative, concise subject. semantic-release
   reads these titles to pick the next version, so the type matters: `feat`

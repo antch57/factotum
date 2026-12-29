@@ -732,6 +732,52 @@ class DocsSiteTest(unittest.TestCase):
             self.assertTrue((ROOT / "docs" / page).is_file(), page)
 
 
+class BetaChannelDocsTest(unittest.TestCase):
+    def doc(self, *parts):
+        return (ROOT.joinpath(*parts)).read_text()
+
+    def test_release_docs_describe_promotion_resync_and_rulesets(self):
+        text = self.doc("docs", "release.md")
+        for needle in (
+            "`beta`",
+            "X.Y.Z-beta.N",
+            "merge commit",
+            "squash",
+            "sync-beta.yml",
+            "RELEASE_TOKEN",
+            "factotum@beta",
+            "branch-protection.sh",
+        ):
+            self.assertIn(needle, text)
+        self.assertRegex(text, r"RELEASE_TOKEN[^\n]*(required|must)|(required|must)[^\n]*RELEASE_TOKEN")
+
+    def test_the_tag_check_example_follows_version(self):
+        text = self.doc("docs", "release.md")
+        self.assertNotIn("--check --tag v0.0.0", text)
+        self.assertIn('--check --tag "v$(cat VERSION)"', text)
+
+    def test_install_docs_give_the_beta_install_and_the_switch(self):
+        text = self.doc("docs", "install.md")
+        self.assertIn("brew install <owner>/tap/factotum@beta", text)
+        self.assertIn("brew unlink factotum && brew link factotum@beta", text)
+        self.assertIn("brew unlink factotum@beta && brew link factotum", text)
+        self.assertIn("fct", text)
+
+    def test_readme_names_the_beta_formula_and_links_the_install_docs(self):
+        text = self.doc("README.md")
+        self.assertIn("factotum@beta", text)
+        self.assertIn("docs/install.md", text)
+
+    def test_contributing_targets_beta(self):
+        text = self.doc("CONTRIBUTING.md")
+        self.assertIn("`beta`", text)
+        self.assertIn("hotfix", text)
+
+    def test_docs_do_not_name_the_real_owner(self):
+        for parts in (("docs", "release.md"), ("docs", "install.md"), ("README.md",), ("CONTRIBUTING.md",)):
+            self.assertNotIn("antch57", self.doc(*parts))
+
+
 class DocsWorkflowTest(unittest.TestCase):
     def test_pages_workflow_pins_zensical_exactly(self):
         workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text()

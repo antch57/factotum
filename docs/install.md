@@ -7,6 +7,7 @@ Ways to install Factotum, keep it current, and remove it.
 | Mode | Install with | You get |
 |---|---|---|
 | Homebrew (recommended) | `brew install <owner>/tap/factotum` | `factotum` and the short alias `fct`, from the latest release |
+| Homebrew beta | `brew install <owner>/tap/factotum@beta` | The same two commands, from the latest beta prerelease |
 | Source clone | Clone the repository and run `./install.sh` | `factotum` linked into `~/bin` (no `fct`) |
 | Plugin | Through the harness's plugin system (see [the plugin guide](guides/plugin.md)) | The skill and the blocked-owners hook only; no launcher |
 
@@ -22,6 +23,31 @@ your `PATH`. It depends on `gh`, `git` and `python`, and on macOS. Once the tap
 is tapped, `brew install fct` also works, because the tap carries an alias.
 
 The harness CLI is a separate install. After an upgrade, relaunch your sessions.
+
+### Beta channel
+
+Betas are prereleases (`X.Y.Z-beta.N`) published from the `beta` branch before a
+change reaches a stable release. They have their own formula:
+
+```sh
+brew unlink factotum                    # only if the stable formula is installed
+brew install <owner>/tap/factotum@beta
+brew upgrade <owner>/tap/factotum@beta   # later, to move to a new beta
+```
+
+`factotum` and `fct` come from one formula at a time, so the two formulas
+conflict and Homebrew refuses to link both. Switch with unlink and link; both
+stay installed:
+
+```sh
+brew unlink factotum && brew link factotum@beta     # stable -> beta
+brew unlink factotum@beta && brew link factotum     # beta -> stable
+```
+
+Each formula links `factotum` and `fct` to the same launcher, so `fct --version`
+always prints what `factotum --version` prints, and the formula's own test checks
+it. Every stable release also updates `factotum@beta`, so the beta formula is
+never older than stable. `brew install fct` always installs the stable formula.
 
 ## Source clone
 
@@ -67,6 +93,7 @@ Add that line to `~/.zprofile` to keep it.
 | Installed with | Update with |
 |---|---|
 | Homebrew | `brew upgrade <owner>/tap/factotum` |
+| Homebrew beta | `brew upgrade <owner>/tap/factotum@beta` |
 | Source clone | `git pull` in the checkout |
 
 Nothing updates itself, and nothing runs in the background.
@@ -75,6 +102,7 @@ Nothing updates itself, and nothing runs in the background.
 
 ```sh
 brew uninstall factotum        # Homebrew
+brew uninstall factotum@beta   # Homebrew, if you installed the beta
 bash uninstall.sh              # source clone: removes only the launcher link
 ```
 
