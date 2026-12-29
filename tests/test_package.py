@@ -1352,6 +1352,21 @@ class DocsWorkflowTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("docs/beta", err)
 
+    def test_docs_site_switcher_script_keeps_clicks_safe(self):
+        docs_site = self.load_docs_site()
+        script = docs_site.SCRIPT
+        for needle in (
+            'method:"HEAD"',
+            "r.ok?target:fallback",
+            "function(){location.href=fallback;}",
+            "e.preventDefault()",
+            "e.stopPropagation()",
+            "e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button",
+        ):
+            self.assertIn(needle, script)
+        self.assertLess(script.index("e.ctrlKey"), script.index("e.preventDefault()"))
+        self.assertLess(script.index("e.preventDefault()"), script.index("fetch("))
+
 
 
 class CopilotHookCleanupTest(unittest.TestCase):

@@ -44,9 +44,11 @@ SCRIPT = """<script>
   place();
   if(typeof document$!=="undefined")document$.subscribe(place);
   nav.addEventListener("click",function(e){
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button)return;
     var a=e.target.closest("a");
     if(!a||a.getAttribute("aria-current"))return;
     e.preventDefault();
+    e.stopPropagation();
     var other=a.dataset.channel;
     var rest=location.pathname.slice(home[cur].length);
     var target=home[other]+rest+location.search+location.hash;
