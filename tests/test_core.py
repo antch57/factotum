@@ -949,13 +949,16 @@ class LaunchTests(CoreTestCase):
     def test_cellar_path_maps_to_opt(self):
         module = self.load()
         prefix = (self.home / "brew").resolve()
-        libexec = prefix / "Cellar" / "factotum" / "9.9.9" / "libexec"
-        libexec.mkdir(parents=True)
-        script = libexec / "factotum.py"
-        script.write_text("")
-        (prefix / "opt").mkdir()
-        (prefix / "opt" / "factotum").symlink_to("../Cellar/factotum/9.9.9")
-        self.assertEqual(module.factotum_script(script), prefix / "opt" / "factotum" / "libexec" / "factotum.py")
+        (prefix / "opt").mkdir(parents=True)
+        for formula in ("factotum", "factotum-beta"):
+            libexec = prefix / "Cellar" / formula / "9.9.9" / "libexec"
+            libexec.mkdir(parents=True)
+            script = libexec / "factotum.py"
+            script.write_text("")
+            (prefix / "opt" / formula).symlink_to("../Cellar/%s/9.9.9" % formula)
+            stable = prefix / "opt" / formula / "libexec" / "factotum.py"
+            self.assertEqual(module.factotum_script(script), stable)
+            self.assertNotIn("9.9.9", str(module.factotum_script(script)))
 
 
 class PluginHookTests(unittest.TestCase):
