@@ -6,7 +6,7 @@
 factotum is an agent-agnostic command-line tool. it loads one client's settings
 and launches an agent harness in that client's workspace, in your terminal. the
 agent it starts is a lead that hands work to focused sub-agent groups (design,
-build, review, research, QA, security and more) and gives you a concise readout.
+build, review, research, security, docs and triage) and gives you a concise readout.
 
 claude code is the only supported harness today. another harness later is one
 more entry in a lookup, not a rewrite.
