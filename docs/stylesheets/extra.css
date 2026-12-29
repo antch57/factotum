@@ -466,19 +466,30 @@
 
 .fct-foot {
   display: flex;
-  gap: 1.2rem;
+  gap: 0.5rem;
   justify-content: center;
   flex-wrap: wrap;
   padding: 2rem 0 1.2rem;
   font-family: var(--fct-mono);
-  font-size: 0.8rem;
+  font-size: 0.7rem;
+  letter-spacing: -0.01em;
 }
 
+/* Muted: 5.96:1 on the dark background, 5.73:1 on the light one. */
 .md-typeset .fct-foot a {
-  color: var(--fct-dim);
+  color: #6b5b92;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 0.5rem;
 }
 
-.md-typeset .fct-foot a:hover {
+[data-md-color-scheme="slate"] .md-typeset .fct-foot a {
+  color: #9086b3;
+}
+
+.md-typeset .fct-foot a:hover,
+[data-md-color-scheme="slate"] .md-typeset .fct-foot a:hover {
   color: var(--fct-c2);
 }
 
