@@ -235,14 +235,67 @@ class PackageTest(unittest.TestCase):
         self.assertIn("Aliases/fct", workflow)
         self.assertIn("../factotum.rb", workflow)
 
-    def test_release_job_reports_a_tag_only_when_this_run_created_one(self):
+    def test_release_workflow_uses_new_release_tag_script_and_serializes_runs(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-        before = workflow.index("tags-before.txt")
-        run = workflow.index("semantic-release\n", before)
-        self.assertLess(before, run)
-        self.assertNotIn("git tag --points-at HEAD", workflow)
-        self.assertIn("comm -13", workflow)
-        self.assertIn("tags-after.txt", workflow)
+        self.assertIn("scripts/new_release_tag.sh", workflow)
+        self.assertIn("group: release-${{ github.ref }}", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
+        self.assertNotIn("git tag --points-at HEAD |", workflow)
+
+    def _new_release_tag(self, setup):
+        script = ROOT / "scripts" / "new_release_tag.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            env = {"PATH": os.environ["PATH"], "HOME": tmp, "GIT_CONFIG_GLOBAL": os.devnull,
+                   "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("commit", "-q", "--allow-empty", "-m", "one")
+            git("tag", "v0.0.0")
+            before = Path(tmp) / "before.txt"
+            before.write_text(subprocess.run(["git", "tag", "--list"], cwd=repo, env=env, check=True,
+                                             capture_output=True, text=True).stdout)
+            setup(git)
+            result = subprocess.run(["bash", str(script), str(before)], cwd=repo, env=env,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout.strip()
+
+    def test_new_release_tag_is_empty_without_a_new_tag(self):
+        self.assertEqual(self._new_release_tag(lambda git: None), "")
+
+    def test_new_release_tag_reports_a_new_tag_on_head(self):
+        def setup(git):
+            git("commit", "-q", "--allow-empty", "-m", "two")
+            git("tag", "v0.1.0")
+        self.assertEqual(self._new_release_tag(setup), "v0.1.0")
+
+    def test_new_release_tag_ignores_an_old_tag_on_head(self):
+        def setup(git):
+            git("commit", "-q", "--allow-empty", "-m", "two")
+        self.assertEqual(self._new_release_tag(setup), "")
+
+    def test_new_release_tag_ignores_a_non_semver_tag(self):
+        def setup(git):
+            git("tag", "nightly")
+        self.assertEqual(self._new_release_tag(setup), "")
+
+    def test_new_release_tag_ignores_a_new_tag_not_on_head(self):
+        def setup(git):
+            git("tag", "v0.2.0")
+            git("commit", "-q", "--allow-empty", "-m", "two")
+        self.assertEqual(self._new_release_tag(setup), "")
+
+    def test_new_release_tag_picks_the_highest_version(self):
+        def setup(git):
+            git("tag", "v0.9.1")
+            git("tag", "v0.10.0")
+        self.assertEqual(self._new_release_tag(setup), "v0.10.0")
 
     def test_release_workflow_tests_then_runs_pinned_semantic_release(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
