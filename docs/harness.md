@@ -38,7 +38,7 @@ Factotum starts it as:
 
 ```text
 claude [--continue] --model <model> --agents <json> --settings <state/claude-settings.json>
-       [--mcp-config <global .mcp.json> <client .mcp.json>] [--plugin-dir <install>/mods/factotum-bar]
+       [--mcp-config <global .mcp.json> <client .mcp.json>]
        --append-system-prompt <lead prompt>
 ```
 
@@ -47,9 +47,8 @@ claude [--continue] --model <model> --agents <json> --settings <state/claude-set
 | `--continue` | Added unless you pass `fresh`, and only when Claude Code already has a saved chat for the workspace. |
 | `--model` | The lead's `model` setting (default `sonnet`). |
 | `--agents` | One agent per role file, built from the built-in, global and client layers, with `models` applied. |
-| `--settings` | The client's `.claude/settings.json` plus the deny hook, the `plugins` setting and a status line naming the client, written to `state/claude-settings.json`. |
+| `--settings` | The client's `.claude/settings.json` plus the deny hook, the `plugins` setting and a status line with the client and its connectors, written to `state/claude-settings.json`. |
 | `--mcp-config` | The global `.mcp.json` and the client's, when they exist. |
-| `--plugin-dir` | The bar's `mods/factotum-bar` folder of the install, when `bar` is on (the default). It loads the bar for this session only. |
 | `--append-system-prompt` | The lead, the technical style, the personality, then `notes.md` and `threads.md`. |
 
 Before launching, `claude --version` is checked. A missing `claude` stops with
@@ -57,55 +56,70 @@ Before launching, `claude --version` is checked. A missing `claude` stops with
 too old: Factotum needs 2.1.295 or later`; an unreadable version warns and
 continues.
 
-### The Factotum bar
+### The status line
 
-With `bar` on, a launch that adds `--plugin-dir` also sets the environment
-variable `FACTOTUM_BAR` for the session. It is a JSON object with:
+Factotum's status line is the Factotum bar. It sits at the bottom of the Claude
+Code screen in two rows:
 
-- `client`: the client name.
-- `connectors`: the names of the servers in the global and the client `.mcp.json`
-  files, in file order. Each name is cleaned to letters, digits, `.`, `_` and
-  `-`, at most 24 characters. Repeats are dropped.
-- `check`: the command that asks for the connectors' states, `factotum.py
-  connector-state <client>`, with the running Python.
+```text
+factotum: acme
+connectors: jira ok · github reauth · db not connected · notes ok +1 more
+```
 
-The bar has two placements. It never shows in both at once.
+- **Row 1** is `factotum: <client>`. It shows on every launch, unless the status
+  line steps aside (see below).
+- **Row 2** lists the connectors from the global `.mcp.json` and the client's
+  `.mcp.json`, in file order, without repeats. It is left out when there are no
+  connectors. Each name keeps letters, digits, `.`, `_` and `-`; any other run of
+  characters becomes one `-`, and a name is cut to 24 characters.
+- **Words.** Up to four names are shown, each with its state word: `connected`
+  shows `ok`, `needs-auth` shows `reauth`, and `failed` shows `not connected`.
+  Any other status, or a state not known yet, shows the name alone. Names beyond
+  the fourth are counted as ` +N more`.
+- **Width.** When Claude Code gives the terminal width in `COLUMNS`, row 2 is
+  right-aligned to that width minus 4 columns, if it fits. Otherwise, or when the
+  width is not known, row 2 starts at the left.
 
-- **The corner.** In the fullscreen terminal (`/tui fullscreen`), the bar is a
-  cell at the bottom right, beside the prompt. It shows `factotum: <client>`
-  and a short summary, such as `2 ok, jira reauth`: the number of connected
-  connectors, then up to two names that need attention with their words, then
-  ` +N more` if more need attention. When the terminal is too narrow for the
-  summary, the corner shows only `factotum: <client>`. When it is too narrow for
-  that, the corner hides. The corner needs Claude Code 2.1.331 or later. On an
-  older version it never shows.
-- **The row.** Above the prompt: `factotum: <client>` at the left and
-  `connectors:` at the right, with each name followed by its state. It shows on
-  the main screen, with a screen reader on, on an older Claude Code, and when
-  the corner has no room.
+**Where the words come from.** The status line never runs Claude Code itself.
+The words come from a check that Factotum starts in the background:
 
-The row steps aside while the corner shows. Nothing shows while a picker or
-help screen is open: the corner is not drawn then, and the row stays hidden
-until the corner returns. If the session leaves fullscreen (for example with
-`/tui default`), the row comes back.
+- Each time the status line runs (every 10 seconds, set by `refreshInterval`), it
+  reads the client's `state/connectors.json` (see
+  [Files](reference/files.md)). The words show while that check is less than 180
+  seconds old. After that the names show alone, until a newer check finishes.
+- When the saved check is 45 seconds old or more, and no check is running, the
+  status line starts `connector-state <client>` as a detached process and returns
+  at once. The status line does not wait for it.
+- The check opens a quiet `claude -p` session with the same connector files. Hooks
+  are off, there is no saved session, and the check is stopped after 25 seconds at
+  most. It keeps names and words only, and writes them to `state/connectors.json`
+  with owner-only permissions (0600). No URL, header or environment value is written.
+- Only one check runs per client. A `state/connectors.lock` file marks a running
+  check. A lock older than 30 seconds is treated as left over and replaced.
+- Checks run only while a session of that client is open and shows the status
+  line. With no session open, the words age out after three minutes.
 
-The bar runs `check` once when the session starts and then about every 60
-seconds. It never runs two checks at once, and each check ends within 25
-seconds.
+A new check starts about 45 seconds after the last one was saved, so a change in
+a connector's state usually shows within about a minute, and within about two
+minutes at most.
 
-The check asks Claude Code for the connectors' MCP status without a model
-request, with hooks off and no saved session. It prints only names and words:
-`connected` shows `ok`, `needs-auth` shows `reauth` and `failed` shows
-`not connected`. Any other status, and any failure, shows the name alone. The
-check writes no file. If mods are off in Claude Code, the bar does not show;
-the status line still names the client. Set `bar: false` to turn the bar off.
+**Stepping aside.** Factotum adds its line only when no status line is set:
 
-To see both placements, use a client with a connector that fails to start (for
-example a `broken` server in its `.mcp.json`). Run `factotum <client>`, then
-`/tui fullscreen`, and wait about a minute: the corner shows `factotum: <client>`
-with the summary, and no row sits above the prompt. Narrow the terminal until
-the corner hides, and the row comes back. To see the row on the main screen,
-quit and start again with `CLAUDE_CODE_NO_FLICKER=0 factotum <client>`.
+- A `statusLine` object in the client's own Claude settings is kept, and Factotum
+  adds none.
+- A `statusLine` object in your own Claude Code settings also means Factotum adds
+  none. When `status_line` is on, Factotum prints one `note:` line at launch.
+- `status_line: false` turns off both rows. See [Settings](reference/settings.md).
+
+An old `bar` key does nothing. It is ignored with the unknown-key warning, printed
+once.
+
+**Check it.** To see the rows on a live machine, use a client with a connector
+that fails to start, for example a `broken` server whose `command` is a program
+that does not exist. Run `factotum <client>`, do not type, and wait about a
+minute. Row 2 should show `broken not connected`. Fix the connector and wait
+again: its word changes within about a minute. If row 2 stays at the left, Claude
+Code may be trimming the leading spaces of the row. The rest works the same.
 
 You can also install the repository as a Claude Code plugin; see
 [Use as a plugin](guides/plugin.md).

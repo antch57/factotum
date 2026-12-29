@@ -5,5 +5,3 @@ __pycache__/
 update.log
 dist/
 site/
-mods/factotum-bar/.claude-plugin/types/
-mods/factotum-bar/tsconfig.json

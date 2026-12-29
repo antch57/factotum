@@ -28,6 +28,8 @@ All are optional, and so is the folder: Factotum treats missing files as empty.
 | `notes.md` | You | Standing facts. See [Notes and threads](../concepts/notes-and-threads.md). |
 | `threads.md` | The lead | Open threads. Read at the start of every session. |
 | `state/claude-settings.json` | Factotum | Written at each launch. Do not edit. |
+| `state/connectors.json` | Factotum | The last connector check, written by the status line's background check: connector names and words only, owner-only (0600). The status line reads it. Do not edit. |
+| `state/connectors.lock` | Factotum | Present only while a connector check runs. Do not edit. |
 
 Only the client folder is required. `notes.md` and `threads.md` exist only per
 client.
@@ -38,15 +40,16 @@ client.
     deny hook and the `plugins` setting. Hook groups left by older Factotum or
     AgentDeck installs are dropped from it. A client's own file is only read.
 
-    The file also sets a status line, `factotum: <client>`, at the bottom of the
-    screen. A `statusLine` object in the client's own Claude settings
+    The file also sets a status line at the bottom of the screen: `factotum:
+    <client>`, then a row with the connectors and their states, read from
+    `state/connectors.json`. A `statusLine` object in the client's own Claude settings
     (`.claude/settings.json` in the client folder) is kept as it is. If your own
     Claude Code settings (`~/.claude/settings.json`) set a `statusLine` object,
     Factotum leaves yours showing and prints one `note:` line at launch. Only an
     object counts as a status line: a `null` or other non-object `statusLine`
     in either file is ignored.
 
-    `status_line: false` in a Factotum settings file turns off Factotum's line
+    `status_line: false` in a Factotum settings file turns off both rows
     and that note. A client's own `statusLine` is still passed through.
 
     A `statusLine` in the workspace's own `.claude/settings*.json` is hidden by
@@ -66,16 +69,6 @@ folder has its own copy. They are read-only for you; copy one to override it.
 | `sub_agents/<role>.md` | The seven role files: `design`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
 | `personalities/default.md`, `focused.md`, `playful.md` | The built-in voices. |
 | `styles/conventional.md` | The built-in technical style. |
-| `mods/factotum-bar/` | The Claude Code mod that draws the [Factotum bar](../harness.md). A Factotum launch loads it with `--plugin-dir` when `bar` is on. Other Claude Code sessions do not load it. |
-
-The bar's folder is not an override: copy nothing into it. It is loaded only
-by a Factotum launch.
-
-The bar also uses one environment variable, `FACTOTUM_BAR`, which Factotum sets
-for the session when the bar is on. It is a JSON object with the client name,
-the cleaned connector names and the command that checks their state. It holds
-no URL, header, environment value or token from a connector entry. Factotum
-does not write it to any file.
 
 On Homebrew the install is under `$(brew --prefix factotum)/libexec`; on a
 source clone it is the checkout.

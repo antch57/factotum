@@ -60,7 +60,7 @@ Start the client and ask the harness to list its connectors. In Claude Code the
 `/mcp` command does this. A connector that does not appear usually has a typo in
 the JSON, a missing environment variable, or sits in the wrong client's folder.
 
-The Factotum bar, in the corner beside the prompt or the row above it, also shows each connector's state.
+The status line at the bottom of Claude Code (its second row) also shows each connector's state.
 Its words come from Claude Code's own MCP status:
 
 | Word in the bar | Meaning |
@@ -68,9 +68,10 @@ Its words come from Claude Code's own MCP status:
 | `ok` | The connector is connected. |
 | `reauth` | The connector needs sign-in again. Open `/mcp` to see its status. |
 | `not connected` | Claude Code could not start or connect to the connector. Check its command, URL and environment variables above. |
-| no word | The state is not known yet, or the check failed. The bar shows the name alone. |
+| no word | The state is not known yet, or the check failed. The status line shows the name alone. |
 
-The bar checks states at session start and about once a minute, so a word can
-take a minute to appear or change. If you do not want the bar, set `bar` to
-`false` in the [settings](../reference/settings.md). See also
-[Harnesses](../harness.md).
+The status line starts a check about 45 seconds after the last one was saved, so a
+word can take about a minute to appear or change. The words are kept for three
+minutes after a check, and checks run only while a session of the client is open.
+To turn the status line off, set `status_line` to `false` in the
+[settings](../reference/settings.md). See also [Harnesses](../harness.md).
