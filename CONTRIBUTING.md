@@ -7,8 +7,8 @@ Thanks for helping. This is a short guide to getting a change in.
 You need Python 3 and Git. The code uses only the standard library.
 
 ```sh
-git clone https://github.com/<owner>/<repo>.git
-cd <repo>
+git clone https://github.com/antch57/factotum.git
+cd factotum
 python3 -m unittest discover -s tests
 python3 scripts/package.py --check
 ```

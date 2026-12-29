@@ -1,6 +1,6 @@
 # How releases ship
 
-For contributors: how a merge to `main` becomes a release. Commit conventions are in [Contributing](https://github.com/OWNER/REPO/blob/main/CONTRIBUTING.md); published versions are on the repository's Releases page on GitHub.
+For contributors: how a merge to `main` becomes a release. Commit conventions are in [Contributing](https://github.com/antch57/factotum/blob/main/CONTRIBUTING.md); published versions are on the repository's Releases page on GitHub.
 
 Releases are cut by [semantic-release](https://semantic-release.gitbook.io) from
 Conventional Commits; nothing is tagged by hand and no release pull request is
@@ -66,7 +66,7 @@ Every push to `main` or `beta` runs `.github/workflows/release.yml`:
    GitHub Release with the archives attached.
 3. **Homebrew tap pull request.** After a release the `homebrew` job downloads
    the tarball, computes its SHA-256 and opens a pull request in
-   `<owner>/homebrew-tap` (the owner of the repository that released) that
+   `antch57/homebrew-tap` (the owner of the repository that released) that
    updates the formula for the channel (see [Homebrew formulas](#homebrew-formulas)),
    and adds the alias
    symlink `Aliases/fct` -> `../factotum.rb` when it is missing, so
@@ -173,7 +173,7 @@ asset and opens or updates the formula pull request.
 ## Homebrew formulas
 
 `factotum.rb` and `factotum-beta.rb` in this repository are only seeds for the
-tap: the workflow copies each to `<owner>/homebrew-tap/` when the tap lacks it,
+tap: the workflow copies each to `antch57/homebrew-tap/` when the tap lacks it,
 then rewrites its `url`, `homepage` and checksum from the repository that made
 the release (the `OWNER/REPO` in the seeds is a placeholder). The formulas are
 excluded from the release archives because they belong in the tap. Each

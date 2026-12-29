@@ -38,7 +38,7 @@ switching clients is quit and relaunch. Nothing leaks from one to the next.
 ## Try it in 60 seconds
 
 ```sh
-brew install <owner>/tap/factotum      # also installs the short alias fct
+brew install antch57/tap/factotum      # also installs the short alias fct
 factotum client --new acme             # four quick questions, all skippable
 fct acme                               # the lead starts in acme's workspace
 ```

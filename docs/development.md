@@ -1,7 +1,7 @@
 # Development
 
 Commands and layout for working on Factotum itself. Branches, commit messages and
-the pull request checklist are in [Contributing](https://github.com/OWNER/REPO/blob/main/CONTRIBUTING.md); release
+the pull request checklist are in [Contributing](https://github.com/antch57/factotum/blob/main/CONTRIBUTING.md); release
 history is on the repository's Releases page on GitHub.
 
 ## Developer commands

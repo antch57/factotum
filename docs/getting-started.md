@@ -17,7 +17,7 @@ From nothing to a running lead in a few minutes.
 === "Homebrew"
 
     ```sh
-    brew install <owner>/tap/factotum
+    brew install antch57/tap/factotum
     ```
 
     This installs `factotum` and its short alias `fct`.
@@ -25,7 +25,7 @@ From nothing to a running lead in a few minutes.
 === "From a checkout"
 
     ```sh
-    git clone https://github.com/OWNER/REPO.git ~/code/factotum
+    git clone https://github.com/antch57/factotum.git ~/code/factotum
     cd ~/code/factotum
     ./install.sh
     ```
