@@ -60,32 +60,26 @@ client.
 ### compact window
 
 claude code compacts (summarizes) older conversation when the context nears the
-auto-compact window. factotum starts the lead with a window of 150k tokens
-unless you have chosen a size. to choose one:
+auto-compact window. factotum starts the lead with a 150k-token window
+(`--autocompact 150k`) unless your claude settings already choose a size. it
+checks two files, the client's `.claude/settings.json` and your
+`~/.claude/settings.json`, for an `autoCompactWindow` value at the top level or
+in a `modelSettings` entry. when either has one, factotum adds no flag.
 
-- run `/autocompact 300k` in the session. it applies at once, and claude code
-  saves it in `~/.claude/settings.json` for later launches.
-- or set `"autoCompactWindow": 300000` in the client's `.claude/settings.json`
-  for one client, or in `~/.claude/settings.json` for every session.
+to choose a size:
 
-a size in the client's file outranks `/autocompact`: the command saves your
-size, but the session keeps the file's. change or remove it in the file.
+- run `/autocompact 300k` in the session. `/autocompact` saves the size per
+  model in `modelSettings`, so a later launch sees it and keeps your size.
+- or set `"autoCompactWindow"` at the top level of the client's
+  `.claude/settings.json`, for that client only.
 
-`/autocompact` saves a size per model, and so can claude code's own prompt about
-its 400k default. once either file holds a size for any model, factotum's
-default is off, and models without a saved size use claude code's own default.
-a top-level `autoCompactWindow` covers every model. `/autocompact auto` also
-counts as a choice; to get factotum's 150k back, remove the saved
-`autoCompactWindow` entries.
-
-factotum's default hides a size in the workspace's own `.claude/settings*.json`
-or in managed settings. once the default is off, those sizes apply again and
-outrank `/autocompact`.
+to get factotum's 150k back, remove the saved `autoCompactWindow` entries from
+those files.
 
 ## built-ins in the install
 
 these ship with factotum and are used when neither the client nor the global
-folder has its own copy. they are read-only for you; copy one to override it.
+folder has its own copy. copy one into your folder to override it.
 
 | path (in the install) | purpose |
 |---|---|

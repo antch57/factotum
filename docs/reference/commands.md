@@ -53,8 +53,9 @@ factotum --harness claude config acme
 ```
 
 prints one row per setting: the key, the value and its source (a client name,
-`global`, `built-in` or `--harness`). it works for any name; a client without a
-folder shows the defaults. see [settings](settings.md) for sample output.
+`global`, `built-in` or `--harness`). the client must already have a folder: for
+a missing one it prints `No client '<name>'. Create it with: factotum client --new <name>`
+and exits 1. see [settings](settings.md) for sample output.
 
 ## `client`
 
@@ -79,7 +80,7 @@ factotum client --list
     the client's workspace.
 
 names match `[A-Za-z0-9][A-Za-z0-9._-]*` and cannot be `client`, `config`,
-`fresh`, `hook`, `hook-auto`, `help`, `setup` or `version`. a client folder that is a
+`connector-state`, `fresh`, `hook`, `hook-auto`, `help`, `setup`, `status-line` or `version`. a client folder that is a
 symbolic link, or outside `~/.factotum/clients/`, is refused. a wrong
 `client` form prints `usage: factotum client --new <name> | --edit <name> [file]
 | --delete <name> | --list` and exits 2.
@@ -176,6 +177,13 @@ lead. otherwise they print nothing.
 you can run them by hand to test a list; see
 [block github owners](../guides/blocked-owners.md). details of the check are in
 [blocked owners](../concepts/blocked-owners.md).
+
+two more internal commands serve the status line. claude code runs
+`factotum status-line <client>` every 10 seconds; it prints the status line rows
+from the client's cached connector check and starts a background check when the
+cache is stale. the background check runs `factotum connector-state <client>`,
+which writes `state/connectors.json`. you do not run either by hand. see
+[harnesses](../harness.md#the-status-line).
 
 ## exit codes
 
