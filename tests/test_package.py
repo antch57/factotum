@@ -964,6 +964,20 @@ class BetaChannelDocsTest(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertNotIn("factotum@beta", text)
 
+    def test_release_docs_describe_the_environments(self):
+        text = self.doc("docs", "release.md")
+        for needle in (
+            "## Environments",
+            "`beta` environment",
+            "`stable` environment",
+            "deployment branch polic",
+            "required reviewers",
+            "gh api -X PUT repos/<owner>/<repo>/environments/",
+            "deployment-branch-policies",
+            "releases/tag/",
+        ):
+            self.assertIn(needle, text)
+
     def test_release_docs_make_branch_protection_optional(self):
         text = self.doc("docs", "release.md")
         self.assertIn("scripts/branch-protection.sh <owner>/<repo>", text)
