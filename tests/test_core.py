@@ -63,6 +63,13 @@ class ClientConfigTests(CoreTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.row(result, "status_line").split(), ["status_line", "true", "built-in"])
 
+    def test_config_shows_relied_on_plugins_off_by_default(self):
+        self.write_client("acme", {})
+        result = self.run_core("config", "acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for key in ("plugins.superpowers@claude-plugins-official", "plugins.sharp-edges@trailofbits"):
+            self.assertEqual(self.row(result, key).split(), [key, "false", "built-in"])
+
     def test_config_shows_status_line_from_client(self):
         self.write_client("acme", {"status_line": False})
         result = self.run_core("config", "acme")
@@ -211,6 +218,29 @@ class AgentsJsonTests(CoreTestCase):
         self.assertIn(str(skill / "SKILL.md"), prompt)
         self.assertNotIn("{skill:", prompt)
 
+    def test_missing_superpowers_names_setup(self):
+        prompt = self.agents()["design"]["prompt"]
+        self.assertIn("not available here", prompt)
+        self.assertIn("factotum setup", prompt)
+
+    def test_missing_pinned_relied_on_skill_names_setup(self):
+        roles = self.home / ".factotum" / "clients" / "acme" / "roles"
+        roles.mkdir(parents=True)
+        (roles / "security.md").write_text(
+            "---\nname: security\ndescription: SEC\n---\nUse {skill:sharp-edges:sharp-edges@sha256-%s}.\n"
+            % ("0" * 64))
+        prompt = self.agents()["security"]["prompt"]
+        self.assertIn("not available here", prompt)
+        self.assertIn("factotum setup", prompt)
+
+    def test_missing_unrelated_skill_does_not_name_setup(self):
+        roles = self.home / ".factotum" / "clients" / "acme" / "roles"
+        roles.mkdir(parents=True)
+        (roles / "security.md").write_text("---\nname: security\ndescription: SEC\n---\nUse {skill:other:thing}.\n")
+        prompt = self.agents()["security"]["prompt"]
+        self.assertIn("not available here", prompt)
+        self.assertNotIn("factotum setup", prompt)
+
     def pinned_skill(self, pin=None):
         """A fake sharp-edges skill, plus a client security role that pins it; returns (folder, digest)."""
         skill = self.home / ".claude/plugins/cache/market/sharp-edges/1.0/skills/sharp-edges"
@@ -262,6 +292,161 @@ class AgentsJsonTests(CoreTestCase):
         self.assertIn("not available here", prompt)
         self.assertNotIn("SKILL.md", prompt)
         self.assertNotIn("{skill:", prompt)
+
+
+class SetupTests(CoreTestCase):
+    SUPER = "superpowers@claude-plugins-official"
+    SHARP = "sharp-edges@trailofbits"
+    PIN = "a" * 64
+
+    def load(self):
+        spec = importlib.util.spec_from_file_location("factotum_setup_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def install(self, *keys, markets=()):
+        root = self.home / ".claude" / "plugins"
+        root.mkdir(parents=True, exist_ok=True)
+        entries = {}
+        for key in keys:
+            name = key.partition("@")[0]
+            path = root / "cache" / key.partition("@")[2] / name / "1.0"
+            (path / "skills" / name).mkdir(parents=True, exist_ok=True)
+            (path / "skills" / name / "SKILL.md").write_text("body")
+            entries[key] = [{"scope": "user", "version": "7.0.2" if name == "superpowers" else "1.1.3",
+                             "installPath": str(path), "gitCommitSha": "22f0b463e7a5e579904dd6211a520321035526f7"}]
+        (root / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": entries}))
+        (root / "known_marketplaces.json").write_text(json.dumps({name: {} for name in markets}))
+
+    def run_setup(self, tty=True, answer="", openspec="2.4.1", pins=None):
+        """Run setup_command() with everything mocked; return (code, stdout, commands run, input prompts)."""
+        module = self.load()
+        calls = []
+
+        def fake_run(argv, *args, **kwargs):
+            calls.append(list(argv))
+            if argv[0] == "openspec":
+                if openspec is None:
+                    raise FileNotFoundError("openspec")
+                return subprocess.CompletedProcess(argv, 0, stdout=openspec + "\n", stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+        asked = []
+
+        def fake_input(prompt=""):
+            asked.append(prompt)
+            return answer
+
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                mock.patch.object(module.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(module, "builtin_pins", return_value=pins or {}), \
+                mock.patch("sys.stdin") as stdin, mock.patch("builtins.input", side_effect=fake_input), \
+                contextlib.redirect_stdout(out):
+            stdin.isatty.return_value = tty
+            code = module.setup_command()
+        return code, out.getvalue(), [c for c in calls if c[0] != "openspec"], asked
+
+    def test_everything_present_prints_status_and_runs_nothing(self):
+        self.install(self.SUPER, self.SHARP)
+        code, out, calls, asked = self.run_setup()
+        self.assertEqual(code, 0)
+        line = [l for l in out.splitlines() if l.startswith("superpowers")][0]
+        self.assertIn("7.0.2", line)
+        self.assertIn("22f0b46", line)
+        self.assertNotIn("22f0b463", line)
+        self.assertNotIn("verified", line)
+        self.assertTrue([l for l in out.splitlines() if l.startswith("sharp-edges")])
+        self.assertIn("openspec 2.4.1", out)
+        self.assertEqual((calls, asked), ([], []))
+
+    def test_openspec_missing_prints_the_npm_command_and_runs_no_npm(self):
+        self.install(self.SUPER, self.SHARP)
+        code, out, calls, _ = self.run_setup(openspec=None)
+        self.assertIn("openspec: not found", out)
+        self.assertIn("npm install -g @fission-ai/openspec@latest", out)
+        self.assertEqual(calls, [])
+
+    def test_openspec_other_major_is_flagged(self):
+        self.install(self.SUPER, self.SHARP)
+        _, out, _, _ = self.run_setup(openspec="3.0.0")
+        self.assertIn("3.0.0 (Factotum is tested with 2.x)", out)
+
+    def test_no_terminal_prints_commands_and_installs_nothing(self):
+        self.install(self.SUPER, markets=("claude-plugins-official",))
+        code, out, calls, asked = self.run_setup(tty=False)
+        self.assertEqual(code, 1)
+        self.assertIn("claude plugin install sharp-edges@trailofbits", out)
+        self.assertIn("Setup needs a terminal; nothing was installed.", out)
+        self.assertEqual((calls, asked), ([], []))
+
+    def test_declined_prompt_installs_nothing(self):
+        self.install(self.SUPER, markets=("claude-plugins-official",))
+        code, out, calls, asked = self.run_setup(answer="n")
+        self.assertEqual(code, 0)
+        self.assertIn("Nothing was installed.", out)
+        self.assertEqual(calls, [])
+        self.assertEqual(len(asked), 1)
+
+    def test_yes_runs_exactly_the_missing_commands_marketplace_first(self):
+        self.install(markets=("claude-plugins-official",))
+        code, _, calls, _ = self.run_setup(answer="y")
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [
+            ["claude", "plugin", "marketplace", "add", "trailofbits/skills"],
+            ["claude", "plugin", "install", self.SUPER],
+            ["claude", "plugin", "install", self.SHARP]])
+
+    def test_a_known_marketplace_is_not_added_again(self):
+        self.install(self.SUPER, markets=("claude-plugins-official", "trailofbits"))
+        _, _, calls, _ = self.run_setup(answer="yes")
+        self.assertEqual(calls, [["claude", "plugin", "install", self.SHARP]])
+
+    def test_yes_with_openspec_missing_never_runs_npm(self):
+        self.install(markets=())
+        _, _, calls, _ = self.run_setup(answer="y", openspec=None)
+        self.assertTrue(calls)
+        self.assertTrue(all(c[:2] == ["claude", "plugin"] for c in calls), calls)
+
+    def test_a_failing_command_stops_with_its_exit_code(self):
+        self.install(markets=("claude-plugins-official", "trailofbits"))
+        module = self.load()
+
+        def fail(argv, *args, **kwargs):
+            if argv[0] == "openspec":
+                return subprocess.CompletedProcess(argv, 0, stdout="2.4.1\n", stderr="")
+            return subprocess.CompletedProcess(argv, 3, stdout="", stderr="")
+
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                mock.patch.object(module.subprocess, "run", side_effect=fail), \
+                mock.patch.object(module, "builtin_pins", return_value={}), \
+                mock.patch("sys.stdin") as stdin, mock.patch("builtins.input", return_value="y"), \
+                contextlib.redirect_stdout(out):
+            stdin.isatty.return_value = True
+            code = module.setup_command()
+        self.assertEqual(code, 3)
+        self.assertIn("claude plugin install %s" % self.SUPER, out.getvalue())
+
+    def test_matching_digest_is_verified(self):
+        self.install(self.SUPER, self.SHARP)
+        digest = self.load().skill_digest(next((self.home / ".claude/plugins/cache/trailofbits").glob(
+            "sharp-edges/*/skills/sharp-edges")))
+        code, out, _, _ = self.run_setup(pins={("sharp-edges", "sharp-edges"): digest})
+        self.assertEqual(code, 0)
+        self.assertTrue([l for l in out.splitlines() if l.startswith("sharp-edges") and "verified" in l], out)
+
+    def test_differing_digest_is_refused(self):
+        self.install(self.SUPER, self.SHARP)
+        code, out, _, _ = self.run_setup(pins={("sharp-edges", "sharp-edges"): self.PIN})
+        self.assertEqual(code, 1)
+        self.assertIn("not the reviewed version", out)
+        self.assertNotIn("sharp-edges: verified", out)
+
+    def test_setup_command_line_routes_and_help_lists_it(self):
+        result = self.run_core("--help")
+        self.assertIn("factotum.py setup", result.stdout)
 
 
 class OwnerDenyTests(CoreTestCase):
@@ -542,6 +727,30 @@ class LaunchTests(CoreTestCase):
         client_file = json.loads((folder / ".claude" / "settings.json").read_text())
         self.assertEqual(client_file["hooks"]["PreToolUse"], [legacy])
 
+    RELIED = ("superpowers@claude-plugins-official", "sharp-edges@trailofbits")
+
+    def install_relied_plugins(self):
+        root = self.home / ".claude" / "plugins"
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
+            key: [{"scope": "user", "version": "1.0.0", "installPath": str(root / "cache" / key)}]
+            for key in self.RELIED}}))
+
+    def test_relied_on_plugins_stay_off_under_a_global_star(self):
+        self.install_relied_plugins()
+        self.write_global({"plugins": {"*": True}})
+        self.make_client("acme")
+        data, _, _ = self.launch_settings()
+        for key in self.RELIED:
+            self.assertIs(data["enabledPlugins"][key], False, key)
+
+    def test_a_client_can_name_one_relied_on_plugin_on(self):
+        self.install_relied_plugins()
+        self.make_client("acme", {"plugins": {"sharp-edges@trailofbits": True}})
+        data, _, _ = self.launch_settings()
+        self.assertIs(data["enabledPlugins"]["sharp-edges@trailofbits"], True)
+        self.assertIs(data["enabledPlugins"]["superpowers@claude-plugins-official"], False)
+
     def launch_settings(self, client="acme", user=None, claude=None):
         """Write launch settings with a temp HOME; return (data, stderr text, module)."""
         folder = self.home / ".factotum" / "clients" / client
@@ -744,7 +953,7 @@ class ClientManageTests(CoreTestCase):
         self.assertEqual((folder / "notes.md").read_text(), "KEEP")
 
     def test_path_trick_and_reserved_word_refused(self):
-        for name in ("../evil", "client"):
+        for name in ("../evil", "client", "setup"):
             result = self.run_client("--new", name, answers="\n\n\n\n")
             self.assertEqual(result.returncode, 1, name)
         self.assertFalse((self.home / ".factotum" / "evil").exists())
