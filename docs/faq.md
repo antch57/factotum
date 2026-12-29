@@ -79,8 +79,8 @@ flag and run again.
 ### `invalid client name`
 
 names use letters, digits, `.`, `_` and `-`, and must start with a letter or
-digit. `client`, `config`, `fresh`, `hook`, `hook-auto`, `help` and `version`
-are reserved.
+digit. `client`, `config`, `connector-state`, `fresh`, `hook`, `hook-auto`, `help`,
+`setup`, `status-line` and `version` are reserved.
 
 ### `cannot read settings` or `settings must be a JSON object`
 
@@ -89,7 +89,7 @@ open it with `factotum client --edit <client> settings` and fix it. exit code 1.
 
 ### `warning: ... ignoring unknown key` or `ignoring workspaces`
 
-a key is outside the [ten](reference/settings.md), or is in the wrong file
+a key is outside the [nine](reference/settings.md), or is in the wrong file
 (`workspaces` is global only; `workspace` is client only). it is ignored; move or
 remove it.
 

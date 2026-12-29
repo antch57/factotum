@@ -16,7 +16,7 @@ needs to be in it.
     acme/                        # one folder per client
       factotum.settings.json     # optional: this client's settings
       .mcp.json                  # optional: this client's connectors
-      .claude/settings.json      # optional: the harness's own settings, see Files
+      .claude/settings.json      # optional: the harness's own settings, see files
       lead.md personality.md style.md RULES.md  # optional per-client overrides
       roles/<role>.md            # optional: override or add a role for this client only
       notes.md                   # optional: standing facts (you write it)
@@ -80,6 +80,6 @@ factotum client --list                   # same as bare `factotum`
 ```
 
 names use letters, digits, `.`, `_` and `-`, start with a letter or digit, and
-cannot be one of the words factotum reserves: `client`, `config`, `fresh`,
-`hook`, `hook-auto`, `help`, `version`. a client folder that is a symbolic
-link is refused. details are in [commands](../reference/commands.md).
+cannot be one of the words factotum reserves: `client`, `config`, `connector-state`,
+`fresh`, `hook`, `hook-auto`, `help`, `setup`, `status-line` or `version`. a client
+folder that is a symbolic link is refused. details are in [commands](../reference/commands.md).

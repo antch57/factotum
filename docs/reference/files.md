@@ -60,32 +60,32 @@ client.
 ### compact window
 
 claude code compacts (summarizes) older conversation when the context nears the
-auto-compact window. factotum starts the lead with a window of 150k tokens
-unless you have chosen a size. to choose one:
+auto-compact window. factotum starts the lead with `--autocompact 150k` unless
+your claude settings already choose a size.
 
-- run `/autocompact 300k` in the session. it applies at once, and claude code
-  saves it in `~/.claude/settings.json` for later launches.
-- or set `"autoCompactWindow": 300000` in the client's `.claude/settings.json`
-  for one client, or in `~/.claude/settings.json` for every session.
+factotum reads two files, and only these two:
 
-a size in the client's file outranks `/autocompact`: the command saves your
-size, but the session keeps the file's. change or remove it in the file.
+- the client's `.claude/settings.json`, in the client folder;
+- your `~/.claude/settings.json`.
 
-`/autocompact` saves a size per model, and so can claude code's own prompt about
-its 400k default. once either file holds a size for any model, factotum's
-default is off, and models without a saved size use claude code's own default.
-a top-level `autoCompactWindow` covers every model. `/autocompact auto` also
-counts as a choice; to get factotum's 150k back, remove the saved
-`autoCompactWindow` entries.
+in each file it looks for an `autoCompactWindow` value, at the top level or in
+any entry of `modelSettings` (`/autocompact` saves its size there, per model).
+a value counts as a choice when it is not `null`. if either file has one,
+factotum passes no `--autocompact` flag, and claude code uses the size it finds.
+factotum does not decide which file wins; it only checks that a choice exists.
 
-factotum's default hides a size in the workspace's own `.claude/settings*.json`
-or in managed settings. once the default is off, those sizes apply again and
-outrank `/autocompact`.
+factotum does not read the workspace's own settings or managed settings, so a
+size set only there does not stop the default.
+
+to choose a size, run `/autocompact <size>` in the session, or set
+`autoCompactWindow` at the top level of the client's `.claude/settings.json`.
+to get factotum's 150k back, remove the saved `autoCompactWindow` entries from
+those two files.
 
 ## built-ins in the install
 
 these ship with factotum and are used when neither the client nor the global
-folder has its own copy. they are read-only for you; copy one to override it.
+folder has its own copy. copy one into your folder to override it.
 
 | path (in the install) | purpose |
 |---|---|

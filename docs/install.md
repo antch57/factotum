@@ -91,7 +91,9 @@ the installer:
 - notes whether the harness CLI is on your `PATH`;
 - links the `factotum` launcher into `~/bin`, refusing to replace a different
   file already there;
-- never touches client folders, workspaces or credentials.
+- outside that, never touches client folders, workspaces or credentials.
+- removes an old agentdeck copilot hook file (`~/.copilot/hooks/agentdeck.json`, or under
+  `COPILOT_HOME`) when it is agentdeck's. `--check` leaves it alone.
 
 it is safe to run again. options:
 
@@ -128,11 +130,15 @@ nothing updates itself, and nothing runs in the background.
 ```sh
 brew uninstall factotum        # Homebrew
 brew uninstall factotum-beta   # Homebrew, if you installed the beta
-bash uninstall.sh              # source clone: removes only the launcher link
+bash uninstall.sh              # source clone: removes the launcher link
 ```
 
 neither removes `~/.factotum/`, your client folders or your workspaces. delete
 those yourself when you are sure; they hold your notes and settings.
+
+`uninstall.sh` also removes an old agentdeck copilot hook file,
+`~/.copilot/hooks/agentdeck.json` (or under `COPILOT_HOME`), when it is agentdeck's
+and no other file.
 
 ## check your install
 
