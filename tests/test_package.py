@@ -235,6 +235,15 @@ class PackageTest(unittest.TestCase):
         self.assertIn("Aliases/fct", workflow)
         self.assertIn("../factotum.rb", workflow)
 
+    def test_release_job_reports_a_tag_only_when_this_run_created_one(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        before = workflow.index("tags-before.txt")
+        run = workflow.index("semantic-release\n", before)
+        self.assertLess(before, run)
+        self.assertNotIn("git tag --points-at HEAD", workflow)
+        self.assertIn("comm -13", workflow)
+        self.assertIn("tags-after.txt", workflow)
+
     def test_release_workflow_tests_then_runs_pinned_semantic_release(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("push:\n    branches:\n      - main", workflow)
