@@ -15,6 +15,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     if: github.event_name == 'push'
@@ -64,6 +68,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "lts/*"
+      - name: Record existing tags
+        run: git tag --list > "$RUNNER_TEMP/tags-before.txt"
       - name: Run semantic-release
         env:
           # RELEASE_TOKEN is optional: set it when main is protected.
@@ -86,7 +92,8 @@ jobs:
           PAT: ${{ secrets.RELEASE_TOKEN != '' }}
         run: |
           echo "pat=$PAT" >> "$GITHUB_OUTPUT"
-          tag="$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          # Only a tag created by this run and on HEAD counts; nothing published means no tag.
+          tag="$(bash scripts/new_release_tag.sh "$RUNNER_TEMP/tags-before.txt")"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   homebrew:
