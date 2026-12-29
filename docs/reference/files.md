@@ -60,21 +60,27 @@ client.
 ### compact window
 
 claude code compacts (summarizes) older conversation when the context nears the
-auto-compact window. factotum starts the lead with a 150k-token window
-(`--autocompact 150k`) unless your claude settings already choose a size. it
-checks two files, the client's `.claude/settings.json` and your
-`~/.claude/settings.json`, for an `autoCompactWindow` value at the top level or
-in a `modelSettings` entry. when either has one, factotum adds no flag.
+auto-compact window. factotum starts the lead with `--autocompact 150k` unless
+your claude settings already choose a size.
 
-to choose a size:
+factotum reads two files, and only these two:
 
-- run `/autocompact 300k` in the session. `/autocompact` saves the size per
-  model in `modelSettings`, so a later launch sees it and keeps your size.
-- or set `"autoCompactWindow"` at the top level of the client's
-  `.claude/settings.json`, for that client only.
+- the client's `.claude/settings.json`, in the client folder;
+- your `~/.claude/settings.json`.
 
+in each file it looks for an `autoCompactWindow` value, at the top level or in
+any entry of `modelSettings` (`/autocompact` saves its size there, per model).
+a value counts as a choice when it is not `null`. if either file has one,
+factotum passes no `--autocompact` flag, and claude code uses the size it finds.
+factotum does not decide which file wins; it only checks that a choice exists.
+
+factotum does not read the workspace's own settings or managed settings, so a
+size set only there does not stop the default.
+
+to choose a size, run `/autocompact <size>` in the session, or set
+`autoCompactWindow` at the top level of the client's `.claude/settings.json`.
 to get factotum's 150k back, remove the saved `autoCompactWindow` entries from
-those files.
+those two files.
 
 ## built-ins in the install
 

@@ -91,7 +91,7 @@ the installer:
 - notes whether the harness CLI is on your `PATH`;
 - links the `factotum` launcher into `~/bin`, refusing to replace a different
   file already there;
-- never touches client folders, workspaces or credentials.
+- outside that, never touches client folders, workspaces or credentials.
 - removes an old agentdeck copilot hook file (`~/.copilot/hooks/agentdeck.json`, or under
   `COPILOT_HOME`) when it is agentdeck's. `--check` leaves it alone.
 

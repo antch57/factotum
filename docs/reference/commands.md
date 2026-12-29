@@ -80,8 +80,9 @@ factotum client --list
     the client's workspace.
 
 names match `[A-Za-z0-9][A-Za-z0-9._-]*` and cannot be `client`, `config`,
-`connector-state`, `fresh`, `hook`, `hook-auto`, `help`, `setup`, `status-line` or `version`. a client folder that is a
-symbolic link, or outside `~/.factotum/clients/`, is refused. a wrong
+`connector-state`, `fresh`, `hook`, `hook-auto`, `help`, `setup`, `status-line` or
+`version`. a client folder that is a symbolic link, or outside `~/.factotum/clients/`,
+is refused. a wrong
 `client` form prints `usage: factotum client --new <name> | --edit <name> [file]
 | --delete <name> | --list` and exits 2.
 
