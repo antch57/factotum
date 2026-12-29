@@ -1101,6 +1101,11 @@ class BetaChannelDocsTest(unittest.TestCase):
             self.assertIn(needle, text)
         self.assertNotIn("factotum@beta", text)
 
+    def test_release_docs_describe_the_auto_merging_sync(self):
+        text = self.doc("docs", "release.md")
+        for needle in ("--auto --merge", "allow auto-merge", "conflicting"):
+            self.assertIn(needle, text)
+
     def test_release_docs_describe_the_environments(self):
         text = self.doc("docs", "release.md")
         for needle in (
