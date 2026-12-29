@@ -7,7 +7,7 @@ Ways to install Factotum, keep it current, and remove it.
 | Mode | Install with | You get |
 |---|---|---|
 | Homebrew (recommended) | `brew install <owner>/tap/factotum` | `factotum` and the short alias `fct`, from the latest release |
-| Homebrew beta | `brew install <owner>/tap/factotum@beta` | The same two commands, from the latest beta prerelease |
+| Homebrew beta | `brew install <owner>/tap/factotum-beta` | The same two commands, from the latest beta prerelease |
 | Source clone | Clone the repository and run `./install.sh` | `factotum` linked into `~/bin` (no `fct`) |
 | Plugin | Through the harness's plugin system (see [the plugin guide](guides/plugin.md)) | The skill and the blocked-owners hook only; no launcher |
 
@@ -31,8 +31,8 @@ change reaches a stable release. They have their own formula:
 
 ```sh
 brew unlink factotum                    # only if the stable formula is installed
-brew install <owner>/tap/factotum@beta
-brew upgrade <owner>/tap/factotum@beta   # later, to move to a new beta
+brew install <owner>/tap/factotum-beta
+brew upgrade <owner>/tap/factotum-beta   # later, to move to a new beta
 ```
 
 `factotum` and `fct` come from one formula at a time, so the two formulas
@@ -40,13 +40,13 @@ conflict and Homebrew refuses to link both. Switch with unlink and link; both
 stay installed:
 
 ```sh
-brew unlink factotum && brew link factotum@beta     # stable -> beta
-brew unlink factotum@beta && brew link factotum     # beta -> stable
+brew unlink factotum && brew link factotum-beta     # stable -> beta
+brew unlink factotum-beta && brew link factotum     # beta -> stable
 ```
 
 Each formula links `factotum` and `fct` to the same launcher, so `fct --version`
 always prints what `factotum --version` prints, and the formula's own test checks
-it. A stable release also updates `factotum@beta` when it is newer than the beta
+it. A stable release also updates `factotum-beta` when it is newer than the beta
 formula's version, so the beta formula is never older than stable (and a
 hotfix cannot roll it back). `brew install fct` always installs the stable formula.
 
@@ -94,7 +94,7 @@ Add that line to `~/.zprofile` to keep it.
 | Installed with | Update with |
 |---|---|
 | Homebrew | `brew upgrade <owner>/tap/factotum` |
-| Homebrew beta | `brew upgrade <owner>/tap/factotum@beta` |
+| Homebrew beta | `brew upgrade <owner>/tap/factotum-beta` |
 | Source clone | `git pull` in the checkout |
 
 Nothing updates itself, and nothing runs in the background.
@@ -103,7 +103,7 @@ Nothing updates itself, and nothing runs in the background.
 
 ```sh
 brew uninstall factotum        # Homebrew
-brew uninstall factotum@beta   # Homebrew, if you installed the beta
+brew uninstall factotum-beta   # Homebrew, if you installed the beta
 bash uninstall.sh              # source clone: removes only the launcher link
 ```
 

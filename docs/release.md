@@ -139,7 +139,7 @@ asset and opens or updates the formula pull request.
 
 ## Homebrew formulas
 
-`factotum.rb` and `factotum@beta.rb` in this repository are only seeds for the
+`factotum.rb` and `factotum-beta.rb` in this repository are only seeds for the
 tap: the workflow copies each to `<owner>/homebrew-tap/` when the tap lacks it,
 then rewrites its `url`, `homepage` and checksum from the repository that made
 the release (the `OWNER/REPO` in the seeds is a placeholder). The formulas are
@@ -152,16 +152,16 @@ Releases route by channel (`scripts/update_homebrew_formula.py --targets`):
 
 | Release | Formulas updated in the tap pull request |
 |---|---|
-| Beta `X.Y.Z-beta.N` | `factotum@beta.rb` only |
-| Stable `X.Y.Z` | `factotum.rb`, and `factotum@beta.rb` only when the stable version is newer than the version in the beta formula |
+| Beta `X.Y.Z-beta.N` | `factotum-beta.rb` only |
+| Stable `X.Y.Z` | `factotum.rb`, and `factotum-beta.rb` only when the stable version is newer than the version in the beta formula |
 
 So a beta user is never behind stable, and a hotfix older than the current
-beta cannot roll `factotum@beta` back.
+beta cannot roll `factotum-beta` back.
 
 The two formulas declare `conflicts_with` each other, because both install
 `factotum` and `fct`; see [Install and update](install.md) for switching. The
 live `factotum.rb` in the tap needs the matching `conflicts_with
-"factotum@beta"` and `fct` assertion added once by hand, because the workflow
+"factotum-beta"` and `fct` assertion added once by hand, because the workflow
 only rewrites its `url`, `homepage` and checksum. For a local checksum of an archive built
 from the same commit, use `shasum -a 256 dist/factotum-<version>.tar.gz`; the
 tap update verifies the downloaded release asset on its own.

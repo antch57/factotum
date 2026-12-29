@@ -937,10 +937,11 @@ class BetaChannelDocsTest(unittest.TestCase):
             "squash",
             "sync-beta.yml",
             "RELEASE_TOKEN",
-            "factotum@beta",
+            "factotum-beta",
             "branch-protection.sh",
         ):
             self.assertIn(needle, text)
+        self.assertNotIn("factotum@beta", text)
 
     def test_release_docs_make_branch_protection_optional(self):
         text = self.doc("docs", "release.md")
@@ -962,14 +963,16 @@ class BetaChannelDocsTest(unittest.TestCase):
 
     def test_install_docs_give_the_beta_install_and_the_switch(self):
         text = self.doc("docs", "install.md")
-        self.assertIn("brew install <owner>/tap/factotum@beta", text)
-        self.assertIn("brew unlink factotum && brew link factotum@beta", text)
-        self.assertIn("brew unlink factotum@beta && brew link factotum", text)
+        self.assertIn("brew install <owner>/tap/factotum-beta", text)
+        self.assertIn("brew unlink factotum && brew link factotum-beta", text)
+        self.assertIn("brew unlink factotum-beta && brew link factotum", text)
+        self.assertNotIn("factotum@beta", text)
         self.assertIn("fct", text)
 
     def test_readme_names_the_beta_formula_and_links_the_install_docs(self):
         text = self.doc("README.md")
-        self.assertIn("factotum@beta", text)
+        self.assertIn("factotum-beta", text)
+        self.assertNotIn("factotum@beta", text)
         self.assertIn("docs/install.md", text)
 
     def test_contributing_targets_beta(self):
