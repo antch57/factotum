@@ -549,6 +549,21 @@ class LaunchTests(CoreTestCase):
         data, _, _ = self.launch_settings(user={"statusLine": self.GLOBAL_LINE})
         self.assertNotIn("statusLine", data)
 
+    def test_empty_user_status_line_does_not_step_aside(self):
+        for value in (None, "echo global", 3, ["x"], True):
+            with self.subTest(value=value):
+                self.make_client("acme")
+                data, err, _ = self.launch_settings(user={"statusLine": value})
+                self.assertEqual(self.run_status(data).stdout, "factotum: acme\n")
+                self.assertEqual(err, "")
+
+    def test_empty_client_status_line_does_not_hide_ours(self):
+        for value in (None, "echo mine", 3, ["x"], True):
+            with self.subTest(value=value):
+                self.make_client("acme")
+                data, _, _ = self.launch_settings(claude={"statusLine": value})
+                self.assertEqual(self.run_status(data).stdout, "factotum: acme\n")
+
     def test_stepping_aside_prints_one_note(self):
         self.make_client("acme")
         self.launch_settings(user={"statusLine": self.GLOBAL_LINE})

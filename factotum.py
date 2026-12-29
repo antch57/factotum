@@ -287,12 +287,12 @@ def installed_plugins():
 
 
 def user_status_line():
-    """Does the user's own Claude settings file set a statusLine?"""
+    """Does the user's own Claude settings file set a statusLine object?"""
     try:
         data = json.loads((Path.home() / ".claude" / "settings.json").read_text())
     except (OSError, ValueError):
         return False
-    return isinstance(data, dict) and "statusLine" in data
+    return isinstance(data, dict) and isinstance(data.get("statusLine"), dict)
 
 
 def chat_dir_name(path):
@@ -339,7 +339,7 @@ def write_launch_settings(client):
     if enabled:
         data["enabledPlugins"] = dict(sorted(enabled.items()))
     data.pop("disableAllHooks", None)
-    if "statusLine" not in data and next(v for k, v, _ in resolve(client) if k == "status_line"):
+    if not isinstance(data.get("statusLine"), dict) and next(v for k, v, _ in resolve(client) if k == "status_line"):
         if user_status_line():
             warn_once("note: keeping your Claude Code status line; factotum: %s is not shown" % client)
         else:
