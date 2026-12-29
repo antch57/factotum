@@ -173,6 +173,10 @@ branches, builds both channels strictly with `zensical build --clean --strict`, 
 and makes one deployment through the `docs` environment. the stable and beta parts are always rebuilt
 together, so a run on either branch publishes the current state of both.
 
+because both channels are rebuilt on every run, a missing `beta` branch, or a beta tree that fails the
+strict build, fails the whole run. stable is then not deployed either, and the site stays as it was
+until beta is fixed.
+
 the first deployment happens when the change that adds this workflow is merged into `beta`: that push
 runs the new workflow from `beta` and publishes both channels. check `/beta/` and the switcher on
 both channels afterwards.
