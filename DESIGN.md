@@ -15,7 +15,7 @@ background process.
 - One command, one terminal. The lead is a normal Claude Code session.
 - A client is a folder, and only what differs from the global defaults lives
   there. Every file is optional.
-- Settings are plain JSON with eight keys; unknown keys warn and are ignored.
+- Settings are plain JSON with nine keys; unknown keys warn and are ignored.
 - The guard is a hook that denies tool calls reaching an owner on the
   `blocked_owners` list. It is a seatbelt for mistakes, not a security
   boundary.
@@ -54,6 +54,7 @@ built-in one. The global and client `.mcp.json` files both load.
 | `sub_agents/` | `RULES.md` plus one markdown file per built-in role |
 | `personalities/`, `styles/` | Built-in voices and commit styles |
 | `skills/factotum/` | The skill that explains the tool to the lead |
+| `mods/factotum-bar/` | The Claude Code mod for the bar above the prompt, loaded only by a launch |
 | `.claude-plugin/` | Plugin and marketplace manifests |
 | `scripts/` | Packaging and release helpers |
 | `openspec/` | Living specs and change history |
@@ -69,6 +70,10 @@ built-in one. The global and client `.mcp.json` files both load.
    client).
 5. Start `claude` in the client's workspace with those files. `factotum
    <client> fresh` starts a new chat; otherwise the last chat continues.
+6. When `bar` is on, pass `--plugin-dir` for `mods/factotum-bar/` and set
+   `FACTOTUM_BAR` (the client, the cleaned connector names and the state-check
+   command). The bar runs `factotum.py connector-state <client>` at session
+   start and about once a minute after that, and shows only names and states.
 
 ## Where to read more
 

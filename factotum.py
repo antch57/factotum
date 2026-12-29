@@ -19,9 +19,12 @@ import json
 import os
 import re
 import shlex
+import select
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -29,9 +32,15 @@ NAME = "factotum"
 SETTINGS_FILE = NAME + ".settings.json"
 NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
-RESERVED = {"client", "config", "fresh", "hook", "hook-auto", "help", "setup", "version"}
+PROBE_WAIT = 20
+PROBE_POLL = 2
+PROBE_LIMIT = 25
+CONNECTOR_NAME_MAX = 24
+STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "status_line")
+BAR_MOD = Path(__file__).resolve().parent / "mods" / "factotum-bar"
+KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "status_line", "bar")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
 MODEL_NAME = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 PROTECTED = "Factotum settings are changed by the user in their own terminal (factotum client --edit), not by the agent"
@@ -108,8 +117,9 @@ def load_settings(path, scope):
     for key in STRING_KEYS:
         if key in data and not isinstance(data[key], str):
             raise SettingsError("%s: %s must be a string" % (path, key))
-    if "status_line" in data and not isinstance(data["status_line"], bool):
-        raise SettingsError("%s: status_line must be true or false" % path)
+    for key in ("status_line", "bar"):
+        if key in data and not isinstance(data[key], bool):
+            raise SettingsError("%s: %s must be true or false" % (path, key))
     owners = data.get("blocked_owners", [])
     if not isinstance(owners, str) and not (isinstance(owners, list) and all(isinstance(o, str) for o in owners)):
         raise SettingsError("%s: blocked_owners must be a string or a list of strings" % path)
@@ -141,6 +151,7 @@ def resolve(client, harness_flag=None):
     rows.append(("workspace",) + nearest("workspace", default))
     rows.append(("model",) + nearest("model", "sonnet"))
     rows.append(("status_line",) + nearest("status_line", True))
+    rows.append(("bar",) + nearest("bar", True))
     plugin_defaults = dict({"*": False}, **{key: False for key in RELIED_PLUGINS})
     for key, builtin in (("models", DEFAULT_MODELS), ("plugins", plugin_defaults)):
         merged = {name: (value, "built-in") for name, value in builtin.items()}
@@ -423,6 +434,104 @@ def check_claude_version():
                             % (found.group(0), minimum))
 
 
+def mcp_files(client):
+    """The connector files that exist: the global one, then the client's."""
+    paths = (home_dir() / ".mcp.json", home_dir() / "clients" / client / ".mcp.json")
+    return [p for p in paths if p.is_file()]
+
+
+def clean_connector(name):
+    """A connector name that is safe to show: odd runs become one dash, cut short."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", str(name)).strip("-")[:CONNECTOR_NAME_MAX]
+
+
+def bar_names(client):
+    """The cleaned connector names for the client, in file order, without repeats; bad files add none."""
+    names = []
+    for path in mcp_files(client):
+        try:
+            servers = json.loads(path.read_text()).get("mcpServers")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if not isinstance(servers, dict):
+            continue
+        for key in servers:
+            name = clean_connector(key)
+            if name and name not in names:
+                names.append(name)
+    return names
+
+
+def probe_states(client):
+    """Ask a quiet claude for the connectors' status; return {cleaned name: word}."""
+    files = mcp_files(client)
+    if not files:
+        return {}
+    argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--strict-mcp-config", "--no-session-persistence", "--settings", '{"disableAllHooks": true}',
+            "--mcp-config"] + [str(p) for p in files]
+    proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    cutoff = threading.Timer(PROBE_LIMIT, proc.kill)
+    cutoff.start()
+    servers = []
+    try:
+        def send(request_id, subtype):
+            line = {"type": "control_request", "request_id": request_id, "request": {"subtype": subtype}}
+            proc.stdin.write((json.dumps(line) + "\n").encode())
+            proc.stdin.flush()
+
+        send("r0", "initialize")
+        fd, pending, end = proc.stdout.fileno(), b"", time.monotonic() + min(PROBE_WAIT, PROBE_LIMIT)
+        turn = 0
+        while time.monotonic() < end:
+            turn += 1
+            send("r%d" % turn, "mcp_status")
+            answered, until = False, min(end, time.monotonic() + PROBE_POLL)
+            while not answered and time.monotonic() < until:
+                if not select.select([fd], [], [], max(0, until - time.monotonic()))[0]:
+                    break
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    return {}
+                pending += chunk
+                while b"\n" in pending:
+                    raw, pending = pending.split(b"\n", 1)
+                    try:
+                        reply = json.loads(raw).get("response", {})
+                    except (ValueError, AttributeError):
+                        continue
+                    found = (reply.get("response") or {}).get("mcpServers") if isinstance(reply, dict) else None
+                    if isinstance(found, list):
+                        servers, answered = found, True
+            if answered and not any(s.get("status") == "pending" for s in servers):
+                break
+            if answered:
+                time.sleep(max(0, min(until, end) - time.monotonic()))
+    finally:
+        cutoff.cancel()
+        proc.kill()
+        proc.wait()
+        proc.stdin.close()
+        proc.stdout.close()
+    states = {}
+    for server in servers:
+        word = STATE_WORDS.get(server.get("status"))
+        name = clean_connector(server.get("name", ""))
+        if word and name:
+            states[name] = word
+    return states
+
+
+def connector_state(client):
+    """Print the connector states as one JSON object ({} on any failure); always exit 0."""
+    try:
+        states = probe_states(client)
+    except Exception:
+        states = {}
+    print(json.dumps(states))
+    return 0
+
+
 def claude_launch(client, fresh=False):
     """Write the launch settings and return (argv, workspace folder) for the lead."""
     settings = {key: value for key, value, _ in resolve(client)}
@@ -436,9 +545,11 @@ def claude_launch(client, fresh=False):
     if model:
         argv.append("--model=" + model)
     argv += ["--agents", agents_json(client), "--settings", str(write_launch_settings(client))]
-    mcp = [p for p in (home_dir() / ".mcp.json", home_dir() / "clients" / client / ".mcp.json") if p.is_file()]
+    mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]
+    if settings.get("bar") is True and BAR_MOD.is_dir():
+        argv += ["--plugin-dir", str(BAR_MOD)]
     argv += ["--append-system-prompt", lead_prompt(client)]
     return argv, str(workspace)
 
@@ -678,6 +789,10 @@ def launch(client, fresh=False, harness=None):
         print(err, file=sys.stderr)
         return 1
     argv[0] = os.path.abspath(found)
+    if "--plugin-dir" in argv and str(BAR_MOD) in argv:
+        os.environ["FACTOTUM_BAR"] = json.dumps({
+            "client": client, "connectors": bar_names(client),
+            "check": [sys.executable, str(Path(__file__).resolve()), "connector-state", client]})
     os.chdir(workspace)
     os.execv(argv[0], argv)
 
@@ -802,6 +917,9 @@ def main(argv):
         return run_guard(args[1] if len(args) == 2 else None)
     if args[0] == "setup" and len(args) == 1:
         return setup_command()
+    if args[0] == "connector-state" and len(args) == 2:
+        ok = CLIENT_NAME.match(args[1]) and (home_dir() / "clients" / args[1]).is_dir()
+        return connector_state(args[1]) if ok else (print("{}") or 0)
     if args[0] == "client":
         return client_command(args[1:])
     if args[0] == "config" and len(args) == 2:

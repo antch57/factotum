@@ -172,6 +172,13 @@ class PackageTest(unittest.TestCase):
     def test_release_docs_describe_the_zero_baseline(self):
         self.assertIn("v0.0.0", (ROOT / "docs" / "release.md").read_text())
 
+    def test_shipped_mod_folder_is_a_valid_plugin(self):
+        mod = ROOT / "mods" / "factotum-bar"
+        manifest = json.loads((mod / ".claude-plugin" / "plugin.json").read_text())
+        hooks = json.loads((mod / "hooks" / "hooks.json").read_text())
+        self.assertEqual(manifest["name"], "factotum-bar")
+        self.assertIn("./register.js", hooks["modules"])
+
     def test_build_contains_installable_source_files(self):
         output = ROOT / "dist" / "test-package"
         shutil.rmtree(output, ignore_errors=True)
@@ -193,6 +200,8 @@ class PackageTest(unittest.TestCase):
                 self.assertIn(root + "install.sh", nameset)
                 self.assertIn(root + "factotum.py", nameset)
                 self.assertIn(root + "VERSION", nameset)
+                self.assertIn(root + "mods/factotum-bar/hooks/register.js", nameset)
+                self.assertIn(root + "mods/factotum-bar/.claude-plugin/plugin.json", nameset)
                 self.assertNotIn(root + "factotum.rb", nameset)
                 self.assertNotIn(root + "factotum-beta.rb", nameset)
         finally:
