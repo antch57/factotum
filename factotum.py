@@ -208,14 +208,14 @@ def plugin_install_path(plugin):
         entries = {}
     for key, versions in sorted(entries.items()):
         if key.partition("@")[0] == plugin:
-            for entry in versions or []:
-                if entry.get("installPath") and Path(entry["installPath"]).is_dir():
+            for entry in versions if isinstance(versions, list) else []:
+                if isinstance(entry, dict) and entry.get("installPath") and Path(entry["installPath"]).is_dir():
                     return Path(entry["installPath"])
     found = sorted(claude.glob("cache/*/%s/*/" % plugin))
     return found[-1] if found else None
 
 
-SKILL_REF = re.compile(r"\{skill:([\w.-]+):([\w.-]+)(?:@sha256-([0-9a-f]{64}))?\}")
+SKILL_REF = re.compile(r"\{skill:(\w[\w.-]*):(\w[\w.-]*)(?:@sha256-([0-9a-f]{64}))?\}")
 
 
 def skill_digest(folder):
@@ -230,9 +230,9 @@ def skill_digest(folder):
             if entry.is_dir():
                 continue
             data = entry.read_bytes()
-            digest.update(b"%s\0%d\0" % (entry.relative_to(folder).as_posix().encode(), len(data)))
+            digest.update(b"%s\0%d\0" % (entry.relative_to(folder).as_posix().encode("utf-8", "surrogateescape"), len(data)))
             digest.update(data)
-    except OSError:
+    except (OSError, ValueError):
         return None
     return digest.hexdigest()
 
@@ -374,10 +374,12 @@ def write_launch_settings(client):
     hooks["PreToolUse"] = hooks.get("PreToolUse", []) + [{"matcher": "*", "hooks": [
         {"type": "command", "command": command, "timeout": 5, "onFailure": "block"}]}]
     data["hooks"] = {event: groups for event, groups in hooks.items() if groups}
-    plugins = {key[len("plugins."):]: value for key, value, _ in resolve(client) if key.startswith("plugins.")}
+    own = data.get("enabledPlugins") or {}
+    plugins = {key[len("plugins."):]: value for key, value, source in resolve(client)
+               if key.startswith("plugins.") and not (source == "built-in" and key[len("plugins."):] in own)}
     star = plugins.pop("*", None)
     enabled = {key: star for key in installed_plugins()} if star is not None else {}
-    enabled.update(data.get("enabledPlugins") or {})
+    enabled.update(own)
     enabled.update(plugins)
     if enabled:
         data["enabledPlugins"] = dict(sorted(enabled.items()))
@@ -573,13 +575,15 @@ def setup_command():
     """Report the relied-on plugins and openspec; with a yes on a terminal, install the missing plugins."""
     root = Path.home() / ".claude" / "plugins"
     installed = read_json(root / "installed_plugins.json").get("plugins", {})
+    installed = installed if isinstance(installed, dict) else {}
     markets = read_json(root / "known_marketplaces.json")
     missing = []
     for key, (source, groups) in RELIED_PLUGINS.items():
         name = key.partition("@")[0]
-        entry = (installed.get(key) or [{}])[0] if isinstance(installed.get(key), list) else {}
+        listed = installed.get(key)
+        entry = listed[0] if isinstance(listed, list) and listed and isinstance(listed[0], dict) else {}
         used = "used by " + ", ".join(groups)
-        if key in installed or plugin_install_path(name):
+        if isinstance(listed, list) or plugin_install_path(name):
             version, commit = entry.get("version"), str(entry.get("gitCommitSha") or "")[:7]
             detail = " ".join(part for part in (version, "(%s)" % commit if commit else "") if part)
             print("%s: installed %s, %s" % (name, detail, used) if detail else "%s: installed, %s" % (name, used))
@@ -597,12 +601,19 @@ def setup_command():
         print("\nSetup would run:")
         for command in commands:
             print("  " + " ".join(command))
-        print("They write to ~/.claude/plugins and fetch from GitHub. The plugins stay off in sessions by "
-              "Factotum's default; the groups read them from disk.")
+        print("They write to ~/.claude/plugins and fetch from GitHub. `claude plugin install` also enables a "
+              "plugin at user scope, so plain `claude` sessions will load it; Factotum sessions keep it off by "
+              "default and the groups read it from disk. The marketplace tracks upstream HEAD; the reviewed "
+              "sharp-edges commit is c8b8821, and its content is checked after install.")
         if not sys.stdin.isatty():
             print("Setup needs a terminal; nothing was installed.")
             return 1
-        if input("Install now? [y/N] ").strip().lower() not in ("y", "yes"):
+        try:
+            answer = input("Install now (this also enables the plugins for plain claude)? [y/N] ")
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+            print()
+        if answer.strip().lower() not in ("y", "yes"):
             print("Nothing was installed.")
             return 0
         for command in commands:
@@ -619,7 +630,8 @@ def setup_command():
         if digest == pin:
             print("%s: verified (sha256 %s)" % (plugin, pin[:12]))
         else:
-            print("%s: installed copy is not the reviewed version; the security group will not use it" % plugin)
+            print("%s: installed copy is not the reviewed version. It is installed but Factotum will not use it; "
+                  "remove it with: claude plugin uninstall %s@trailofbits" % (plugin, plugin))
             code = 1
     return code
 
@@ -798,7 +810,10 @@ def main(argv):
         return 0
     if args[0] not in RESERVED and (len(args) == 1 or (len(args) == 2 and args[1] == "fresh")):
         return launch(args[0], len(args) == 2, harness)
-    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client>", file=sys.stderr)
+    if args[0] == "setup":
+        print("usage: factotum.py setup (takes no arguments)", file=sys.stderr)
+        return 2
+    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | setup", file=sys.stderr)
     return 2
 
 

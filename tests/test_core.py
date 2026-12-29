@@ -460,6 +460,16 @@ class SetupTests(CoreTestCase):
         self.assertEqual(code, 3)
         self.assertIn("claude plugin install %s" % self.SUPER, out.getvalue())
 
+    def test_ctrl_d_at_the_prompt_is_a_no_and_a_malformed_plugins_entry_is_missing(self):
+        root = self.home / ".claude" / "plugins"
+        root.mkdir(parents=True)
+        (root / "installed_plugins.json").write_text(json.dumps({"plugins": {self.SUPER: "oops"}}))
+        with mock.patch("builtins.input", side_effect=EOFError):
+            code, out, calls, _ = self.run_setup()
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [])
+        self.assertIn("superpowers: missing", out)
+
     def test_matching_digest_is_verified(self):
         self.install(self.SUPER, self.SHARP)
         digest = self.load().skill_digest(next((self.home / ".claude/plugins/cache/trailofbits").glob(
@@ -781,6 +791,14 @@ class LaunchTests(CoreTestCase):
         data, _, _ = self.launch_settings()
         self.assertIs(data["enabledPlugins"]["sharp-edges@trailofbits"], True)
         self.assertIs(data["enabledPlugins"]["superpowers@claude-plugins-official"], False)
+
+    def test_client_claude_choice_beats_the_built_in_plugin_default(self):
+        self.install_relied_plugins()
+        self.write_global({"plugins": {"*": True}})
+        self.make_client("acme")
+        data, _, _ = self.launch_settings(claude={"enabledPlugins": {"superpowers@claude-plugins-official": True}})
+        self.assertIs(data["enabledPlugins"]["superpowers@claude-plugins-official"], True)
+        self.assertIs(data["enabledPlugins"]["sharp-edges@trailofbits"], False)
 
     def launch_settings(self, client="acme", user=None, claude=None):
         """Write launch settings with a temp HOME; return (data, stderr text, module)."""
