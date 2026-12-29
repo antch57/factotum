@@ -69,7 +69,8 @@ built-in one. The global and client `.mcp.json` files both load.
 4. Write the client's Claude settings to `state/claude-settings.json` (the
    guard hook, the plugins the client enables and a status line with the
    client and its connectors).
-5. Start `claude` in the client's workspace with those files. `factotum
+5. Start `claude` in the client's workspace with those files, and a 150k-token
+   auto-compact window unless the user has chosen a size. `factotum
    <client> fresh` starts a new chat; otherwise the last chat continues.
 6. The status line runs `factotum.py status-line <client>` every 10 seconds. It prints the
    client row and the connectors row from `state/connectors.json`. When that check
