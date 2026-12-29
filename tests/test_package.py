@@ -1,5 +1,7 @@
 import colorsys
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import os
@@ -1255,6 +1257,95 @@ class DocsWorkflowTest(unittest.TestCase):
         self.assertRegex(workflow, r'pip install "zensical==\d+\.\d+\.\d+"')
         self.assertIn("zensical build --clean --strict", workflow)
         self.assertFalse((ROOT / "scripts" / "docs.sh").exists())
+
+    def test_pages_workflow_deploys_both_channels_in_one_artifact(self):
+        workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text()
+        for line in (
+            "      - main\n      - beta\n",
+            "workflow_dispatch:",
+            "ref: main",
+            "ref: beta",
+            "scripts/docs_site.py --channel stable",
+            "scripts/docs_site.py --channel beta",
+            "site/beta",
+            "name: docs",
+            "cancel-in-progress: false",
+        ):
+            self.assertIn(line, workflow)
+        self.assertEqual(workflow.count("actions/upload-pages-artifact"), 1)
+        self.assertEqual(workflow.count("zensical build --clean --strict"), 2)
+        for gone in ("github.sha", "github-pages", "sed -i"):
+            self.assertNotIn(gone, workflow)
+
+    def load_docs_site(self):
+        path = ROOT / "scripts" / "docs_site.py"
+        self.assertTrue(path.is_file(), "scripts/docs_site.py is missing")
+        spec = importlib.util.spec_from_file_location("docs_site", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def prepare(self, channel, tree):
+        docs_site = self.load_docs_site()
+        argv = ["--channel", channel, "--tree", str(tree), "--owner", "o", "--repo", "r"]
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
+            code = docs_site.main(argv)
+        return code, stderr.getvalue()
+
+    def make_tree(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "docs").mkdir()
+        shutil.copy(ROOT / "zensical.toml", tmp / "zensical.toml")
+        return tmp
+
+    def test_docs_site_prepares_each_channel(self):
+        page = "the formula seeds use `OWNER/REPO`.\n"
+        expected = {
+            "stable": ("factotum", "https://o.github.io/r/", "edit/main/docs/"),
+            "beta": ("factotum beta", "https://o.github.io/r/beta/", "edit/beta/docs/"),
+        }
+        for channel, (name, url, edit) in expected.items():
+            with self.subTest(channel=channel):
+                tree = self.make_tree()
+                (tree / "docs" / "release.md").write_text(page)
+                code, err = self.prepare(channel, tree)
+                self.assertEqual(code, 0, err)
+                project = tomllib.loads((tree / "zensical.toml").read_text())["project"]
+                self.assertEqual(project["site_name"], name)
+                self.assertEqual(project["site_url"], url)
+                self.assertEqual(project["edit_uri"], edit)
+                self.assertEqual(project["repo_url"], "https://github.com/o/r")
+                config = (tree / "zensical.toml").read_text()
+                self.assertNotRegex(config, r"OWNER|REPO")
+                self.assertEqual((tree / "docs" / "release.md").read_text(), page)
+                html = (tree / ".docs-channel" / "main.html").read_text()
+                self.assertIn('<nav class="fct-version"', html)
+                self.assertIn("https://o.github.io/r/beta/", html)
+                self.assertEqual(html.count('aria-current="page"'), 1)
+                links = re.findall(r"<a [^>]*>[^<]*</a>", html.split('<nav class="fct-version"')[1])
+                current = [link for link in links if 'aria-current="page"' in link]
+                self.assertEqual(len(current), 1)
+                self.assertIn(f">{channel}</a>", current[0])
+                self.assertIn(">stable</a>", html)
+                self.assertIn(">beta</a>", html)
+                self.assertEqual('<meta name="robots" content="noindex">' in html, channel == "beta")
+                self.assertEqual("{% block announce %}" in html, channel == "beta")
+                self.assertIn('href="https://o.github.io/r/"', html)
+
+    def test_docs_site_refuses_conflicting_trees(self):
+        own_dir = self.make_tree()
+        config = own_dir / "zensical.toml"
+        config.write_text(config.read_text().replace("[project.theme]\n", '[project.theme]\ncustom_dir = "mine"\n'))
+        code, err = self.prepare("stable", own_dir)
+        self.assertNotEqual(code, 0)
+        self.assertIn("custom_dir", err)
+        has_beta = self.make_tree()
+        (has_beta / "docs" / "beta").mkdir()
+        code, err = self.prepare("stable", has_beta)
+        self.assertNotEqual(code, 0)
+        self.assertIn("docs/beta", err)
 
 
 
