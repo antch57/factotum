@@ -46,7 +46,7 @@ claude [--continue] --model <model> --agents <json> --settings <state/claude-set
 | `--continue` | Added unless you pass `fresh`, and only when Claude Code already has a saved chat for the workspace. |
 | `--model` | The lead's `model` setting (default `sonnet`). |
 | `--agents` | One agent per role file, built from the built-in, global and client layers, with `models` applied. |
-| `--settings` | The client's `.claude/settings.json` plus the deny hook and the `plugins` setting, written to `state/claude-settings.json`. |
+| `--settings` | The client's `.claude/settings.json` plus the deny hook, the `plugins` setting and a status line naming the client, written to `state/claude-settings.json`. |
 | `--mcp-config` | The global `.mcp.json` and the client's, when they exist. |
 | `--append-system-prompt` | The lead, the technical style, the personality, then `notes.md` and `threads.md`. |
 

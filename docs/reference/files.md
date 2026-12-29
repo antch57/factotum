@@ -38,6 +38,13 @@ client.
     deny hook and the `plugins` setting. Hook groups left by older Factotum or
     AgentDeck installs are dropped from it. A client's own file is only read.
 
+    The file also sets a status line, `factotum: <client>`, at the bottom of the
+    screen. A `statusLine` in the client's own `.claude/settings.json` is kept
+    as it is. If your own Claude Code settings (`~/.claude/settings.json`) set
+    `statusLine`, Factotum leaves yours showing and prints one `note:` line at
+    launch. `status_line: false` in a Factotum settings file turns all of this
+    off.
+
 ## Built-ins in the install
 
 These ship with Factotum and are used when neither the client nor the global
