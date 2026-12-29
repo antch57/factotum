@@ -42,10 +42,10 @@ def formula_targets(version: str, beta_version: str | None = None) -> list[str]:
     if not SEMVER.fullmatch(version):
         raise ValueError(f"invalid semantic version: {version}")
     if "-beta." in version:
-        return ["factotum@beta.rb"]
+        return ["factotum-beta.rb"]
     if beta_version is not None and not version_newer(version, beta_version):
         return ["factotum.rb"]
-    return ["factotum.rb", "factotum@beta.rb"]
+    return ["factotum.rb", "factotum-beta.rb"]
 
 
 def update_formula_text(text: str, version: str, sha256: str, repository: str) -> str:
