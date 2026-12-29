@@ -1,6 +1,6 @@
-# The lead and its roles
+# the lead and its roles
 
-You talk to one agent, the **lead**. The lead breaks the work into pieces and
+you talk to one agent, the **lead**. the lead breaks the work into pieces and
 hands each piece to the sub-agent group that does that kind of job.
 
 ```text
@@ -15,9 +15,9 @@ You
     └── triage    reproducing, classifying and ranking incoming reports
 ```
 
-## The lead
+## the lead
 
-The lead's behaviour comes from `lead.md`. In short, it:
+the lead's behaviour comes from `lead.md`. in short, it:
 
 - is calm and concise, and gives you the result first, then the evidence;
 - **dispatches**: every request goes to a background sub-agent right away, and
@@ -29,34 +29,34 @@ The lead's behaviour comes from `lead.md`. In short, it:
 - never pushes, merges, deploys or touches a real external system without your
   yes in the chat.
 
-Its voice comes from `personality.md` and its git conventions from `style.md`;
-neither can change the rules above. See [Personality](../guides/personality.md).
+its voice comes from `personality.md` and its git conventions from `style.md`;
+neither can change the rules above. see [personality](../guides/personality.md).
 
-## The roles
+## the roles
 
-Each role is a markdown file with a short header (its description, default model
+each role is a markdown file with a short header (its description, default model
 and any tool limits) and a body that says what the group does.
 
-| Role | Does | Writes | Default model | The lead calls it when |
+| role | does | writes | default model | the lead calls it when |
 |---|---|---|---|---|
-| `design` | Turns a goal into an OpenSpec change: proposal, design, specs, tasks | The change folder only | `opus` | A goal needs a plan before anything is built |
-| `build` | Builds exactly one `tasks.md` task, test first, with one commit | Its worktree | `sonnet` | An approved task is ready |
-| `review` | Reviews a branch and ranks findings by severity | Nothing | `sonnet` | A change is finished and needs a second look |
-| `research` | Looks things up in code, git, connectors and the web | Nothing | `sonnet` | A question needs sourced facts |
-| `security` | Finds exploitable risks and suggests mitigations | Nothing | `sonnet` | Work touches secrets, trust boundaries or user data |
-| `docs` | Writes docs checked against the code | Docs paths in its brief | `haiku` | Docs or a README need writing or fixing |
-| `triage` | Reproduces and classifies a report, then recommends a next step | Nothing (it may run repro commands) | `haiku` | An incoming report is vague or unranked |
+| `design` | turns a goal into an openspec change: proposal, design, specs, tasks | the change folder only | `opus` | a goal needs a plan before anything is built |
+| `build` | builds exactly one `tasks.md` task, test first, with one commit | its worktree | `sonnet` | an approved task is ready |
+| `review` | reviews a branch and ranks findings by severity | nothing | `sonnet` | a change is finished and needs a second look |
+| `research` | looks things up in code, git, connectors and the web | nothing | `sonnet` | a question needs sourced facts |
+| `security` | finds exploitable risks and suggests mitigations, using capped, pinned review skills and local scans | nothing | `sonnet` | work touches secrets, trust boundaries or user data |
+| `docs` | writes docs checked against the code | docs paths in its brief | `haiku` | docs or a README need writing or fixing |
+| `triage` | reproduces and classifies a report, then recommends a next step | nothing (it may run repro commands) | `haiku` | an incoming report is vague or unranked |
 
-Every role shares the same sub-agent rules (`RULES.md`): stay inside the brief,
+every role shares the same sub-agent rules (`RULES.md`): stay inside the brief,
 never push or change external systems, report blockers instead of working
 around them, and use at most three helpers per job.
 
-Change the models with the `models` setting; see
-[Roles and models](../guides/roles-and-models.md).
+change the models with the `models` setting; see
+[roles and models](../guides/roles-and-models.md).
 
-## Where the work happens
+## where the work happens
 
-The lead's workspace follows one layout, so every agent knows where things are:
+the lead's workspace follows one layout, so every agent knows where things are:
 
 ```text
 <workspace>/
@@ -65,17 +65,17 @@ The lead's workspace follows one layout, so every agent knows where things are:
   projects/<project>/docs/                     # project notes
 ```
 
-Sub-agents are never sent outside the workspace. The default workspace is
+sub-agents are never sent outside the workspace. the default workspace is
 `~/factotum/<client>`; set `workspace` to use your own folder, for example
 `~/code/acme`.
 
-## How a request is handled
+## how a request is handled
 
-1. You describe what you want.
-2. The lead picks the group and sends one bounded assignment in the background.
-3. The group works, then reports `done`, `failed` or `questions` with exact
+1. you describe what you want.
+2. the lead picks the group and sends one bounded assignment in the background.
+3. the group works, then reports `done`, `failed` or `questions` with exact
    evidence (files, commands, commit ids).
-4. The lead tells you only what needs your attention, and summarizes when a
+4. the lead tells you only what needs your attention, and summarizes when a
    change wraps up.
 
-[How work flows](workflow.md) walks through a full change.
+[how work flows](workflow.md) walks through a full change.

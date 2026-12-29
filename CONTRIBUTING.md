@@ -1,57 +1,71 @@
-# Contributing
+# contributing
 
-Thanks for helping. This is a short guide to getting a change in.
+thanks for helping. this is a short guide to getting a change in.
 
-## Set up and run the tests
+## set up and run the tests
 
-You need Python 3 and Git. The code uses only the standard library.
+you need python 3 and git. the code uses only the standard library.
 
 ```sh
-git clone https://github.com/<owner>/<repo>.git
-cd <repo>
+git clone https://github.com/antch57/factotum.git
+cd factotum
 python3 -m unittest discover -s tests
 python3 scripts/package.py --check
 ```
 
-Tests must not touch your real `~/.factotum` or `~/.claude`: point `HOME` at a
-temporary folder, as the existing tests do.
+tests must not touch your real `~/.factotum` or `~/.claude`: point `HOME` at a
+temporary folder, as the existing tests do. keep tests lean: one per
+behavior, not per branch or wording; merge near-duplicates among your own
+new tests, and assert docs text only when it is a contract (a command, flag
+or setting key).
 
-## Preview the docs
+## preview the docs
 
-The docs site is built with [Zensical](https://zensical.org) from `docs/` and
-`zensical.toml`. A local preview is optional: in a throwaway virtual
+the docs site is built with [zensical](https://zensical.org) from `docs/` and
+`zensical.toml`. a local preview is optional: in a throwaway virtual
 environment, `pip install zensical` then `zensical serve`.
 
-## Branches and commits
+docs and readme prose is lowercase. acronyms (CLI, PRs, JSON) and code keep their case,
+and so do paths and file names such as `AGENTS.md`. put code in fences or code spans, and
+wrap a case-sensitive literal, such as `Co-Authored-By`, in backticks. then run
+`python3 scripts/lowercase_docs.py` to lowercase the prose. `python3 scripts/lowercase_docs.py --check`
+lists each file that still needs it and exits 1. the script covers `README.md`,
+`CONTRIBUTING.md`, `docs/` and `zensical.toml`. it skips fenced code, inline code, link
+targets, urls, html tags and attribute lists, and it leaves other files, such as `AGENTS.md`
+and `CHANGELOG.md`, alone. the unit test `test_docs_are_lowercase` runs the same check, so
+the test suite fails until the docs are lowercase.
 
-- Branch from the current `beta` and open your pull request against `beta`; it
+## branches and commits
+
+- branch from the current `beta` and open your pull request against `beta`; it
   is merged by squash and released as a beta (`X.Y.Z-beta.N`). `main` takes
   only promotions from `beta` and hotfixes, both merged by merge commit, and
-  `beta` is resynced from `main` automatically. Never work on `beta` or `main`
-  directly. Name the branch with a type prefix and a short scope: `feat/`,
+  `beta` is resynced from `main` automatically. never work on `beta` or `main`
+  directly. name the branch with a type prefix and a short scope: `feat/`,
   `fix/`, `chore/`, `docs/`, `refactor/`, `test/`, `build/`, `ci/`, `perf/` or
   `revert/`.
-- Write [Conventional Commits](https://www.conventionalcommits.org/):
+- write [conventional commits](https://www.conventionalcommits.org/):
   `type(scope): subject`, with an imperative, concise subject. semantic-release
   reads these titles to pick the next version, so the type matters: `feat`
   makes a minor release, `fix` a patch, and a `!` or a `BREAKING CHANGE:`
   footer a major one.
-- One focused change per pull request. Do not amend commits that are already
+- one focused change per pull request. do not amend commits that are already
   shared.
-- Do not edit `VERSION` or the `version` fields in `.claude-plugin/`; the
+- do not edit `VERSION` or the `version` fields in `.claude-plugin/`; the
   release tooling owns them.
 
-## Pull request checklist
+## pull request checklist
 
-- [ ] The title follows the commit convention above.
-- [ ] A test covers the change (write it first and see it fail).
+- [ ] the title follows the commit convention above.
+- [ ] a test covers the change (write it first and see it fail).
 - [ ] `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check` pass.
-- [ ] Docs and README are updated when behavior changes.
-- [ ] No personal paths, account names or secrets in the diff.
-- [ ] The description says what changed, why, the user-visible impact, the
+- [ ] docs and README are updated when behavior changes.
+- [ ] `python3 scripts/lowercase_docs.py --check` passes.
+- [ ] no personal paths, account names or secrets in the diff.
+- [ ] the description says what changed, why, the user-visible impact, the
       checks you ran, and any risks.
 
-## Report an issue
+## report an issue
 
-Open an issue with what you ran, what you expected, what happened, and the
-output of `factotum --version`. Leave out tokens and private paths.
+open an issue with what you ran, what you expected, what happened, and the
+output of `factotum --version`. leave out tokens and private paths.

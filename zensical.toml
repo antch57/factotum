@@ -2,47 +2,53 @@
 # The pages workflow replaces OWNER and REPO with the real GitHub values.
 
 [project]
-site_name = "Factotum"
-site_description = "One command starts your AI lead agent, set up for the client you are working for."
+site_name = "factotum"
+site_description = "one command starts your AI lead agent, set up for the client you are working for."
 site_url = "https://OWNER.github.io/REPO/"
-site_author = "Factotum"
-copyright = "Released under the MIT license"
+site_author = "factotum"
+copyright = "released under the MIT license"
 docs_dir = "docs"
 site_dir = "site"
 repo_url = "https://github.com/OWNER/REPO"
 repo_name = "OWNER/REPO"
 edit_uri = "edit/main/docs/"
 
+extra_css = ["stylesheets/extra.css"]
+
 nav = [
-  { "Home" = "index.md" },
-  { "Getting started" = [
+  { "home" = "index.md" },
+  { "getting started" = [
+    "overview.md",
     "getting-started.md",
     "install.md",
   ] },
-  { "Concepts" = [
+  { "concepts" = [
     "concepts/clients.md",
     "concepts/lead-and-roles.md",
+    "concepts/workflow.md",
     "concepts/notes-and-threads.md",
     "concepts/blocked-owners.md",
-    "concepts/workflow.md",
+    "concepts/outward-guard.md",
   ] },
-  { "Switching clients" = "switching.md" },
-  { "Guides" = [
+  { "guides" = [
+    "switching.md",
     "guides/connectors.md",
     "guides/roles-and-models.md",
     "guides/personality.md",
     "guides/blocked-owners.md",
     "guides/plugin.md",
+    "harness.md",
   ] },
-  { "Reference" = [
-    "reference/settings.md",
+  { "reference" = [
     "reference/commands.md",
+    "reference/settings.md",
     "reference/files.md",
   ] },
-  { "Harnesses" = "harness.md" },
-  { "Security" = "security.md" },
-  { "FAQ" = "faq.md" },
-  { "Project" = [
+  { "security and help" = [
+    "security.md",
+    "faq.md",
+  ] },
+  { "project" = [
     "development.md",
     "release.md",
   ] },
@@ -76,11 +82,12 @@ pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
 [project.theme]
 logo = "assets/logo.svg"
 favicon = "assets/logo.svg"
+font.text = "Inter"
+font.code = "JetBrains Mono"
 features = [
   "navigation.instant",
+  "navigation.instant.progress",
   "navigation.tracking",
-  "navigation.tabs",
-  "navigation.sections",
   "navigation.path",
   "navigation.top",
   "navigation.footer",
@@ -93,21 +100,25 @@ features = [
 ]
 
 [[project.theme.palette]]
-scheme = "default"
-toggle.icon = "lucide/sun"
-toggle.name = "Switch to dark mode"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "switch to light mode"
 
 [[project.theme.palette]]
-scheme = "slate"
-toggle.icon = "lucide/moon"
-toggle.name = "Switch to light mode"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "switch to dark mode"
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"
 link = "https://github.com/OWNER/REPO"
-name = "Factotum on GitHub"
+name = "factotum on github"
 
 [[project.extra.social]]
 icon = "fontawesome/solid/tag"
 link = "https://github.com/OWNER/REPO/releases"
-name = "Releases"
+name = "releases"

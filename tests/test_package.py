@@ -1,3 +1,4 @@
+import colorsys
 import importlib.util
 import json
 from pathlib import Path
@@ -193,8 +194,9 @@ class PackageTest(unittest.TestCase):
                 self.assertIn(root + "install.sh", nameset)
                 self.assertIn(root + "factotum.py", nameset)
                 self.assertIn(root + "VERSION", nameset)
+                self.assertFalse([n for n in nameset if n.startswith(root + "mods/")])
                 self.assertNotIn(root + "factotum.rb", nameset)
-                self.assertNotIn(root + "factotum@beta.rb", nameset)
+                self.assertNotIn(root + "factotum-beta.rb", nameset)
         finally:
             shutil.rmtree(output, ignore_errors=True)
 
@@ -242,8 +244,8 @@ class PackageTest(unittest.TestCase):
 
     def test_beta_formula_seed_matches_the_stable_seed(self):
         stable = (ROOT / "factotum.rb").read_text()
-        beta = (ROOT / "factotum@beta.rb").read_text()
-        self.assertIn("class FactotumATBeta < Formula", beta)
+        beta = (ROOT / "factotum-beta.rb").read_text()
+        self.assertIn("class FactotumBeta < Formula", beta)
         self.assertIn('homepage "https://github.com/OWNER/REPO"', beta)
         self.assertRegex(beta, r'sha256 "[0-9a-f]{64}"')
 
@@ -259,25 +261,42 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(stable[stable.index("  test do"):], beta[beta.index("  test do"):])
 
     def test_both_formulas_link_both_commands(self):
-        for name in ("factotum.rb", "factotum@beta.rb"):
+        for name in ("factotum.rb", "factotum-beta.rb"):
             formula = (ROOT / name).read_text()
             self.assertIn('bin.install_symlink libexec/"bin/factotum"\n', formula, name)
             self.assertIn('bin.install_symlink libexec/"bin/factotum" => "fct"', formula, name)
 
     def test_each_formula_declares_its_conflict(self):
-        self.assertRegex((ROOT / "factotum.rb").read_text(), r'(?m)^  conflicts_with "factotum@beta", because: ".+"$')
-        self.assertRegex((ROOT / "factotum@beta.rb").read_text(), r'(?m)^  conflicts_with "factotum", because: ".+"$')
+        self.assertRegex((ROOT / "factotum.rb").read_text(), r'(?m)^  conflicts_with "factotum-beta", because: ".+"$')
+        self.assertRegex((ROOT / "factotum-beta.rb").read_text(), r'(?m)^  conflicts_with "factotum", because: ".+"$')
 
     def test_both_formula_tests_compare_fct_with_factotum(self):
         line = 'assert_equal shell_output("#{bin}/factotum --version"), shell_output("#{bin}/fct --version")'
-        for name in ("factotum.rb", "factotum@beta.rb"):
+        for name in ("factotum.rb", "factotum-beta.rb"):
             self.assertIn(line, (ROOT / name).read_text(), name)
 
+    def test_formula_names_load_in_homebrew(self):
+        def class_s(name):
+            # Copy of Homebrew's Formulary.class_s rule.
+            klass = name.capitalize()
+            klass = re.sub(r"[-_.\s]([a-zA-Z0-9])", lambda m: m.group(1).upper(), klass)
+            klass = klass.replace("+", "x")
+            return re.sub(r"(.)@(\d)", r"\1AT\2", klass)
+
+        self.assertEqual(class_s("factotum"), "Factotum")
+        self.assertEqual(class_s("factotum-beta"), "FactotumBeta")
+        self.assertEqual(class_s("factotum@beta"), "Factotum@beta")
+        self.assertEqual(class_s("factotum@2"), "FactotumAT2")
+        for name in ("factotum.rb", "factotum-beta.rb"):
+            text = (ROOT / name).read_text()
+            self.assertIn(f"class {class_s(Path(name).stem)} < Formula", text, name)
+        self.assertFalse((ROOT / "factotum@beta.rb").exists())
+
     def test_the_beta_formula_seed_is_not_packaged(self):
-        self.assertIn("factotum@beta.rb", package.ARCHIVE_EXCLUDED_FILES)
+        self.assertIn("factotum-beta.rb", package.ARCHIVE_EXCLUDED_FILES)
 
     def test_the_beta_formula_seed_has_no_real_owner_name(self):
-        self.assertNotIn("antch57", (ROOT / "factotum@beta.rb").read_text())
+        self.assertNotIn("antch57", (ROOT / "factotum-beta.rb").read_text())
 
     def test_homebrew_formula_update_rewrites_release_url_and_checksum(self):
         formula = (ROOT / "factotum.rb").read_text()
@@ -293,21 +312,21 @@ class PackageTest(unittest.TestCase):
         self.assertIn(f'sha256 "{"a" * 64}"', updated)
 
     def test_formula_targets_route_by_channel(self):
-        self.assertEqual(update_homebrew_formula.formula_targets("0.2.0-beta.1"), ["factotum@beta.rb"])
-        self.assertEqual(update_homebrew_formula.formula_targets("0.2.0"), ["factotum.rb", "factotum@beta.rb"])
+        self.assertEqual(update_homebrew_formula.formula_targets("0.2.0-beta.1"), ["factotum-beta.rb"])
+        self.assertEqual(update_homebrew_formula.formula_targets("0.2.0"), ["factotum.rb", "factotum-beta.rb"])
         with self.assertRaises(ValueError):
             update_homebrew_formula.formula_targets("0.2.0-rc.1")
 
     def test_stable_release_updates_beta_formula_only_when_newer(self):
         targets = update_homebrew_formula.formula_targets
-        both = ["factotum.rb", "factotum@beta.rb"]
+        both = ["factotum.rb", "factotum-beta.rb"]
         self.assertEqual(targets("0.3.0", "0.3.0-beta.2"), both)
         self.assertEqual(targets("0.4.0", "0.3.0-beta.2"), both)
         self.assertEqual(targets("0.2.1", "0.3.0-beta.2"), ["factotum.rb"])
         self.assertEqual(targets("0.3.0", "0.3.0"), ["factotum.rb"])
         self.assertEqual(targets("0.3.0", "0.3.1"), ["factotum.rb"])
         self.assertEqual(targets("0.3.0", None), both)
-        self.assertEqual(targets("0.3.0-beta.3", "0.9.0"), ["factotum@beta.rb"])
+        self.assertEqual(targets("0.3.0-beta.3", "0.9.0"), ["factotum-beta.rb"])
         with self.assertRaises(ValueError):
             targets("0.3.0", "0.3.0-rc.1")
 
@@ -321,7 +340,7 @@ class PackageTest(unittest.TestCase):
         self.assertFalse(newer("0.3.0", "0.3.0"))
 
     def test_formula_version_reads_the_url(self):
-        text = (ROOT / "factotum@beta.rb").read_text()
+        text = (ROOT / "factotum-beta.rb").read_text()
         self.assertEqual(update_homebrew_formula.formula_version(text), "0.0.0")
         updated = update_homebrew_formula.update_formula_text(text, "0.3.0-beta.2", "b" * 64, "acme/factotum")
         self.assertEqual(update_homebrew_formula.formula_version(updated), "0.3.0-beta.2")
@@ -331,23 +350,23 @@ class PackageTest(unittest.TestCase):
     def test_formula_targets_cli_guards_the_beta_formula(self):
         script = ROOT / "scripts" / "update_homebrew_formula.py"
         with tempfile.TemporaryDirectory() as tmp:
-            beta = Path(tmp) / "factotum@beta.rb"
+            beta = Path(tmp) / "factotum-beta.rb"
             beta.write_text(update_homebrew_formula.update_formula_text(
-                (ROOT / "factotum@beta.rb").read_text(), "0.3.0-beta.2", "b" * 64, "acme/factotum"))
-            for version, expected in (("0.2.1", "factotum.rb\n"), ("0.3.0", "factotum.rb\nfactotum@beta.rb\n")):
+                (ROOT / "factotum-beta.rb").read_text(), "0.3.0-beta.2", "b" * 64, "acme/factotum"))
+            for version, expected in (("0.2.1", "factotum.rb\n"), ("0.3.0", "factotum.rb\nfactotum-beta.rb\n")):
                 result = subprocess.run([sys.executable, str(script), "--targets", version,
                                          "--beta-formula", str(beta)], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, expected)
             missing = subprocess.run([sys.executable, str(script), "--targets", "0.2.1",
                                       "--beta-formula", str(Path(tmp) / "none.rb")], capture_output=True, text=True)
-            self.assertEqual(missing.stdout, "factotum.rb\nfactotum@beta.rb\n")
+            self.assertEqual(missing.stdout, "factotum.rb\nfactotum-beta.rb\n")
 
     def test_formula_targets_cli_prints_one_target_per_line(self):
         script = ROOT / "scripts" / "update_homebrew_formula.py"
         for version, expected in (
-            ("0.2.0-beta.1", "factotum@beta.rb\n"),
-            ("0.2.0", "factotum.rb\nfactotum@beta.rb\n"),
+            ("0.2.0-beta.1", "factotum-beta.rb\n"),
+            ("0.2.0", "factotum.rb\nfactotum-beta.rb\n"),
         ):
             result = subprocess.run(
                 [sys.executable, str(script), "--targets", version], capture_output=True, text=True
@@ -359,7 +378,7 @@ class PackageTest(unittest.TestCase):
 
     def test_homebrew_formula_update_accepts_beta_versions(self):
         updated = update_homebrew_formula.update_formula_text(
-            (ROOT / "factotum@beta.rb").read_text(), "0.2.0-beta.1", "b" * 64, "acme/factotum"
+            (ROOT / "factotum-beta.rb").read_text(), "0.2.0-beta.1", "b" * 64, "acme/factotum"
         )
         self.assertIn(
             "https://github.com/acme/factotum/releases/download/v0.2.0-beta.1/factotum-0.2.0-beta.1.tar.gz",
@@ -392,7 +411,8 @@ class PackageTest(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn(r"(-beta\.(0|[1-9][0-9]*))?$", workflow)
         self.assertNotIn(r"\.(0|[1-9][0-9]*)$ ]]", workflow)
-        self.assertIn('--targets "$VERSION" --beta-formula homebrew-tap/factotum@beta.rb', workflow)
+        self.assertIn('--targets "$VERSION" --beta-formula homebrew-tap/factotum-beta.rb', workflow)
+        self.assertNotIn("factotum@beta", workflow)
         self.assertEqual(workflow.count("--targets"), 1)
         self.assertIn('list="$(python3 scripts/update_homebrew_formula.py', workflow)
         self.assertIn('echo "list=$list" >> "$GITHUB_OUTPUT"', workflow)
@@ -411,6 +431,27 @@ class PackageTest(unittest.TestCase):
         self.assertIn("group: release-${{ github.ref }}", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertNotIn("git tag --points-at HEAD |", workflow)
+
+    def test_release_workflow_records_each_release_in_its_environment(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertIn("\n  deployment:\n", workflow)
+        job = workflow.split("\n  deployment:\n", 1)[1]
+        self.assertIn("needs: release", job)
+        self.assertIn("if: github.event_name == 'push' && needs.release.outputs.tag != ''", job)
+        self.assertIn("name: ${{ github.ref_name == 'beta' && 'beta' || 'stable' }}", job)
+        self.assertIn(
+            "url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.release.outputs.tag }}",
+            job,
+        )
+        self.assertNotIn("permissions:", job)
+        self.assertNotIn("secrets.", job)
+
+    def test_only_the_deployment_job_declares_an_environment(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertEqual(workflow.count("environment:"), 1)
+        self.assertGreater(workflow.index("environment:"), workflow.index("\n  deployment:\n"))
+        sync = (ROOT / ".github" / "workflows" / "sync-beta.yml").read_text()
+        self.assertNotIn("environment:", sync)
 
     def _new_release_tag(self, setup):
         script = ROOT / "scripts" / "new_release_tag.sh"
@@ -905,6 +946,86 @@ class DocsSiteTest(unittest.TestCase):
         for page in pages:
             self.assertTrue((ROOT / "docs" / page).is_file(), page)
 
+    def test_every_page_is_in_the_nav(self):
+        config = tomllib.loads((ROOT / "zensical.toml").read_text())
+        listed = set(nav_pages(config["project"]["nav"]))
+        for path in sorted((ROOT / "docs").rglob("*.md")):
+            page = path.relative_to(ROOT / "docs").as_posix()
+            self.assertIn(page, listed, f"{page} is not in the nav")
+
+    def test_theme_uses_sidebar_and_the_custom_stylesheet(self):
+        project = tomllib.loads((ROOT / "zensical.toml").read_text())["project"]
+        features = project["theme"]["features"]
+        self.assertNotIn("navigation.tabs", features)
+        self.assertNotIn("navigation.sections", features)
+        self.assertIn("stylesheets/extra.css", project["extra_css"])
+        self.assertTrue((ROOT / "docs" / "stylesheets" / "extra.css").is_file())
+        for palette in project["theme"]["palette"]:
+            self.assertEqual(palette["primary"], "custom")
+            self.assertEqual(palette["accent"], "custom")
+        titles = [next(iter(item)) for item in project["nav"]]
+        self.assertEqual(
+            titles,
+            ["home", "getting started", "concepts", "guides", "reference",
+             "security and help", "project"],
+        )
+        palettes = project["theme"]["palette"]
+        self.assertEqual(palettes[0]["scheme"], "slate")
+        for palette in palettes:
+            self.assertNotIn("media", palette)
+        css = (ROOT / "docs" / "stylesheets" / "extra.css").read_text()
+        colors = re.findall(r"--fct-(?:primary|accent):\s*#([0-9a-fA-F]{6})", css)
+        self.assertTrue(colors)
+        for color in colors:
+            r, g, b = (int(color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            hue = colorsys.rgb_to_hls(r, g, b)[0] * 360
+            self.assertTrue(250 <= hue <= 285, f"#{color} hue {hue:.0f}")
+
+    def test_home_is_a_landing_page(self):
+        text = (ROOT / "docs" / "index.md").read_text()
+        front = re.match(r"---\n(.*?)\n---\n", text, re.S)
+        self.assertIsNotNone(front, "docs/index.md has no front matter")
+        hidden = re.search(r"hide:\s*\n((?:\s+-\s*\w+\s*\n)+)", front.group(1) + "\n")
+        self.assertIsNotNone(hidden, "no hide list")
+        for name in ("navigation", "toc"):
+            self.assertIn(name, hidden.group(1))
+        for needle in (
+            "(getting-started.md){ .md-button .md-button--primary }",
+            "(install.md){ .md-button }",
+            "one command starts your AI lead agent, set up for the client you are working for.",
+            "fct work",
+            "fct personal",
+            "one folder per client",
+            "brew install antch57/tap/factotum-beta",
+        ):
+            self.assertIn(needle, text)
+        self.assertEqual(len(re.findall(r'class="fct-cl fct-k[wps]"', text)), 3)
+        self.assertEqual(len(re.findall(r'class="fct-st[ "]', text)), 5)
+        self.assertEqual(len(re.findall(r'<div class="fct-term">', text)), 2)
+        self.assertEqual(len(re.findall(r'<div class="fct-st fct-y"', text)), 1)
+        links = re.findall(r'<a href="([^"]+)"', text)
+        self.assertEqual(len(links), 3)
+        for link in links:
+            if link.startswith("https://"):
+                self.assertTrue(link.startswith("https://github.com/antch57/factotum"), link)
+            else:
+                self.assertTrue((ROOT / "docs" / (link.rstrip("/") + ".md")).is_file(), link)
+        self.assertNotIn("<script", text)
+        self.assertNotIn("fct-win", text)
+        css = (ROOT / "docs" / "stylesheets" / "extra.css").read_text()
+        land = css[css.index("/* Landing page (docs/index.md)"):]
+        self.assertNotIn("gradient(", land)
+
+    def test_overview_opens_getting_started(self):
+        config = tomllib.loads((ROOT / "zensical.toml").read_text())
+        group = next(i["getting started"] for i in config["project"]["nav"]
+                     if "getting started" in i)
+        self.assertEqual(group[0], "overview.md")
+        text = (ROOT / "docs" / "overview.md").read_text()
+        self.assertTrue(text.startswith("# what is factotum"))
+        self.assertEqual(re.findall(r"^## .*$", text, re.M)[-1], "## next steps")
+        self.assertNotIn("grid cards", text)
+
 
 class BetaChannelDocsTest(unittest.TestCase):
     def doc(self, *parts):
@@ -919,8 +1040,23 @@ class BetaChannelDocsTest(unittest.TestCase):
             "squash",
             "sync-beta.yml",
             "RELEASE_TOKEN",
-            "factotum@beta",
+            "factotum-beta",
             "branch-protection.sh",
+        ):
+            self.assertIn(needle, text)
+        self.assertNotIn("factotum@beta", text)
+
+    def test_release_docs_describe_the_environments(self):
+        text = self.doc("docs", "release.md")
+        for needle in (
+            "## environments",
+            "`beta` environment",
+            "`stable` environment",
+            "deployment branch polic",
+            "required reviewers",
+            "gh api -X PUT repos/<owner>/<repo>/environments/",
+            "deployment-branch-policies",
+            "releases/tag/",
         ):
             self.assertIn(needle, text)
 
@@ -934,7 +1070,7 @@ class BetaChannelDocsTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", text)
         self.assertIn("does not trigger CI", text)
         self.assertIn("newer than", text)
-        self.assertNotIn("The rest of this step", text)
+        self.assertNotIn("the rest of this step", text)
         self.assertNotRegex(text, r"RELEASE_TOKEN[^\n]*(is required|must)")
 
     def test_the_tag_check_example_follows_version(self):
@@ -944,14 +1080,16 @@ class BetaChannelDocsTest(unittest.TestCase):
 
     def test_install_docs_give_the_beta_install_and_the_switch(self):
         text = self.doc("docs", "install.md")
-        self.assertIn("brew install <owner>/tap/factotum@beta", text)
-        self.assertIn("brew unlink factotum && brew link factotum@beta", text)
-        self.assertIn("brew unlink factotum@beta && brew link factotum", text)
+        self.assertIn("brew install antch57/tap/factotum-beta", text)
+        self.assertIn("brew unlink factotum && brew link factotum-beta", text)
+        self.assertIn("brew unlink factotum-beta && brew link factotum", text)
+        self.assertNotIn("factotum@beta", text)
         self.assertIn("fct", text)
 
     def test_readme_names_the_beta_formula_and_links_the_install_docs(self):
         text = self.doc("README.md")
-        self.assertIn("factotum@beta", text)
+        self.assertIn("factotum-beta", text)
+        self.assertNotIn("factotum@beta", text)
         self.assertIn("docs/install.md", text)
 
     def test_contributing_targets_beta(self):
@@ -959,9 +1097,96 @@ class BetaChannelDocsTest(unittest.TestCase):
         self.assertIn("`beta`", text)
         self.assertIn("hotfix", text)
 
-    def test_docs_do_not_name_the_real_owner(self):
-        for parts in (("docs", "release.md"), ("docs", "install.md"), ("README.md",), ("CONTRIBUTING.md",)):
-            self.assertNotIn("antch57", self.doc(*parts))
+
+class DocsStyleTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("lowercase_docs", ROOT / "scripts" / "lowercase_docs.py")
+        cls.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.tool)
+
+    def test_lowercases_prose_and_keeps_acronyms(self):
+        rows = [
+            ("## Quick start", "## quick start"),
+            ("Factotum runs on macOS.", "factotum runs on macos."),
+            ("I use GitHub and OpenSpec.", "i use github and openspec."),
+            ("[Install and update](install.md)", "[install and update](install.md)"),
+            ("![Factotum logo](assets/logo.svg)", "![factotum logo](assets/logo.svg)"),
+            ('!!! note "Claude Code"', '!!! note "claude code"'),
+            ('=== "From a checkout"', '=== "from a checkout"'),
+            ("Use the CLI for PRs, SHA-256 and RELEASE_TOKEN.", "use the CLI for PRs, SHA-256 and RELEASE_TOKEN."),
+            ("Bump MAJOR.MINOR.PATCH by **Hand**.", "bump MAJOR.MINOR.PATCH by **hand**."),
+        ]
+        for source, expected in rows:
+            with self.subTest(source=source):
+                self.assertEqual(self.tool.lowercase_markdown(source + "\n"), expected + "\n")
+
+    def test_keeps_code_links_and_markup(self):
+        rows = [
+            ("```sh\nFactotum 0.3.0\n```\n", "```sh\nFactotum 0.3.0\n```\n"),
+            ("Run `factotum --version` Now\n", "run `factotum --version` now\n"),
+            ("[Docs](https://github.com/OWNER/REPO/Docs)\n", "[docs](https://github.com/OWNER/REPO/Docs)\n"),
+            ('<div class="grid cards" markdown>\n', '<div class="grid cards" markdown>\n'),
+            (":material-folder:{ .lg .middle } **A Client**\n", ":material-folder:{ .lg .middle } **a client**\n"),
+            ("---\nhide:\n  - navigation\n---\n\n# Home\n", "---\nhide:\n  - navigation\n---\n\n# home\n"),
+            ("See Aliases/fct and AGENTS.md\n", "see Aliases/fct and AGENTS.md\n"),
+            ("Stops With `Claude Code <x> is\nToo Old` Today\n", "stops with `Claude Code <x> is\nToo Old` today\n"),
+            ("-   Four Spaces\n\n    Indented Prose\n", "-   four spaces\n\n    indented prose\n"),
+            (
+                '<div\n  class="Foo"\n  title="A > B"\n  id="Bar">Some Text\n',
+                '<div\n  class="Foo"\n  title="A > B"\n  id="Bar">some text\n',
+            ),
+        ]
+        for source, expected in rows:
+            with self.subTest(source=source):
+                self.assertEqual(self.tool.lowercase_markdown(source), expected)
+
+    def test_rewrite_is_idempotent_and_check_reports_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            page = root / "docs" / "page.md"
+            page.parent.mkdir()
+            page.write_text("## Quick Start\n")
+            (root / "AGENTS.md").write_text("## Quick Start\n")
+            out = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "lowercase_docs.py"), "--check", "--root", tmp],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(out.returncode, 1)
+            self.assertIn("docs/page.md", out.stdout)
+            self.assertNotIn("AGENTS.md", out.stdout)
+            self.assertEqual(page.read_text(), "## Quick Start\n")
+            self.assertEqual(self.tool.rewrite(root), ["docs/page.md"])
+            self.assertEqual(page.read_text(), "## quick start\n")
+            self.assertEqual(self.tool.rewrite(root), [])
+            self.assertEqual(self.tool.main(["--check", "--root", tmp]), 0)
+
+    def test_zensical_text_values_are_lowercased(self):
+        source = (
+            'site_name = "Factotum"\n'
+            'repo_url = "https://github.com/OWNER/REPO"\n'
+            'repo_name = "OWNER/REPO"\n'
+            'nav = [\n'
+            '  { "Home" = "index.md" },\n'
+            '  { "Getting started" = [\n    "overview.md",\n  ] },\n'
+            ']\n'
+            '[[project.theme.palette]]\n'
+            'toggle.name = "Switch to light mode"\n'
+            '[[project.extra.social]]\n'
+            'name = "Factotum on GitHub"\n'
+        )
+        result = self.tool.lowercase_zensical(source)
+        self.assertEqual(
+            result,
+            source.replace('"Factotum"', '"factotum"').replace('"Home"', '"home"')
+            .replace('"Getting started"', '"getting started"')
+            .replace("Switch to light mode", "switch to light mode")
+            .replace("Factotum on GitHub", "factotum on github"),
+        )
+        self.assertEqual(tomllib.loads(result)["repo_url"], "https://github.com/OWNER/REPO")
+
+    def test_docs_are_lowercase(self):
+        self.assertEqual(self.tool.check(ROOT), [], "run python3 scripts/lowercase_docs.py")
 
 
 class DocsWorkflowTest(unittest.TestCase):

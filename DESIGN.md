@@ -15,11 +15,13 @@ background process.
 - One command, one terminal. The lead is a normal Claude Code session.
 - A client is a folder, and only what differs from the global defaults lives
   there. Every file is optional.
-- Settings are plain JSON with seven keys; unknown keys warn and are ignored.
+- Settings are plain JSON with ten keys; unknown keys warn and are ignored.
 - The guard is a hook that denies tool calls reaching an owner on the
   `blocked_owners` list. It is a seatbelt for mistakes, not a security
   boundary.
-- Nothing is pushed, merged or published without the user's yes.
+- Nothing is pushed, merged or published without the user's yes. The same hook
+  enforces it: it denies outward calls by sub-agents and makes the harness ask
+  the user for the lead's.
 
 ## Layout
 
@@ -65,9 +67,15 @@ built-in one. The global and client `.mcp.json` files both load.
 3. Build the system prompt from the lead, personality, style, rules, the
    client's `notes.md` and `threads.md`, and the role files.
 4. Write the client's Claude settings to `state/claude-settings.json` (the
-   guard hook plus the plugins the client enables).
-5. Start `claude` in the client's workspace with those files. `factotum
+   guard hook, the plugins the client enables and a status line with the
+   client and its connectors).
+5. Start `claude` in the client's workspace with those files, and a 150k-token
+   auto-compact window unless the user has chosen a size. `factotum
    <client> fresh` starts a new chat; otherwise the last chat continues.
+6. The status line runs `factotum.py status-line <client>` every 10 seconds. It prints the
+   client row and the connectors row from `state/connectors.json`. When that check
+   is 45 seconds old or more and no check is running (`state/connectors.lock`), it
+   starts `factotum.py connector-state <client>` detached and returns at once.
 
 ## Where to read more
 

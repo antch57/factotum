@@ -1,10 +1,10 @@
-# Clients
+# clients
 
-A client is one body of work with its own settings, connectors, voice, notes
-and workspace. It is a folder, and only what differs from your global defaults
+a client is one body of work with its own settings, connectors, voice, notes
+and workspace. it is a folder, and only what differs from your global defaults
 needs to be in it.
 
-## The tree
+## the tree
 
 ```text
 ~/.factotum/                     # global: applies to every client
@@ -16,7 +16,7 @@ needs to be in it.
     acme/                        # one folder per client
       factotum.settings.json     # optional: this client's settings
       .mcp.json                  # optional: this client's connectors
-      .claude/settings.json      # optional: the harness's own settings, see Files
+      .claude/settings.json      # optional: the harness's own settings, see files
       lead.md personality.md style.md RULES.md  # optional per-client overrides
       roles/<role>.md            # optional: override or add a role for this client only
       notes.md                   # optional: standing facts (you write it)
@@ -24,14 +24,14 @@ needs to be in it.
       state/                     # written at each launch; do not edit
 ```
 
-Only the client folder itself is required. Every file inside it is optional.
-Client folders always live in `~/.factotum/clients/`; there is no setting to
+only the client folder itself is required. every file inside it is optional.
+client folders always live in `~/.factotum/clients/`; there is no setting to
 move them.
 
-## Precedence
+## precedence
 
-For each markdown file the **client's copy beats the global copy, which beats
-the built-in one**. The winner replaces the others whole: there is no merging
+for each markdown file the **client's copy beats the global copy, which beats
+the built-in one**. the winner replaces the others whole: there is no merging
 of text.
 
 ```mermaid
@@ -40,7 +40,7 @@ flowchart LR
     G -->|else| B["built-in"]
 ```
 
-| File | Client | Global | Built-in |
+| file | client | global | built-in |
 |---|---|---|---|
 | `lead.md` | yes | yes | yes |
 | `personality.md` | yes | yes | yes (`personalities/default.md`) |
@@ -49,28 +49,28 @@ flowchart LR
 | `roles/<role>.md` | yes | yes | yes (`sub_agents/<role>.md`) |
 | `notes.md`, `threads.md` | yes | no | no |
 
-Settings follow the same direction (client over global over built-in) but
-merge by key; see [Settings](../reference/settings.md).
+settings follow the same direction (client over global over built-in) but
+merge by key; see [settings](../reference/settings.md).
 
-!!! warning "Whole-file replace"
-    If you create `lead.md` for a client, that file *is* the lead's role for
-    that client. Start from a copy of the built-in one with
+!!! warning "whole-file replace"
+    if you create `lead.md` for a client, that file *is* the lead's role for
+    that client. start from a copy of the built-in one with
     `factotum client --edit acme lead`, then change what you need.
 
-## The exception: `.mcp.json`
+## the exception: `.mcp.json`
 
-Connector files do not override each other. The global `.mcp.json` and the
-client's `.mcp.json` **both load**, global first. Use the global file for
+connector files do not override each other. the global `.mcp.json` and the
+client's `.mcp.json` **both load**, global first. use the global file for
 connectors every client shares and the client file for the ones that are
-private to one client. See [Add a connector](../guides/connectors.md).
+private to one client. see [add a connector](../guides/connectors.md).
 
-## A launch reads only one client
+## a launch reads only one client
 
-A launch reads that client's folder and the global files, and nothing from
-any other client. That is the whole isolation model, and it is why switching
-is just quit and relaunch. See [Switching clients](../switching.md).
+a launch reads that client's folder and the global files, and nothing from
+any other client. that is the whole isolation model, and it is why switching
+is just quit and relaunch. see [switching clients](../switching.md).
 
-## Managing clients
+## managing clients
 
 ```sh
 factotum client --new <name>             # four skippable questions
@@ -79,7 +79,7 @@ factotum client --delete <name>          # needs a terminal; type the name to co
 factotum client --list                   # same as bare `factotum`
 ```
 
-Names use letters, digits, `.`, `_` and `-`, start with a letter or digit, and
-cannot be one of the words Factotum reserves: `client`, `config`, `fresh`,
-`hook`, `hook-auto`, `help`, `version`. A client folder that is a symbolic
-link is refused. Details are in [Commands](../reference/commands.md).
+names use letters, digits, `.`, `_` and `-`, start with a letter or digit, and
+cannot be one of the words factotum reserves: `client`, `config`, `connector-state`,
+`fresh`, `hook`, `hook-auto`, `help`, `setup`, `status-line` or `version`. a client
+folder that is a symbolic link is refused. details are in [commands](../reference/commands.md).

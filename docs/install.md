@@ -1,116 +1,146 @@
-# Install and update
+# install and update
 
-Ways to install Factotum, keep it current, and remove it.
+ways to install factotum, keep it current, and remove it.
 
-## Choose an installation mode
+## prerequisites
 
-| Mode | Install with | You get |
+- [claude code](https://claude.com/claude-code) 2.1.295 or later, the harness
+  factotum starts.
+- openspec, the `openspec` CLI, on node 22.20 or later:
+  `npm install -g @fission-ai/openspec@latest`. factotum is tested with openspec 2.x.
+  only the design group needs it, and it stops and reports when it is missing.
+- python 3 and git.
+
+factotum never runs `npm` itself. install openspec yourself, then run
+`factotum setup` (see [commands](reference/commands.md#setup)).
+
+## choose an installation mode
+
+| mode | install with | you get |
 |---|---|---|
-| Homebrew (recommended) | `brew install <owner>/tap/factotum` | `factotum` and the short alias `fct`, from the latest release |
-| Homebrew beta | `brew install <owner>/tap/factotum@beta` | The same two commands, from the latest beta prerelease |
-| Source clone | Clone the repository and run `./install.sh` | `factotum` linked into `~/bin` (no `fct`) |
-| Plugin | Through the harness's plugin system (see [the plugin guide](guides/plugin.md)) | The skill and the blocked-owners hook only; no launcher |
+| homebrew (recommended) | `brew install antch57/tap/factotum` | `factotum` and the short alias `fct`, from the latest release |
+| homebrew beta | `brew install antch57/tap/factotum-beta` | the same two commands, from the latest beta prerelease |
+| source clone | clone the repository and run `./install.sh` | `factotum` linked into `~/bin` (no `fct`) |
+| plugin | through the harness's plugin system (see [the plugin guide](guides/plugin.md)) | the skill and the blocked-owners hook only; no launcher |
 
-## Homebrew
+## homebrew
 
 ```sh
-brew install <owner>/tap/factotum
-brew upgrade <owner>/tap/factotum     # later, to move to a new release
+brew install antch57/tap/factotum
+brew upgrade antch57/tap/factotum     # later, to move to a new release
 ```
 
-The formula installs the released archive and links `factotum` and `fct` onto
-your `PATH`. It depends on `gh`, `git` and `python`, and on macOS. Once the tap
+the formula installs the released archive and links `factotum` and `fct` onto
+your `PATH`. it depends on `gh`, `git` and `python`, and on macos. once the tap
 is tapped, `brew install fct` also works, because the tap carries an alias.
 
-The harness CLI is a separate install. After an upgrade, relaunch your sessions.
+after installing, run the setup check once:
 
-### Beta channel
+```sh
+factotum setup
+```
 
-Betas are prereleases (`X.Y.Z-beta.N`) published from the `beta` branch before a
-change reaches a stable release. They have their own formula:
+it reports the two relied-on plugins (superpowers and sharp-edges) and the
+`openspec` CLI. if a plugin is missing, it prints the exact `claude plugin`
+commands and asks before running them. it needs a terminal to ask.
+
+the harness CLI is a separate install. after an upgrade, relaunch your sessions.
+
+### beta channel
+
+betas are prereleases (`X.Y.Z-beta.N`) published from the `beta` branch before a
+change reaches a stable release. they have their own formula:
 
 ```sh
 brew unlink factotum                    # only if the stable formula is installed
-brew install <owner>/tap/factotum@beta
-brew upgrade <owner>/tap/factotum@beta   # later, to move to a new beta
+brew install antch57/tap/factotum-beta
+brew upgrade antch57/tap/factotum-beta   # later, to move to a new beta
 ```
 
 `factotum` and `fct` come from one formula at a time, so the two formulas
-conflict and Homebrew refuses to link both. Switch with unlink and link; both
+conflict and homebrew refuses to link both. switch with unlink and link; both
 stay installed:
 
 ```sh
-brew unlink factotum && brew link factotum@beta     # stable -> beta
-brew unlink factotum@beta && brew link factotum     # beta -> stable
+brew unlink factotum && brew link factotum-beta     # stable -> beta
+brew unlink factotum-beta && brew link factotum     # beta -> stable
 ```
 
-Each formula links `factotum` and `fct` to the same launcher, so `fct --version`
+each formula links `factotum` and `fct` to the same launcher, so `fct --version`
 always prints what `factotum --version` prints, and the formula's own test checks
-it. A stable release also updates `factotum@beta` when it is newer than the beta
+it. a stable release also updates `factotum-beta` when it is newer than the beta
 formula's version, so the beta formula is never older than stable (and a
 hotfix cannot roll it back). `brew install fct` always installs the stable formula.
 
-## Source clone
+## source clone
 
-Install your harness CLI first, then:
+install your harness CLI first, then:
 
 ```sh
-git clone https://github.com/<owner>/<repo>.git ~/code/factotum
+git clone https://github.com/antch57/factotum.git ~/code/factotum
 cd ~/code/factotum
 ./install.sh
 ```
 
-The installer:
+install the same [prerequisites](#prerequisites) and run `factotum setup` after `./install.sh`.
 
-- checks for Python 3, Git and the GitHub CLI (`gh`) and installs any missing
-  one with Homebrew (it needs Homebrew itself);
+the installer:
+
+- checks for python 3, git and the github CLI (`gh`) and installs any missing
+  one with homebrew (it needs homebrew itself);
 - notes whether the harness CLI is on your `PATH`;
 - links the `factotum` launcher into `~/bin`, refusing to replace a different
   file already there;
-- never touches client folders, workspaces or credentials.
+- outside that, never touches client folders, workspaces or credentials.
+- removes an old agentdeck copilot hook file (`~/.copilot/hooks/agentdeck.json`, or under
+  `COPILOT_HOME`) when it is agentdeck's. `--check` leaves it alone.
 
-It is safe to run again. Options:
+it is safe to run again. options:
 
-| Option | Effect |
+| option | effect |
 |---|---|
-| `--check` | Report what is missing without changing anything. |
-| `--prefix DIR` | Put the link in `DIR` instead of `~/bin`. |
-| `-h`, `--help` | Show usage. |
+| `--check` | report what is missing without changing anything. |
+| `--prefix DIR` | put the link in `DIR` instead of `~/bin`. |
+| `-h`, `--help` | show usage. |
 
-If your shell cannot find `factotum`, add the link's folder to your `PATH`:
+if your shell cannot find `factotum`, add the link's folder to your `PATH`:
 
 ```sh
 export PATH="$HOME/bin:$PATH"
 ```
 
-Add that line to `~/.zprofile` to keep it.
+add that line to `~/.zprofile` to keep it.
 
-!!! note "A checkout has no `fct`"
-    `fct` is created by the Homebrew formula only. On a checkout install,
+!!! note "a checkout has no `fct`"
+    `fct` is created by the homebrew formula only. on a checkout install,
     add your own alias if you want it: `alias fct=factotum`.
 
-## Update
+## update
 
-| Installed with | Update with |
+| installed with | update with |
 |---|---|
-| Homebrew | `brew upgrade <owner>/tap/factotum` |
-| Homebrew beta | `brew upgrade <owner>/tap/factotum@beta` |
-| Source clone | `git pull` in the checkout |
+| homebrew | `brew upgrade antch57/tap/factotum` |
+| homebrew beta | `brew upgrade antch57/tap/factotum-beta` |
+| source clone | `git pull` in the checkout |
 
-Nothing updates itself, and nothing runs in the background.
+nothing updates itself, and nothing runs in the background.
 
-## Uninstall
+## uninstall
 
 ```sh
 brew uninstall factotum        # Homebrew
-brew uninstall factotum@beta   # Homebrew, if you installed the beta
-bash uninstall.sh              # source clone: removes only the launcher link
+brew uninstall factotum-beta   # Homebrew, if you installed the beta
+bash uninstall.sh              # source clone: removes the launcher link
 ```
 
-Neither removes `~/.factotum/`, your client folders or your workspaces. Delete
+neither removes `~/.factotum/`, your client folders or your workspaces. delete
 those yourself when you are sure; they hold your notes and settings.
 
-## Check your install
+`uninstall.sh` also removes an old agentdeck copilot hook file,
+`~/.copilot/hooks/agentdeck.json` (or under `COPILOT_HOME`), when it is agentdeck's
+and no other file.
+
+## check your install
 
 ```sh
 factotum --version      # prints "Factotum <version>"
@@ -118,9 +148,10 @@ factotum --help
 factotum                # lists your clients
 ```
 
-## Plugin install
+## plugin install
 
-The repository can also be used as a plugin. See [Use as a plugin](guides/plugin.md)
-for what that does and does not load. The Homebrew or source install is the
-recommended way to run Factotum, because only it gives you the launcher and
-client folders.
+the repository can also be used as a plugin. see [use as a plugin](guides/plugin.md)
+for what that does and does not load. the homebrew or source install is the
+recommended way to run factotum, because only it gives you the launcher and
+client folders. the plugin install has no setup step; `factotum setup` belongs
+to the launcher install.

@@ -1,105 +1,65 @@
-# Factotum
+---
+hide:
+  - navigation
+  - toc
+---
 
-**One command starts your AI lead agent, set up for the client you are working for.**
+<div class="fct-hero" markdown>
 
-Factotum loads one client's settings and starts an agent harness in that
-client's workspace, in your own terminal. The agent it starts is a lead: it
-plans the work, hands each piece to a focused sub-agent group (design, build,
-review, research, security, docs and triage), and brings you one short readout
-instead of a pile of raw agent chatter.
+![factotum logo](assets/logo.svg){ .fct-logo }
 
-## The problem
+# factotum
 
-If you work for more than one client, one project or one employer, a single
-agent setup does not fit. Each of them has:
+one command starts your AI lead agent, set up for the client you are working for.
 
-- its own **connectors** (a Jira here, a Datadog there) and tokens that must not mix;
-- its own **rules and voice**: how formal the agent should be, which commit style to use;
-- its own **GitHub owners to keep away from**, so an agent working for one client
-  never reads or pushes to another client's repositories;
-- its own **standing facts and open threads**, which you keep re-explaining.
-
-Editing one global config every time you change hats is slow, and one slip
-puts the wrong token or the wrong repository in front of an agent.
-
-## The answer
-
-A **client** is a folder. Everything that differs for that client lives in
-`~/.factotum/clients/<client>/`, layered over one global folder,
-`~/.factotum/`. One command loads the right folder:
-
-```sh
-factotum acme        # or the short form: fct acme
-```
-
-Each launch reads only that client's folder plus the global files, so
-switching clients is quit and relaunch. Nothing leaks from one to the next.
-
-## Try it in 60 seconds
-
-```sh
-brew install <owner>/tap/factotum      # also installs the short alias fct
-factotum client --new acme             # four quick questions, all skippable
-fct acme                               # the lead starts in acme's workspace
-```
-
-Then ask for something in plain words:
-
-> Add a `--json` flag to the export command in the acme-api repo.
-
-The lead sends the design group to plan it, asks you to approve the proposal,
-and only then lets the build group start. Nothing is pushed until you say yes.
-
-!!! tip "What you need"
-    macOS, Python 3, Git, and a supported harness CLI. [Harnesses](harness.md)
-    says which one is supported today. The full list is in
-    [Getting started](getting-started.md).
-
-## What you get
-
-<div class="grid cards" markdown>
-
--   :material-folder:{ .lg .middle } **A client per folder**
-
-    Settings, connectors, voice, notes and workspace for each client, with
-    global defaults underneath. [Clients](concepts/clients.md)
-
--   :material-account-group:{ .lg .middle } **A lead and seven role groups**
-
-    A chief-of-staff agent that delegates to design, build, review, research,
-    security, docs and triage, each with its own default model.
-    [Lead and roles](concepts/lead-and-roles.md)
-
--   :material-shield-lock:{ .lg .middle } **A hard deny for blocked owners**
-
-    List the GitHub owners an agent must stay away from. Calls that name them
-    are denied before they run. [Blocked owners](concepts/blocked-owners.md)
-
--   :material-clipboard-check:{ .lg .middle } **Plan first, ship on your yes**
-
-    Changes are planned with OpenSpec and approved before any code is
-    written. Pushes, pull requests and merges wait for you.
-    [How work flows](concepts/workflow.md)
-
--   :material-notebook:{ .lg .middle } **Memory that stays put**
-
-    `notes.md` holds the facts you want the lead to know. `threads.md` holds
-    the open threads it keeps for you. [Notes and threads](concepts/notes-and-threads.md)
-
--   :material-puzzle:{ .lg .middle } **Harness agnostic by design**
-
-    Factotum talks to the harness through one small entry. One harness works
-    today; others are planned. [Harnesses](harness.md)
+[get started](getting-started.md){ .md-button .md-button--primary }
+[install](install.md){ .md-button }
 
 </div>
 
-## Where to go next
+<div class="fct-land">
+<section class="fct-sec">
+<div class="fct-tag">01 / clients</div>
+<h2>one folder per client</h2>
+<p class="fct-sub">settings, connectors, personality, workspace and projects live with the client. your work setup never leaks into your personal one.</p>
+<div class="fct-clients">
+<div class="fct-cl fct-kw"><h3>work</h3><p class="fct-cn">connectors: jira ok · slack ok</p><p class="fct-cp">work stays at work.</p></div>
+<div class="fct-cl fct-kp"><h3>personal</h3><p class="fct-cn">connectors: github ok · linear reauth</p><p class="fct-cp">work orgs are blocked here.</p></div>
+<div class="fct-cl fct-ks"><h3>side-project</h3><p class="fct-cn">connectors: github ok</p><p class="fct-cp">no standup required.</p></div>
+</div>
+<div class="fct-track"><div class="fct-dot"></div></div>
+<div class="fct-sl"><span>fct work &nbsp;→&nbsp; factotum: work</span><span>fct personal &nbsp;→&nbsp; factotum: personal</span><span>fct side-project &nbsp;→&nbsp; factotum: side-project</span></div>
+</section>
 
-| I want to... | Read |
-|---|---|
-| Install it and make my first client | [Getting started](getting-started.md) |
-| Understand how the pieces fit | [Concepts](concepts/clients.md) |
-| See two clients side by side | [Switching clients](switching.md) |
-| Add a connector, a role or a voice | [Guides](guides/connectors.md) |
-| Look up a command, a setting or a file | [Reference](reference/commands.md) |
-| Fix something that is not working | [FAQ](faq.md) |
+<section class="fct-sec">
+<div class="fct-tag">02 / plan first</div>
+<h2>the lead plans, the groups build</h2>
+<p class="fct-sub">design, build, review, research, security, docs and triage each get one bounded job. it never pushes, merges or touches outside systems without your yes.</p>
+<div class="fct-tl">
+<div class="fct-st" style="--i:0"><h3>plan</h3><p>openspec first, before any code.</p></div>
+<div class="fct-st" style="--i:1"><h3>build</h3><p>one task at a time, tests first.</p></div>
+<div class="fct-st" style="--i:2"><h3>review</h3><p>read-only, ranked by severity.</p></div>
+<div class="fct-st fct-y" style="--i:3"><h3>your yes</h3><p>push, merge, deploy: you decide.</p></div>
+<div class="fct-st" style="--i:4"><h3>ship</h3><p>then it gets archived.</p></div>
+</div>
+</section>
+
+<section class="fct-sec">
+<div class="fct-tag">03 / install</div>
+<h2>three commands</h2>
+<p class="fct-sub">then <code>fct work</code>, <code>fct personal</code>, or any client you name.</p>
+<div class="fct-two">
+<div class="fct-term"><div class="fct-bar"><i></i><i></i><i></i><span>stable</span></div><pre class="fct-pre"><span class="fct-pr">$ </span>brew install antch57/tap/factotum
+<span class="fct-pr">$ </span>factotum setup
+<span class="fct-pr">$ </span>fct &lt;client&gt;</pre></div>
+<div class="fct-term"><div class="fct-bar"><i></i><i></i><i></i><span>beta</span></div><pre class="fct-pre"><span class="fct-pr">$ </span>brew install antch57/tap/factotum-beta
+<span class="fct-pr">$ </span>factotum setup
+<span class="fct-pr">$ </span>fct &lt;client&gt;</pre></div>
+</div>
+<nav class="fct-foot" aria-label="more">
+<a href="getting-started/">docs</a>
+<a href="https://github.com/antch57/factotum">github</a>
+<a href="https://github.com/antch57/factotum/releases">releases</a>
+</nav>
+</section>
+</div>

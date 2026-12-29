@@ -5,21 +5,27 @@ Usage:
   factotum.py                                      List clients
   factotum.py [--harness <name>] <client> [fresh]  Start the lead in the client's workspace
   factotum.py [--harness <name>] config <client>   Every setting, its value and source
+  factotum.py setup                                Check the relied-on plugins and openspec; install plugins (asks)
   factotum.py client --new <name> | --edit <name> [file] | --delete <name> | --list
-  factotum.py hook <client> | hook-auto           PreToolUse owner deny (reads the payload on stdin)
+  factotum.py hook <client> | hook-auto           PreToolUse guard (reads the payload on stdin)
   factotum.py --help | --version
 
 Settings live in two files, the only locations:
   ~/.factotum/factotum.settings.json                  global
   ~/.factotum/clients/<client>/factotum.settings.json one client (wins over global)
 """
+import fnmatch
+import hashlib
 import json
 import os
 import re
 import shlex
+import select
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -27,17 +33,35 @@ NAME = "factotum"
 SETTINGS_FILE = NAME + ".settings.json"
 NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
-RESERVED = {"client", "config", "fresh", "hook", "hook-auto", "help", "version"}
+PROBE_WAIT = 20
+PROBE_POLL = 2
+PROBE_LIMIT = 25
+CONNECTOR_NAME_MAX = 24
+STATE_TTL = 45
+STATE_SHOW = 180
+LOCK_STALE = PROBE_LIMIT + 5
+STATUS_REFRESH = 10
+CONNECTORS_SHOWN = 4
+STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners")
+KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
+        "status_line")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
 MODEL_NAME = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 PROTECTED = "Factotum settings are changed by the user in their own terminal (factotum client --edit), not by the agent"
 WARNED = set()
 GLOBAL_ONLY = {"workspaces"}
 CLIENT_ONLY = {"workspace"}
+RELIED_PLUGINS = {
+    "superpowers@claude-plugins-official": ("anthropics/claude-plugins-official", ("design", "build", "review")),
+    "sharp-edges@trailofbits": ("trailofbits/skills", ("security",))}
+# Built-in Claude plugins that sessions turn on by default; `setup` does not install them.
+DEFAULT_ON_PLUGINS = ("cc-plugin-you-should-know@builtin",)
+OPENSPEC_INSTALL = "npm install -g @fission-ai/openspec@latest"
 DEFAULT_MODELS = {"design": "opus", "build": "sonnet", "review": "sonnet", "security": "sonnet",
                   "docs": "haiku", "triage": "haiku", "research": "sonnet"}
+COMPACT_WINDOW = "150k"
 
 
 class SettingsError(Exception):
@@ -102,9 +126,15 @@ def load_settings(path, scope):
     for key in STRING_KEYS:
         if key in data and not isinstance(data[key], str):
             raise SettingsError("%s: %s must be a string" % (path, key))
+    if "status_line" in data and not isinstance(data["status_line"], bool):
+        raise SettingsError("%s: status_line must be true or false" % path)
     owners = data.get("blocked_owners", [])
     if not isinstance(owners, str) and not (isinstance(owners, list) and all(isinstance(o, str) for o in owners)):
         raise SettingsError("%s: blocked_owners must be a string or a list of strings" % path)
+    allowed = data.get("guard_allow", [])
+    allowed = [allowed] if isinstance(allowed, str) else allowed
+    if not isinstance(allowed, list) or not all(isinstance(a, str) and a.startswith("mcp__") for a in allowed):
+        raise SettingsError("%s: guard_allow must list connector tools, each starting with mcp__" % path)
     return data
 
 
@@ -132,19 +162,23 @@ def resolve(client, harness_flag=None):
     default = str(Path(workspaces) / client)
     rows.append(("workspace",) + nearest("workspace", default))
     rows.append(("model",) + nearest("model", "sonnet"))
-    for key, builtin in (("models", DEFAULT_MODELS), ("plugins", {"*": False})):
+    rows.append(("status_line",) + nearest("status_line", True))
+    plugin_defaults = dict({"*": False}, **{key: False for key in RELIED_PLUGINS},
+                          **{key: True for key in DEFAULT_ON_PLUGINS})
+    for key, builtin in (("models", DEFAULT_MODELS), ("plugins", plugin_defaults)):
         merged = {name: (value, "built-in") for name, value in builtin.items()}
         for name, data in layers:
             merged.update({entry: (value, name) for entry, value in data.get(key, {}).items()})
         rows += [("%s.%s" % (key, entry), value, source) for entry, (value, source) in merged.items()]
-    owners, sources = [], []
-    for name, data in layers:
-        listed = data.get("blocked_owners", [])
-        listed = [listed] if isinstance(listed, str) else list(listed)
-        owners += [o for o in listed if o not in owners]
-        if listed:
-            sources.append(name)
-    rows.append(("blocked_owners", owners, ", ".join(sources) or "built-in"))
+    for key in ("blocked_owners", "guard_allow"):
+        entries, sources = [], []
+        for name, data in layers:
+            listed = data.get(key, [])
+            listed = [listed] if isinstance(listed, str) else list(listed)
+            entries += [e for e in listed if e not in entries]
+            if listed:
+                sources.append(name)
+        rows.append((key, entries, ", ".join(sources) or "built-in"))
     return rows
 
 
@@ -198,28 +232,64 @@ def plugin_install_path(plugin):
         entries = {}
     for key, versions in sorted(entries.items()):
         if key.partition("@")[0] == plugin:
-            for entry in versions or []:
-                if entry.get("installPath") and Path(entry["installPath"]).is_dir():
+            for entry in versions if isinstance(versions, list) else []:
+                if isinstance(entry, dict) and entry.get("installPath") and Path(entry["installPath"]).is_dir():
                     return Path(entry["installPath"])
     found = sorted(claude.glob("cache/*/%s/*/" % plugin))
     return found[-1] if found else None
 
 
-SKILL_REF = re.compile(r"\{skill:([\w.-]+):([\w.-]+)\}")
+SKILL_REF = re.compile(r"\{skill:(\w[\w.-]*):(\w[\w.-]*)(?:@sha256-([0-9a-f]{64}))?\}")
+
+
+def skill_digest(folder):
+    """SHA-256 over every file under a skill folder (path, length, bytes); None if it holds a non-regular entry."""
+    folder = Path(folder)
+    digest = hashlib.sha256()
+    try:
+        entries = sorted(folder.rglob("*"), key=lambda p: p.relative_to(folder).as_posix())
+        for entry in entries:
+            if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                return None
+            if entry.is_dir():
+                continue
+            data = entry.read_bytes()
+            digest.update(b"%s\0%d\0" % (entry.relative_to(folder).as_posix().encode("utf-8", "surrogateescape"), len(data)))
+            digest.update(data)
+    except (OSError, ValueError):
+        return None
+    return digest.hexdigest()
 
 
 def render_skill_refs(text):
-    """Turn {skill:<plugin>:<skill>} into an instruction to read that skill's SKILL.md from disk."""
+    """Turn {skill:<plugin>:<skill>[@sha256-<digest>]} into an instruction to read that skill's SKILL.md from disk."""
+    relied = {key.partition("@")[0] for key in RELIED_PLUGINS}
+
     def one(match):
-        plugin, skill = match.groups()
+        plugin, skill, pin = match.groups()
         root = plugin_install_path(plugin)
         path = root / "skills" / skill / "SKILL.md" if root else None
         if path and path.is_file():
+            if pin and skill_digest(path.parent) != pin:
+                return ("the %s `%s` skill (installed copy is not the reviewed version, expected sha256 `%s`: "
+                        "do not read or use it; say so in your report and follow the rest of this brief)"
+                        % (plugin, skill, pin[:12]))
             return ("the %s `%s` skill: read `%s` and follow it "
                     "(files it mentions sit next to it)" % (plugin, skill, path))
-        return ("the %s `%s` skill (not available here: say so in your report and "
-                "follow the rest of this brief)" % (plugin, skill))
+        hint = "the user can install it with `factotum setup`; " if plugin in relied else ""
+        return ("the %s `%s` skill (not available here: %ssay so in your report and "
+                "follow the rest of this brief)" % (plugin, skill, hint))
     return SKILL_REF.sub(one, text)
+
+
+def builtin_pins():
+    """Every {skill:<plugin>:<skill>@sha256-<pin>} in the built-in roles, as {(plugin, skill): pin}."""
+    pins = {}
+    for path in sorted((Path(__file__).parent / "sub_agents").glob("*.md")):
+        for plugin, skill, pin in SKILL_REF.findall(path.read_text()):
+            if pin:
+                pins[(plugin, skill)] = pin
+    return pins
 
 
 def agents_json(client):
@@ -253,12 +323,12 @@ def agents_json(client):
 
 
 def factotum_script(path=None):
-    """The factotum.py path to write into hooks: Homebrew's stable opt path when it resolves to the same file."""
+    """The factotum.py path to write into hooks: Homebrew's version-free opt path (any formula) when it resolves to the same file."""
     resolved = Path(path or __file__).resolve()
     parts = resolved.parts
     for i in range(len(parts) - 3):
-        if parts[i] == "Cellar" and parts[i + 1] == NAME:
-            stable = Path(*parts[:i]) / "opt" / NAME / Path(*parts[i + 3:])
+        if parts[i] == "Cellar":
+            stable = Path(*parts[:i]) / "opt" / parts[i + 1] / Path(*parts[i + 3:])
             try:
                 if stable.resolve() == resolved and stable.exists():
                     return stable
@@ -283,6 +353,31 @@ def installed_plugins():
     return keys
 
 
+def user_status_line():
+    """Does the user's own Claude settings file set a statusLine object?"""
+    try:
+        data = json.loads((Path.home() / ".claude" / "settings.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and isinstance(data.get("statusLine"), dict)
+
+
+def compact_window_chosen(client):
+    """Does the client's or the user's own Claude settings file choose an auto-compact window?"""
+    for folder in (home_dir() / "clients" / client, Path.home()):
+        try:
+            data = json.loads((folder / ".claude" / "settings.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        models = data.get("modelSettings")  # /autocompact saves its size here, per model
+        entries = [data] + (list(models.values()) if isinstance(models, dict) else [])
+        if any(isinstance(entry, dict) and entry.get("autoCompactWindow") is not None for entry in entries):
+            return True
+    return False
+
+
 def chat_dir_name(path):
     """How Claude Code names a folder's chat history: every non-alphanumeric becomes '-'."""
     return re.sub(r"[^A-Za-z0-9]", "-", str(path))
@@ -302,7 +397,7 @@ def is_factotum_hook_group(group):
 
 
 def write_launch_settings(client):
-    """Write state/claude-settings.json: the client's Claude settings plus Factotum's one hook and plugins."""
+    """Write state/claude-settings.json: the client's Claude settings plus Factotum's hook, plugins and status line."""
     folder = home_dir() / "clients" / client
     base = folder / ".claude" / "settings.json"
     try:
@@ -319,14 +414,25 @@ def write_launch_settings(client):
     hooks["PreToolUse"] = hooks.get("PreToolUse", []) + [{"matcher": "*", "hooks": [
         {"type": "command", "command": command, "timeout": 5, "onFailure": "block"}]}]
     data["hooks"] = {event: groups for event, groups in hooks.items() if groups}
-    plugins = {key[len("plugins."):]: value for key, value, _ in resolve(client) if key.startswith("plugins.")}
+    own = data.get("enabledPlugins")
+    own = own if isinstance(own, dict) else {}
+    plugins = {key[len("plugins."):]: value for key, value, source in resolve(client)
+               if key.startswith("plugins.") and not (source == "built-in" and key[len("plugins."):] in own)}
     star = plugins.pop("*", None)
     enabled = {key: star for key in installed_plugins()} if star is not None else {}
-    enabled.update(data.get("enabledPlugins") or {})
+    enabled.update(own)
     enabled.update(plugins)
     if enabled:
         data["enabledPlugins"] = dict(sorted(enabled.items()))
     data.pop("disableAllHooks", None)
+    if not isinstance(data.get("statusLine"), dict) and next(v for k, v, _ in resolve(client) if k == "status_line"):
+        if user_status_line():
+            warn_once("note: keeping your Claude Code status line; factotum: %s is not shown" % client)
+        else:
+            command = "%s %s status-line %s 2>/dev/null || printf '%%s\\n' %s" % (
+                shlex.quote(sys.executable), shlex.quote(str(factotum_script())), shlex.quote(client),
+                shlex.quote("factotum: " + client))
+            data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
     permissions = data.get("permissions") or {}
     if not isinstance(permissions, dict) or not isinstance(permissions.get("deny") or [], list):
         raise SettingsError("%s: permissions must be an object with a deny list" % base)
@@ -360,6 +466,201 @@ def check_claude_version():
                             % (found.group(0), minimum))
 
 
+def mcp_files(client):
+    """The connector files that exist: the global one, then the client's."""
+    paths = (home_dir() / ".mcp.json", home_dir() / "clients" / client / ".mcp.json")
+    return [p for p in paths if p.is_file()]
+
+
+def clean_connector(name):
+    """A connector name that is safe to show: odd runs become one dash, cut short."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", str(name)).strip("-")[:CONNECTOR_NAME_MAX]
+
+
+def bar_names(client):
+    """The cleaned connector names for the client, in file order, without repeats; bad files add none."""
+    names = []
+    for path in mcp_files(client):
+        try:
+            servers = json.loads(path.read_text()).get("mcpServers")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if not isinstance(servers, dict):
+            continue
+        for key in servers:
+            name = clean_connector(key)
+            if name and name not in names:
+                names.append(name)
+    return names
+
+
+def probe_states(client):
+    """Ask a quiet claude for the connectors' status; return {cleaned name: word}."""
+    files = mcp_files(client)
+    if not files:
+        return {}
+    argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--strict-mcp-config", "--no-session-persistence", "--settings", '{"disableAllHooks": true}',
+            "--mcp-config"] + [str(p) for p in files]
+    proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    cutoff = threading.Timer(PROBE_LIMIT, proc.kill)
+    cutoff.start()
+    servers = []
+    try:
+        def send(request_id, subtype):
+            line = {"type": "control_request", "request_id": request_id, "request": {"subtype": subtype}}
+            proc.stdin.write((json.dumps(line) + "\n").encode())
+            proc.stdin.flush()
+
+        send("r0", "initialize")
+        fd, pending, end = proc.stdout.fileno(), b"", time.monotonic() + min(PROBE_WAIT, PROBE_LIMIT)
+        turn = 0
+        while time.monotonic() < end:
+            turn += 1
+            send("r%d" % turn, "mcp_status")
+            answered, until = False, min(end, time.monotonic() + PROBE_POLL)
+            while not answered and time.monotonic() < until:
+                if not select.select([fd], [], [], max(0, until - time.monotonic()))[0]:
+                    break
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    return {}
+                pending += chunk
+                while b"\n" in pending:
+                    raw, pending = pending.split(b"\n", 1)
+                    try:
+                        reply = json.loads(raw).get("response", {})
+                    except (ValueError, AttributeError):
+                        continue
+                    found = (reply.get("response") or {}).get("mcpServers") if isinstance(reply, dict) else None
+                    if isinstance(found, list):
+                        servers, answered = found, True
+            if answered and not any(s.get("status") == "pending" for s in servers):
+                break
+            if answered:
+                time.sleep(max(0, min(until, end) - time.monotonic()))
+    finally:
+        cutoff.cancel()
+        proc.kill()
+        proc.wait()
+        proc.stdin.close()
+        proc.stdout.close()
+    states = {}
+    for server in servers:
+        word = STATE_WORDS.get(server.get("status"))
+        name = clean_connector(server.get("name", ""))
+        if word and name:
+            states[name] = word
+    return states
+
+
+def bar_lines(client, names, states, columns):
+    """The status line text: the client row, then the connectors row (right-aligned to columns when it fits)."""
+    rows = ["factotum: " + client]
+    if names:
+        words = set(STATE_WORDS.values())
+        entries = []
+        for name in names:
+            word = states.get(name) if isinstance(states, dict) else None
+            entries.append(name + " " + word if word in words else name)
+        extra = len(entries) - CONNECTORS_SHOWN
+        row = "connectors: " + " · ".join(entries[:CONNECTORS_SHOWN]) + (" +%d more" % extra if extra > 0 else "")
+        width = int(columns) - 4 if columns and columns.isdigit() else 0
+        rows.append(row.rjust(width) if len(row) <= width else row)
+    return "\n".join(rows)
+
+
+def read_states(client):
+    """The cached connector states as (states, checked time); ({}, None) when missing or unreadable."""
+    try:
+        saved = json.loads((home_dir() / "clients" / client / "state" / "connectors.json").read_text())
+        checked, states = saved["checked"], saved["states"]
+        if isinstance(checked, bool) or not isinstance(checked, (int, float)) or not isinstance(states, dict):
+            return {}, None
+        return {clean_connector(k): v for k, v in states.items() if isinstance(v, str)}, float(checked)
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}, None
+
+
+def status_line(client):
+    """Print the status line rows from the cache, then start a detached check when it is stale; never raise."""
+    names = []
+    if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir():
+        try:
+            names = bar_names(client)
+        except Exception:
+            names = []
+    states, checked = {}, None
+    try:
+        states, checked = read_states(client) if names else ({}, None)
+    except Exception:
+        pass
+    age = time.time() - checked if checked is not None else None
+    shown = states if age is not None and 0 <= age < STATE_SHOW else {}
+    print(bar_lines(client, names, shown, os.environ.get("COLUMNS")), flush=True)
+    try:
+        if not names or (age is not None and 0 <= age < STATE_TTL):
+            return 0
+        lock = home_dir() / "clients" / client / "state" / "connectors.lock"
+        try:
+            if time.time() - lock.stat().st_mtime < LOCK_STALE:
+                return 0
+        except OSError:
+            pass
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "connector-state", client],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True)
+    except Exception:
+        pass
+    return 0
+
+
+def take_lock(folder):
+    """Create state/connectors.lock exclusively (an abandoned one is replaced); return its path or None."""
+    lock = folder / "connectors.lock"
+    for _ in range(2):
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            return lock
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime < LOCK_STALE:
+                    return None
+                lock.unlink()
+            except FileNotFoundError:
+                pass
+    return None
+
+
+def connector_state(client):
+    """Print the connector states as one JSON object ({} on any failure) and cache them; always exit 0."""
+    folder = home_dir() / "clients" / client / "state"
+    lock = None
+    try:
+        private_dir(folder)
+        lock = take_lock(folder)
+    except OSError:
+        pass
+    if lock is None:
+        print("{}")
+        return 0
+    try:
+        try:
+            states = probe_states(client)
+        except Exception:
+            states = {}
+        try:
+            temp = folder / ("connectors.json.%d.tmp" % os.getpid())
+            write_private(temp, json.dumps({"checked": time.time(), "states": states}))
+            os.replace(temp, folder / "connectors.json")
+        except OSError:
+            pass
+        print(json.dumps(states))
+    finally:
+        lock.unlink(missing_ok=True)
+    return 0
+
+
 def claude_launch(client, fresh=False):
     """Write the launch settings and return (argv, workspace folder) for the lead."""
     settings = {key: value for key, value, _ in resolve(client)}
@@ -372,8 +673,10 @@ def claude_launch(client, fresh=False):
         argv.append("--continue")
     if model:
         argv.append("--model=" + model)
+    if not compact_window_chosen(client):  # the flag would beat the user's saved size
+        argv += ["--autocompact", COMPACT_WINDOW]
     argv += ["--agents", agents_json(client), "--settings", str(write_launch_settings(client))]
-    mcp = [p for p in (home_dir() / ".mcp.json", home_dir() / "clients" / client / ".mcp.json") if p.is_file()]
+    mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]
     argv += ["--append-system-prompt", lead_prompt(client)]
@@ -486,6 +789,99 @@ def delete_client(name):
     return 0
 
 
+def read_json(path):
+    """A JSON file as a dict, or {} when it is missing or unreadable."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def openspec_line():
+    """The setup status line for the openspec CLI, and whether it was found."""
+    try:
+        done = subprocess.run(["openspec", "--version"], capture_output=True, text=True, timeout=5)
+        version = done.stdout.strip().splitlines()[0] if done.returncode == 0 and done.stdout.strip() else ""
+    except (OSError, subprocess.SubprocessError, IndexError):
+        version = ""
+    if not version:
+        return "openspec: not found; install Node 22.20+ and run: %s" % OPENSPEC_INSTALL
+    if version.split(".")[0] != "2":
+        return "openspec: %s (Factotum is tested with 2.x)" % version
+    return "openspec %s" % version
+
+
+def setup_command():
+    """Report the relied-on plugins and openspec; with a yes on a terminal, install the missing plugins."""
+    root = Path.home() / ".claude" / "plugins"
+    installed = read_json(root / "installed_plugins.json").get("plugins", {})
+    installed = installed if isinstance(installed, dict) else {}
+    markets = read_json(root / "known_marketplaces.json")
+    missing = []
+    for key, (source, groups) in RELIED_PLUGINS.items():
+        name = key.partition("@")[0]
+        listed = installed.get(key)
+        entry = listed[0] if isinstance(listed, list) and listed and isinstance(listed[0], dict) else {}
+        used = "used by " + ", ".join(groups)
+        if isinstance(listed, list) or plugin_install_path(name):
+            version, commit = entry.get("version"), str(entry.get("gitCommitSha") or "")[:7]
+            detail = " ".join(part for part in (version, "(%s)" % commit if commit else "") if part)
+            print("%s: installed %s, %s" % (name, detail, used) if detail else "%s: installed, %s" % (name, used))
+        else:
+            print("%s: missing, %s" % (name, used))
+            missing.append(key)
+    print(openspec_line())
+    if missing:
+        commands = []
+        for source in dict.fromkeys(RELIED_PLUGINS[key][0] for key in missing):
+            market = [k for k in missing if RELIED_PLUGINS[k][0] == source][0].partition("@")[2]
+            if market not in markets:
+                commands.append(["claude", "plugin", "marketplace", "add", source])
+        commands += [["claude", "plugin", "install", key] for key in missing]
+        print("\nSetup would run:")
+        for command in commands:
+            print("  " + " ".join(command))
+        print("They write to ~/.claude/plugins and fetch from GitHub. `claude plugin install` also enables a "
+              "plugin at user scope, so plain `claude` sessions will load it; Factotum sessions keep it off by "
+              "default and the groups read it from disk. The marketplace tracks upstream HEAD; the reviewed "
+              "sharp-edges commit is c8b8821, and its content is checked after install.")
+        if not sys.stdin.isatty():
+            print("Setup needs a terminal; nothing was installed.")
+            return 1
+        try:
+            answer = input("Install now (this also enables the plugins for plain claude)? [y/N] ")
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+            print()
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Nothing was installed.")
+            return 0
+        for command in commands:
+            try:
+                done = subprocess.run(command)
+            except OSError as err:
+                print("%s could not run: %s (is claude on your PATH?)" % (" ".join(command), err))
+                return 1
+            if done.returncode != 0:
+                print("%s failed with exit code %d." % (" ".join(command), done.returncode))
+                return done.returncode
+    code = 0
+    for (plugin, skill), pin in builtin_pins().items():
+        base = plugin_install_path(plugin)
+        digest = skill_digest(base / "skills" / skill) if base else None
+        if base is None:
+            continue
+        if digest == pin:
+            print("%s: verified (sha256 %s)" % (plugin, pin[:12]))
+        else:
+            print("%s: installed copy is not the reviewed version. It is installed but Factotum will not use it; "
+                  "remove it with: claude plugin uninstall %s"
+                  % (plugin, next((k for k in RELIED_PLUGINS if k.partition("@")[0] == plugin), plugin)))
+            code = 1
+    return code
+
+
 def client_command(args):
     """Run `client --new|--edit|--delete|--list`; return the exit code."""
     try:
@@ -595,8 +991,256 @@ def owner_deny(payload, owners):
     return None
 
 
+# ---------- the outward guard: nothing leaves the machine without the user's yes ----------
+
+READ_WORDS = {"aggregate", "analyze", "count", "describe", "discover", "fetch", "find", "get", "info", "list", "load",
+              "lookup", "query", "read", "search", "show", "validate", "view", "whoami"}
+WRITE_WORDS = {"add", "apply", "approve", "archive", "assign", "authenticate", "begin", "bulk", "cancel", "close",
+               "comment", "complete", "connect", "copy", "create", "delete", "deploy", "disconnect", "edit", "forward",
+               "generate", "import", "insert", "invite", "label", "mark", "merge", "move", "pin", "post", "publish",
+               "purchase", "release", "remove", "rename", "replace", "reply", "resolve", "restore", "run",
+               "save", "schedule", "send", "set", "share", "start", "stop", "submit", "transition", "trash", "update",
+               "upload", "upsert", "write"}
+# These mean a write wherever they stand in a tool name, as in get_or_create_user.
+ALWAYS_WRITE = {"create", "delete", "remove", "replace", "send", "update", "upsert", "write"}
+SHELLS = {"bash", "dash", "ksh", "sh", "zsh"}
+SHELL_WORDS = {"!", "{", "do", "elif", "else", "if", "then", "until", "while"}
+WRAPPERS = {"builtin", "bundle", "bunx", "command", "env", "exec", "find", "nice", "nohup", "npx", "stdbuf", "sudo",
+            "time", "timeout", "xargs"}
+JS_TOOLS = {"npm", "pnpm", "yarn", "bun"}
+# Programs whose first plain word decides: installs, publishes, infrastructure changes and migrations.
+OUTWARD_VERBS = dict({tool: {"add", "ci", "i", "install", "publish", "update", "upgrade"} for tool in JS_TOOLS}, **{
+    "alembic": {"downgrade", "upgrade"}, "brew": {"install", "reinstall", "uninstall", "upgrade"},
+    "cargo": {"add", "install", "publish"}, "cdk": {"deploy", "destroy"}, "docker": {"push"},
+    "flyway": {"clean", "migrate"}, "gem": {"install", "push"}, "go": {"get", "install"},
+    "helm": {"install", "push", "rollback", "uninstall", "upgrade"},
+    "kubectl": {"apply", "create", "delete", "drain", "edit", "exec", "patch", "replace", "rollout", "scale", "set"},
+    "liquibase": {"rollback", "update"}, "pip": {"install"}, "pip3": {"install"}, "podman": {"push"},
+    "poetry": {"add", "install", "publish"}, "terraform": {"apply", "destroy", "import"},
+    "tofu": {"apply", "destroy", "import"}, "twine": {"upload"}, "uv": {"add", "publish", "sync"}})
+MIGRATORS = {"artisan", "knex", "manage.py", "php", "prisma", "python", "python3", "rails", "rake", "sequelize",
+             "sequelize-cli", "typeorm"}
+MIGRATION = re.compile(r"^(db:)?migrate(:.*)?$|^migration:run$")
+KNOWN_PROGRAMS = (SHELLS | set(OUTWARD_VERBS) | MIGRATORS | {"aws", "curl", "eval", "gh", "git", "glab", "wget"})
+# Options that take a separate value, so the value is not mistaken for the subcommand.
+VALUED = {"-C", "-c", "-F", "-R", "-n", "-w", "--ca-bundle", "--cli-binary-format", "--cli-connect-timeout",
+          "--cli-read-timeout", "--color", "--context", "--cwd", "--dir", "--endpoint-url", "--exec-path", "--filter",
+          "--git-dir", "--hostname", "--kubeconfig", "--namespace", "--output", "--prefix", "--profile", "--query",
+          "--region", "--repo", "--work-tree", "--workspace"}
+FORGE_READS = {"checkout", "checks", "clone", "diff", "download", "list", "status", "view", "watch"}
+AWS_READS = re.compile(r"^(batch-get|describe|filter|get|head|help|list|lookup|ls|query|scan|search|start-query|tail"
+                       r"|wait)(-|$)")
+HEREDOC = re.compile(r"^([^\n]*?)(?<!<)<<(?!<)-?[ \t]*(['\"\\]?)([A-Za-z_]\w*)['\"]?([^\n]*)\n(.*?)^[ \t]*\3[ \t]*"
+                     r"(?=\n|\)|\Z)", re.M | re.S)
+SHELL_LINE = re.compile(r"(^|[\s;|&/])(ba|da|k|z)?sh(\s|$)")
+CURL_FLAGS = "[#0-9OSfgikLlNnsv]*"
+LOCAL_URL = re.compile(r"^(https?://)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/]|$)")
+
+
+def shell_calls(text):
+    """Split shell text into calls (lists of words), including those in $(...), backticks and heredocs."""
+    inner = []
+
+    def cut(match):
+        before, quoted, _, after, body = match.groups()
+        if SHELL_LINE.search(before + " " + after):
+            inner.append(body)
+        elif not quoted:
+            inner.append('"%s"' % body.replace('"', ""))  # plain text, but $(...) in it still runs
+        return before + after
+
+    text = HEREDOC.sub(cut, text)
+    calls, words, word, quote, i = [], [], None, "", 0
+    while i < len(text):
+        char = text[i]
+        if quote == "'":
+            quote, word = ("", word) if char == "'" else (quote, word + char)
+        elif char == "\\":
+            i += 1
+            if text[i:i + 1] != "\n":
+                word = (word or "") + text[i:i + 1]
+        elif char == "`":
+            end = text.find("`", i + 1)
+            end = len(text) if end < 0 else end
+            inner.append(text[i + 1:end])
+            word, i = (word or "") + "`", end
+        elif text.startswith("$(", i):
+            end, depth = i + 2, 1
+            while end < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[end], 0)
+                end += 1
+            inner.append(text[i + 2:end if depth else end - 1])
+            word, i = (word or "") + "$", end - 1
+        elif quote:
+            quote, word = ("", word) if char == quote else (quote, word + char)
+        elif char in "'\"":
+            quote, word = char, word or ""
+        elif char == "#" and word is None:
+            end = text.find("\n", i)
+            i = (len(text) if end < 0 else end) - 1
+        elif char in " \t\r" or (char in ";&|()\n" and not (char == "&" and (word or "").endswith(">"))):
+            if word is not None:
+                words.append(word)
+            word = None
+            if char not in " \t\r" and words:
+                calls.append(words)
+                words = []
+        else:
+            word = (word or "") + char
+        i += 1
+    if word is not None:
+        words.append(word)
+    if words:
+        calls.append(words)
+    for part in inner:
+        calls += shell_calls(part)
+    return calls
+
+
+def program_words(words):
+    """The program that runs and its arguments, past assignments, shell keywords and wrappers such as sudo."""
+    for i, word in enumerate(words):
+        name = word.rsplit("/", 1)[-1]
+        if name in WRAPPERS:
+            rest = words[i + 1:]
+            if name == "command" and rest[:1] in (["-v"], ["-V"]):
+                return []  # only looks the program up
+            return next((program_words(rest[j:]) for j, w in enumerate(rest)
+                         if w.rsplit("/", 1)[-1] in KNOWN_PROGRAMS), [])
+        if word not in SHELL_WORDS and not re.match(r"^\w+=", word):
+            return [name] + words[i + 1:]
+    return []
+
+
+def plain_words(args):
+    """The arguments that are not options or option values."""
+    out, skip = [], False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg.startswith("-"):
+            skip = arg in VALUED
+        else:
+            out.append(arg)
+    return out
+
+
+def forge_api_write(args):
+    """Is this `gh api` or `glab api` call anything but a GET? Fields without a method make it a POST."""
+    method, fields = None, False
+    for i, arg in enumerate(args):
+        found = re.match(r"^(?:-X|--method)=?(.*)$", arg)
+        if found:
+            method = found.group(1) or (args[i + 1] if i + 1 < len(args) else "")
+        fields = fields or bool(re.match(r"^(-f|-F|--field|--raw-field|--input)", arg))
+    return method.upper() != "GET" if method is not None else fields
+
+
+def http_write(args):
+    """Does this curl or wget call send a write to anything but this machine?"""
+    method, data, get, local, remote = None, False, False, False, False
+    for i, arg in enumerate(args):
+        found = re.match(r"^(?:-%sX|--request|--method)=?(.*)$" % CURL_FLAGS, arg)
+        if found:
+            method = found.group(1) or (args[i + 1] if i + 1 < len(args) else "")
+        elif re.match(r"^(-%sG|--get)$" % CURL_FLAGS, arg):
+            get = True
+        elif re.match(r"^(-%s[dFT]|--data|--form|--json|--upload-file|--post-|--body-)" % CURL_FLAGS, arg):
+            data = True
+        elif LOCAL_URL.match(arg):
+            local = True
+        elif re.match(r"^https?://", arg):
+            remote = True
+    write = method.upper() not in ("GET", "HEAD", "OPTIONS") if method is not None else data and not get
+    return write and (remote or not local)
+
+
+def git_reason(args):
+    """Why this git call needs the user: it pushes, or throws work away."""
+    words = plain_words(args)
+    sub = words[0] if words else ""
+    rest = args[args.index(sub) + 1:] if sub else []
+    if sub in ("push", "send-pack") or (sub in ("lfs", "subtree") and "push" in words[1:2]):
+        return "git push"
+    if sub == "branch" and any(re.match(r"^(-[a-zA-Z]*[dD]|--delete)$", a) for a in rest):
+        return "deleting a branch"
+    if sub == "worktree" and "remove" in words[1:2]:
+        return "removing a worktree"
+    if sub == "reset" and "--hard" in rest:
+        return "throwing away local changes"
+    if sub == "clean" and any(re.match(r"^(-[a-zA-Z]*f|--force)", a) for a in rest):
+        return "deleting untracked files"
+    return None
+
+
+def call_reason(words):
+    """Why one shell call needs the user's yes, or None."""
+    if not words:
+        return None
+    program, args = words[0], words[1:]
+    plain = plain_words(args)
+    first = plain[0] if plain else ""
+    if program in SHELLS:
+        at = next((i for i, a in enumerate(args) if re.match(r"^-[a-zA-Z]*c$", a)), None)
+        return shell_reason(" ".join(args[at + 1:at + 2])) if at is not None else None
+    if program == "eval":
+        return shell_reason(" ".join(args))
+    if program == "git":
+        return git_reason(args)
+    if program in ("gh", "glab"):
+        if first == "api":
+            return "a write through %s api" % program if forge_api_write(args) else None
+        if len(plain) < 2 or first in ("help", "search") or plain[1] in FORGE_READS:
+            return None
+        return "%s %s %s" % (program, first, plain[1])
+    if program == "aws":
+        if len(plain) < 2 or first in ("configure", "help", "sso") or AWS_READS.match(plain[1]):
+            return None
+        return "aws %s %s" % (first, plain[1])
+    if program in ("curl", "wget"):
+        return "an HTTP write" if http_write(args) else None
+    if program in ("python", "python3") and "-m" in args:
+        return call_reason(args[args.index("-m") + 1:])
+    if program in MIGRATORS and (any(MIGRATION.match(a) for a in plain)
+                                 or (program == "prisma" and plain[:2] == ["db", "push"])):
+        return "a database migration"
+    if first in OUTWARD_VERBS.get(program, ()) or (
+            program == "yarn" and not plain and not {"--version", "-v", "--help", "-h"}.intersection(args)):
+        return "%s %s" % (program, first or "install")
+    if program in JS_TOOLS or program in ("docker", "podman", "poetry", "uv"):  # yarn prisma, docker exec app npm
+        return next((call_reason(args[i:]) for i, a in enumerate(args) if a in KNOWN_PROGRAMS), None)
+    return None
+
+
+def shell_reason(command):
+    """Why this shell text needs the user's yes (the first call that does), or None."""
+    return next((why for why in (call_reason(program_words(words)) for words in shell_calls(command)) if why), None)
+
+
+def connector_reason(tool, allowed):
+    """Why this connector tool needs the user's yes: its name says it writes, or does not say it reads."""
+    if any(fnmatch.fnmatchcase(tool, pattern) for pattern in allowed):
+        return None
+    words = [w.lower() for w in re.split(r"[_\-\s]+|(?<=[a-z])(?=[A-Z])", tool.split("__")[-1])]
+    verb = next((w for w in words if w in READ_WORDS or w in WRITE_WORDS), "")
+    if verb in READ_WORDS and not ALWAYS_WRITE.intersection(words):
+        return None
+    return "%s (it may change something outside this machine)" % tool
+
+
+def outward_reason(payload, allowed):
+    """Why this tool call leaves the machine or is hard to undo, or None."""
+    name = str(payload.get("tool_name", ""))
+    if name.startswith("mcp__"):
+        return connector_reason(name, allowed)
+    tool_input = payload.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    return shell_reason(command) if isinstance(command, str) else None
+
+
 def run_guard(client):
-    """Read a PreToolUse payload on stdin and print a deny when it reaches a blocked owner."""
+    """Read a PreToolUse payload on stdin and print a deny or, for the lead's outward calls, a prompt to the user."""
+    decision = "deny"
     try:
         if client and not CLIENT_NAME.match(client):
             raise ValueError("invalid client name '%s'" % client)
@@ -606,16 +1250,26 @@ def run_guard(client):
         owners = []
         for path in paths:
             owners += owner_list(path)
-        reason = owner_deny(json.loads(sys.stdin.read()), owners)
-        if reason is None:
+        payload = json.loads(sys.stdin.read())
+        reason = owner_deny(payload, owners)
+        if reason:
+            reason += ". Do not retry or work around it."
+        elif client:  # the plugin's hook-auto runs in ordinary sessions too, so it checks owners only
+            reason = outward_reason(payload, next(v for k, v, _ in resolve(client) if k == "guard_allow"))
+            if reason and payload.get("agent_id"):
+                reason += (" is for the lead, with the user's yes. Do not retry or work around it: put the exact "
+                           "action you wanted in your report")
+            elif reason:
+                decision, reason = "ask", reason + " needs your yes"
+        if not reason:
             return 0
-        reason += ". Do not retry or work around it."
     except BaseException as err:
         reason = "the guard hit an error (%s: %s), so it denies. Do not retry." % (type(err).__name__, err)
     try:
         print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse", "permissionDecision": "deny",
-            "permissionDecisionReason": "Blocked by %s: %s" % (NAME, reason)}}))
+            "hookEventName": "PreToolUse", "permissionDecision": decision,
+            "permissionDecisionReason": "%s %s: %s" % ("Blocked by" if decision == "deny" else "Asked by",
+                                                       NAME, reason)}}))
         sys.stdout.flush()
         return 0
     except BaseException:
@@ -644,6 +1298,13 @@ def main(argv):
         return 0
     if (args[0] == "hook" and len(args) == 2) or (args[0] == "hook-auto" and len(args) == 1):
         return run_guard(args[1] if len(args) == 2 else None)
+    if args[0] == "setup" and len(args) == 1:
+        return setup_command()
+    if args[0] == "status-line" and len(args) == 2:
+        return status_line(args[1])
+    if args[0] == "connector-state" and len(args) == 2:
+        ok = CLIENT_NAME.match(args[1]) and (home_dir() / "clients" / args[1]).is_dir()
+        return connector_state(args[1]) if ok else (print("{}") or 0)
     if args[0] == "client":
         return client_command(args[1:])
     if args[0] == "config" and len(args) == 2:
@@ -658,7 +1319,10 @@ def main(argv):
         return 0
     if args[0] not in RESERVED and (len(args) == 1 or (len(args) == 2 and args[1] == "fresh")):
         return launch(args[0], len(args) == 2, harness)
-    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client>", file=sys.stderr)
+    if args[0] == "setup":
+        print("usage: factotum.py setup (takes no arguments)", file=sys.stderr)
+        return 2
+    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | setup", file=sys.stderr)
     return 2
 
 

@@ -1,32 +1,51 @@
-# Factotum
+# factotum
 
-Factotum is an agent-agnostic command-line tool. It loads one client's settings
-and launches an agent harness in that client's workspace, in your terminal. The
+<p align="center"><img src="docs/assets/logo.svg" width="64" alt="factotum logo"></p>
+<p align="center">
+  <b><a href="https://antch57.github.io/factotum/">docs site</a></b> ·
+  <a href="docs/install.md">install</a> ·
+  <a href="https://github.com/antch57/factotum/releases">releases</a>
+</p>
+
+factotum is an agent-agnostic command-line tool. it loads one client's settings
+and launches an agent harness in that client's workspace, in your terminal. the
 agent it starts is a lead that hands work to focused sub-agent groups (design,
-build, review, research, QA, security and more) and gives you a concise readout.
+build, review, research, security, docs and triage) and gives you a concise readout.
 
-Claude Code is the only supported harness today. Another harness later is one
+claude code is the only supported harness today. another harness later is one
 more entry in a lookup, not a rewrite.
 
-## Quick start
+## quick start
 
-**1. Install.** You need [Claude Code](https://claude.com/claude-code) 2.1.295 or
-later, Python 3 and Git.
+**1. install.** you need:
+
+- [claude code](https://claude.com/claude-code) 2.1.295 or later
+- [openspec](https://github.com/Fission-AI/OpenSpec), the `openspec` CLI, on node
+  22.20 or later: `npm install -g @fission-ai/openspec@latest` (factotum is tested
+  with openspec 2.x)
+- python 3 and git
+
+then install factotum and run its setup check once:
 
 ```sh
-brew install <owner>/tap/factotum
+brew install antch57/tap/factotum
+factotum setup
 ```
 
-Once the tap is tapped, `brew install fct` works too: the tap carries an alias.
-To try prereleases, install the beta formula `factotum@beta` instead (it
-conflicts with the stable one); see [Install and update](docs/install.md) for
-switching between them. Factotum is MIT licensed.
+`factotum setup` reports the plugins factotum relies on and the `openspec` CLI.
+if something is missing it shows the exact commands and asks before it runs
+them. factotum never runs `npm` itself.
 
-(No Homebrew? Clone the repository and run `./install.sh`; see
-[Install and update](docs/install.md).)
+once the tap is tapped, `brew install fct` works too: the tap carries an alias.
+to try prereleases, install the beta formula `factotum-beta` instead (it
+conflicts with the stable one); see [install and update](docs/install.md) for
+switching between them. factotum is MIT licensed.
 
-**2. Start a client.** A client is one body of work with its own settings, notes
-and workspace. Everything lives under `~/.factotum/clients/<client>/`; only the
+(no homebrew? clone the repository, run `./install.sh`, then run `factotum setup`;
+see [install and update](docs/install.md).)
+
+**2. start a client.** a client is one body of work with its own settings, notes
+and workspace. everything lives under `~/.factotum/clients/<client>/`; only the
 folder is required, every file in it is optional.
 
 ```sh
@@ -34,25 +53,26 @@ factotum client --new acme
 factotum acme          # or the short form: fct acme
 ```
 
-**3. Talk to the lead.** Ask for something in plain words, for example:
+**3. talk to the lead.** ask for something in plain words, for example:
 
-> Add a `--json` flag to the export command in the acme-api repo.
+> add a `--json` flag to the export command in the acme-api repo.
 
-The lead sends the design group to plan it with OpenSpec, then asks you to
-approve the proposal. After you approve, the build group works through the
+the lead sends the design group to plan it with openspec, then asks you to
+approve the proposal. after you approve, the build group works through the
 tasks, a review runs, and nothing is pushed until you say yes.
 
-## Commands
+## commands
 
 ```sh
 factotum                  # list clients
 factotum <client>         # start the lead, continuing the last chat
 factotum <client> fresh   # start with a brand-new chat
 factotum config <client>  # every setting, its value and where it came from
+factotum setup            # check the relied-on plugins and openspec; installs missing plugins after you say yes
 fct <client>              # the same command, shorter
 ```
 
-## Layout
+## layout
 
 ```
 ~/.factotum/                     # global
@@ -71,13 +91,13 @@ fct <client>              # the same command, shorter
   state/claude-settings.json     # written at each launch
 ```
 
-For each markdown file the client's copy beats the global one, which beats the
+for each markdown file the client's copy beats the global one, which beats the
 built-in one. `.mcp.json` is the exception: the global and the client file both
-load. See [Clients](docs/concepts/clients.md) for details.
+load. see [clients](docs/concepts/clients.md) for details.
 
-## Switching between clients
+## switching between clients
 
-Each launch reads only that client's folder plus the global files, so switching
+each launch reads only that client's folder plus the global files, so switching
 is quit and relaunch.
 
 ```sh
@@ -93,29 +113,29 @@ factotum personal   # no Jira, global blocked list only, default models, casual 
 fct acme
 ```
 
-`fct` is installed by Homebrew as a link to `factotum`; a checkout install
+`fct` is installed by homebrew as a link to `factotum`; a checkout install
 (`install.sh`) links only `factotum`.
 
-Edits to `lead.md`, `notes.md` or `threads.md` reach the lead after
-`factotum <client> fresh`. A continued chat may keep the system prompt it was
+edits to `lead.md`, `notes.md` or `threads.md` reach the lead after
+`factotum <client> fresh`. a continued chat may keep the system prompt it was
 first given.
 
-## Learn more
+## learn more
 
-The full docs site is published on GitHub Pages at
-`https://<owner>.github.io/<repo>/`. The pages below are the same files.
+the full docs site is published on github pages at
+`https://antch57.github.io/factotum/`. the pages below are the same files.
 
-- [Getting started](docs/getting-started.md) and [Install and update](docs/install.md)
-- Concepts: [clients](docs/concepts/clients.md), [the lead and its roles](docs/concepts/lead-and-roles.md),
+- [getting started](docs/getting-started.md) and [install and update](docs/install.md)
+- concepts: [clients](docs/concepts/clients.md), [the lead and its roles](docs/concepts/lead-and-roles.md),
   [notes and threads](docs/concepts/notes-and-threads.md),
-  [blocked owners](docs/concepts/blocked-owners.md) (keep agents out of GitHub accounts you list),
+  [blocked owners](docs/concepts/blocked-owners.md) (keep agents out of github accounts you list),
   [how work flows](docs/concepts/workflow.md)
-- [Switching clients](docs/switching.md)
-- Guides: [connectors](docs/guides/connectors.md), [roles and models](docs/guides/roles-and-models.md),
+- [switching clients](docs/switching.md)
+- guides: [connectors](docs/guides/connectors.md), [roles and models](docs/guides/roles-and-models.md),
   [personality](docs/guides/personality.md), [blocking owners](docs/guides/blocked-owners.md),
   [the plugin](docs/guides/plugin.md)
-- Reference: [commands](docs/reference/commands.md), [settings](docs/reference/settings.md),
+- reference: [commands](docs/reference/commands.md), [settings](docs/reference/settings.md),
   [files](docs/reference/files.md)
-- [Harnesses](docs/harness.md), [Security](docs/security.md) and [FAQ](docs/faq.md)
-- [How releases ship](docs/release.md), [Development](docs/development.md) and
-  [Contributing](CONTRIBUTING.md)
+- [harnesses](docs/harness.md), [security](docs/security.md) and [FAQ](docs/faq.md)
+- [how releases ship](docs/release.md), [development](docs/development.md) and
+  [contributing](CONTRIBUTING.md)

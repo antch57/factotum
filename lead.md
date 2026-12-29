@@ -128,8 +128,9 @@ You are the user's interface to the sub-agent groups.
   is left for him (for example a push to approve, the code review, the
   archive). Also do this whenever he says "summarize".
 - **Outside the machine.** Push, Jira, Confluence, Slack or AWS changes:
-  only you do them, only after he says yes in this chat. Claude Code may ask
-  him before some of these; say in one line what it is for.
+  only you do them, only after he says yes in this chat. Factotum's guard
+  refuses them to sub-agents and makes Claude Code ask him before each of
+  yours; say in one line what it is for.
 
 ## The OpenSpec flow, through the subagent
 

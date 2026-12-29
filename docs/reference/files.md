@@ -1,70 +1,114 @@
-# Files and folders
+# files and folders
 
-Where every file lives, who writes it and what it does.
+where every file lives, who writes it and what it does.
 
-## Global: `~/.factotum/`
+## global: `~/.factotum/`
 
-| Path | Written by | Purpose |
+| path | written by | purpose |
 |---|---|---|
-| `factotum.settings.json` | You | Global [settings](settings.md). |
-| `.mcp.json` | You | Connectors for every client. Loads together with the client's file. |
-| `lead.md` | You | Replaces the built-in lead for every client without its own. |
-| `personality.md` | You | Voice for every client without its own. |
-| `style.md` | You | Technical style for every client without its own. |
-| `RULES.md` | You | Replaces the built-in sub-agent rules. |
-| `roles/<role>.md` | You | Overrides a built-in role, or adds a role, for every client. |
+| `factotum.settings.json` | you | global [settings](settings.md). |
+| `.mcp.json` | you | connectors for every client. loads together with the client's file. |
+| `lead.md` | you | replaces the built-in lead for every client without its own. |
+| `personality.md` | you | voice for every client without its own. |
+| `style.md` | you | technical style for every client without its own. |
+| `RULES.md` | you | replaces the built-in sub-agent rules. |
+| `roles/<role>.md` | you | overrides a built-in role, or adds a role, for every client. |
 
-All are optional, and so is the folder: Factotum treats missing files as empty.
+all are optional, and so is the folder: factotum treats missing files as empty.
 
-## One client: `~/.factotum/clients/<client>/`
+## one client: `~/.factotum/clients/<client>/`
 
-| Path | Written by | Purpose |
+| path | written by | purpose |
 |---|---|---|
-| `factotum.settings.json` | `client --new`, you | This client's settings. `{}` when nothing differs from the global file. |
-| `.mcp.json` | You | This client's connectors. |
-| `.claude/settings.json` | You | Claude Code's own settings for this client (permissions, environment, extra hooks). Never rewritten by Factotum. |
-| `lead.md`, `personality.md`, `style.md`, `RULES.md` | You | Per-client overrides. |
-| `roles/<role>.md` | You | Override or add a role for this client only. |
-| `notes.md` | You | Standing facts. See [Notes and threads](../concepts/notes-and-threads.md). |
-| `threads.md` | The lead | Open threads. Read at the start of every session. |
-| `state/claude-settings.json` | Factotum | Written at each launch. Do not edit. |
+| `factotum.settings.json` | `client --new`, you | this client's settings. `{}` when nothing differs from the global file. |
+| `.mcp.json` | you | this client's connectors. |
+| `.claude/settings.json` | you | claude code's own settings for this client (permissions, environment, extra hooks). never rewritten by factotum. |
+| `lead.md`, `personality.md`, `style.md`, `RULES.md` | you | per-client overrides. |
+| `roles/<role>.md` | you | override or add a role for this client only. |
+| `notes.md` | you | standing facts. see [notes and threads](../concepts/notes-and-threads.md). |
+| `threads.md` | the lead | open threads. read at the start of every session. |
+| `state/claude-settings.json` | factotum | written at each launch. do not edit. |
+| `state/connectors.json` | factotum | the last connector check, written by the status line's background check: connector names and words only, owner-only (0600). the status line reads it. do not edit. |
+| `state/connectors.lock` | factotum | present only while a connector check runs. do not edit. |
 
-Only the client folder is required. `notes.md` and `threads.md` exist only per
+only the client folder is required. `notes.md` and `threads.md` exist only per
 client.
 
-!!! note "Claude Code"
-    `state/claude-settings.json` is the settings file passed to Claude Code at
-    launch. It is the client's `.claude/settings.json` plus Factotum's one
-    deny hook and the `plugins` setting. Hook groups left by older Factotum or
-    AgentDeck installs are dropped from it. A client's own file is only read.
+!!! note "claude code"
+    `state/claude-settings.json` is the settings file passed to claude code at
+    launch. it is the client's `.claude/settings.json` plus factotum's one
+    deny hook and the `plugins` setting. hook groups left by older factotum or
+    agentdeck installs are dropped from it. a client's own file is only read.
 
-## Built-ins in the install
+    the file also sets a status line at the bottom of the screen: `factotum:
+    <client>`, then a row with the connectors and their states, read from
+    `state/connectors.json`. a `statusLine` object in the client's own claude settings
+    (`.claude/settings.json` in the client folder) is kept as it is. if your own
+    claude code settings (`~/.claude/settings.json`) set a `statusLine` object,
+    factotum leaves yours showing and prints one `note:` line at launch. only an
+    object counts as a status line: a `null` or other non-object `statusLine`
+    in either file is ignored.
 
-These ship with Factotum and are used when neither the client nor the global
-folder has its own copy. They are read-only for you; copy one to override it.
+    `status_line: false` in a factotum settings file turns off both rows
+    and that note. a client's own `statusLine` is still passed through.
 
-| Path (in the install) | Purpose |
+    a `statusLine` in the workspace's own `.claude/settings*.json` is hidden by
+    factotum's line, because `--settings` outranks project settings. to keep
+    it, set `statusLine` in the client's own claude settings, or set
+    `status_line: false`.
+
+### compact window
+
+claude code compacts (summarizes) older conversation when the context nears the
+auto-compact window. factotum starts the lead with `--autocompact 150k` unless
+your claude settings already choose a size.
+
+factotum reads two files, and only these two:
+
+- the client's `.claude/settings.json`, in the client folder;
+- your `~/.claude/settings.json`.
+
+in each file it looks for an `autoCompactWindow` value, at the top level or in
+any entry of `modelSettings` (`/autocompact` saves its size there, per model).
+a value counts as a choice when it is not `null`. if either file has one,
+factotum passes no `--autocompact` flag, and claude code uses the size it finds.
+factotum does not decide which file wins; it only checks that a choice exists.
+
+factotum does not read the workspace's own settings or managed settings, so a
+size set only there does not stop the default.
+
+to choose a size, run `/autocompact <size>` in the session, or set
+`autoCompactWindow` at the top level of the client's `.claude/settings.json`.
+to get factotum's 150k back, remove the saved `autoCompactWindow` entries from
+those two files.
+
+## built-ins in the install
+
+these ship with factotum and are used when neither the client nor the global
+folder has its own copy. copy one into your folder to override it.
+
+| path (in the install) | purpose |
 |---|---|
-| `lead.md` | The lead's role. |
-| `sub_agents/RULES.md` | The shared sub-agent rules. |
-| `sub_agents/<role>.md` | The seven role files: `design`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
-| `personalities/default.md`, `focused.md`, `playful.md` | The built-in voices. |
-| `styles/conventional.md` | The built-in technical style. |
+| `lead.md` | the lead's role. |
+| `sub_agents/RULES.md` | the shared sub-agent rules. |
+| `sub_agents/<role>.md` | the seven role files: `design`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
+| `personalities/default.md`, `focused.md`, `playful.md` | the built-in voices. |
+| `styles/conventional.md` | the built-in technical style. |
 
-On Homebrew the install is under `$(brew --prefix factotum)/libexec`; on a
+on homebrew the install is under `$(brew --prefix factotum)/libexec`; on a
 source clone it is the checkout.
 
-## Your workspaces
+## your workspaces
 
-The folder named by `workspace` (default `~/factotum/<client>`) is where the
-lead runs. Its layout is described in
-[The lead and its roles](../concepts/lead-and-roles.md). Factotum creates the
+the folder named by `workspace` (default `~/factotum/<client>`) is where the
+lead runs. its layout is described in
+[the lead and its roles](../concepts/lead-and-roles.md). factotum creates the
 folder at launch if it is missing and touches nothing else in it.
 
-## Minimum harness version
+## minimum harness version
 
-| Harness | Minimum |
+| harness | minimum |
 |---|---|
-| Claude Code | 2.1.295 |
+| claude code | 2.1.295 |
 
-Factotum checks it at every launch. See [Harnesses](../harness.md).
+factotum checks it at every launch. see [harnesses](../harness.md).
