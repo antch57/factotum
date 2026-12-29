@@ -5,6 +5,7 @@ import json
 import os
 import pty
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -569,7 +570,7 @@ class GuardHardeningTests(CoreTestCase):
 class WrongTypeTests(CoreTestCase):
     def test_wrong_typed_settings_give_one_line_errors(self):
         for data in ({"harness": 5}, {"workspace": ["x"]}, {"blocked_owners": {"a": 1}}, {"model": 3},
-                     {"status_line": "no"}, {"status_line": 0}):
+                     {"status_line": "no"}, {"status_line": 0}, {"bar": "no"}):
             self.write_client("acme", data)
             result = self.run_core("config", "acme")
             self.assertEqual(result.returncode, 1, data)
@@ -577,10 +578,11 @@ class WrongTypeTests(CoreTestCase):
             self.assertEqual(len(result.stderr.strip().splitlines()), 1, result.stderr)
 
     def test_wrong_typed_status_line_says_true_or_false(self):
-        self.write_client("acme", {"status_line": "no"})
-        result = self.run_core("config", "acme")
-        self.assertEqual(result.returncode, 1)
-        self.assertTrue(result.stderr.strip().endswith("status_line must be true or false"), result.stderr)
+        for key in ("status_line", "bar"):
+            self.write_client("acme", {key: "no"})
+            result = self.run_core("config", "acme")
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(result.stderr.strip().endswith("%s must be true or false" % key), result.stderr)
 
     def test_unknown_key_warns_once(self):
         self.write_client("acme", {"autopilot": True})
@@ -1025,6 +1027,48 @@ for line in sys.stdin:
         with self.subTest("missing claude"):
             (stub / "claude").unlink()
             self.assertEqual(self.state(stub), (0, "{}\n"))
+
+    def launched(self, settings=None):
+        """Run launch() from a copy of the install that has the mod folder; return (argv, env, script path)."""
+        install = self.home / "install"
+        install.mkdir()
+        for entry in ROOT.iterdir():
+            if entry.name not in (".git", "mods", "factotum.py", "__pycache__"):
+                (install / entry.name).symlink_to(entry)
+        (install / "mods" / "factotum-bar").mkdir(parents=True)
+        shutil.copy(SCRIPT, install / "factotum.py")
+        spec = importlib.util.spec_from_file_location("factotum_bar_install", install / "factotum.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        client = self.make_client("acme", settings)
+        self.mcp(client, {"jira": {"url": "https://x.example/mcp?token=s3cret",
+                                   "headers": {"Authorization": "Bearer s3cret"}, "env": {"JIRA_TOKEN": "s3cret"}}})
+        stub = self.stub()
+        seen = {}
+        env = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % stub}
+        with mock.patch.dict(os.environ, env), mock.patch.object(os, "chdir"), \
+                mock.patch.object(os, "execv", lambda path, argv: seen.update(argv=argv, env=dict(os.environ))):
+            os.environ.pop("FACTOTUM_BAR", None)
+            module.launch("acme")
+        return seen["argv"], seen["env"], (install / "factotum.py").resolve()
+
+    def test_launch_loads_the_bar_without_secrets(self):
+        argv, env, script = self.launched()
+        self.assertEqual(argv[argv.index("--plugin-dir") + 1], str(script.parent / "mods" / "factotum-bar"))
+        self.assertEqual(json.loads(env["FACTOTUM_BAR"]), {
+            "client": "acme", "connectors": ["jira"],
+            "check": [sys.executable, str(script), "connector-state", "acme"]})
+        self.assertNotIn("s3cret", env["FACTOTUM_BAR"])
+
+    def test_bar_off_adds_neither_flag_nor_variable(self):
+        argv, env, _ = self.launched({"bar": False})
+        self.assertNotIn("--plugin-dir", argv)
+        self.assertNotIn("FACTOTUM_BAR", env)
+
+    def test_config_shows_bar_default(self):
+        self.write_client("acme", {})
+        result = self.run_core("config", "acme")
+        self.assertEqual(self.row(result, "bar").split(), ["bar", "true", "built-in"])
 
 
 class PluginHookTests(unittest.TestCase):
