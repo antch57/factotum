@@ -927,7 +927,12 @@ class LaunchTests(CoreTestCase):
             self.assertNotIn("9.9.9", str(module.factotum_script(script)))
 
 
-class BarTests(LaunchTests):
+class BarTests(CoreTestCase):
+    # Reuse LaunchTests' helpers without inheriting its test methods (they would run twice).
+    load = LaunchTests.load
+    make_client = LaunchTests.make_client
+    stub = LaunchTests.stub
+
     STUB = '''#!/usr/bin/env python3
 import json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
