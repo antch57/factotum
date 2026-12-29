@@ -506,6 +506,151 @@ class PackageTest(unittest.TestCase):
         guard = before[before.rindex("      - name:"):]
         self.assertIn("if: github.ref == 'refs/heads/beta'", guard)
 
+    def _sync_beta(self, setup, open_pr="", reject_beta=False):
+        """Run sync_beta.sh in a clone of a temp bare origin; setup(git, work) shapes main and beta."""
+        script = ROOT / "scripts" / "sync_beta.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            env = {"PATH": os.environ["PATH"], "HOME": str(tmp), "GIT_CONFIG_GLOBAL": os.devnull,
+                   "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                   "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+            origin = tmp / "origin.git"
+            work = tmp / "work"
+
+            def run(*args, cwd):
+                return subprocess.run(args, cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+            run("git", "init", "-q", "--bare", "-b", "main", str(origin), cwd=tmp)
+            run("git", "clone", "-q", str(origin), str(work), cwd=tmp)
+            run("git", "checkout", "-q", "-b", "main", cwd=work)
+            run("git", "commit", "-q", "--allow-empty", "-m", "base", cwd=work)
+            run("git", "push", "-q", "origin", "main", cwd=work)
+
+            def git(*args):
+                return run("git", *args, cwd=work)
+
+            def commit(name):
+                git("commit", "-q", "--allow-empty", "-m", name)
+
+            setup(git, commit)
+            git("push", "-q", "origin", "main")
+            if reject_beta:
+                hook = origin / "hooks" / "pre-receive"
+                hook.write_text("#!/bin/sh\nwhile read old new ref; do\n"
+                                "  [ \"$ref\" = refs/heads/beta ] && { echo 'beta is locked' >&2; exit 1; }\n"
+                                "done\nexit 0\n")
+                hook.chmod(0o755)
+            clone = tmp / "clone"
+            run("git", "clone", "-q", str(origin), str(clone), cwd=tmp)
+            bin_dir = tmp / "bin"
+            bin_dir.mkdir()
+            calls = tmp / "gh-calls.txt"
+            listing = tmp / "gh-list.txt"
+            listing.write_text(open_pr)
+            gh = bin_dir / "gh"
+            gh.write_text('#!/bin/sh\necho "$*" >> "%s"\n'
+                          'if [ "$1 $2" = "pr list" ]; then cat "%s"; fi\nexit 0\n' % (calls, listing))
+            gh.chmod(0o755)
+            env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+            before = run("git", "rev-parse", "refs/heads/beta", cwd=origin) if self._has_ref(origin, env) else ""
+            result = subprocess.run(["bash", str(script), "origin"], cwd=clone, env=env,
+                                    capture_output=True, text=True)
+            after = run("git", "rev-parse", "refs/heads/beta", cwd=origin) if self._has_ref(origin, env) else ""
+            main = run("git", "rev-parse", "refs/heads/main", cwd=origin)
+            gh_calls = calls.read_text().splitlines() if calls.exists() else []
+            return result, before, after, main, gh_calls
+
+    def _has_ref(self, origin, env):
+        return subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/heads/beta"], cwd=origin, env=env,
+                              capture_output=True).returncode == 0
+
+    def _beta_behind(self, git, commit):
+        git("branch", "beta")
+        commit("next")
+
+    def test_sync_beta_fast_forwards_a_beta_that_is_behind(self):
+        result, before, after, main, calls = self._sync_beta(
+            lambda git, commit: (git("push", "-q", "origin", "main:beta"), commit("next")))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(before, main)
+        self.assertEqual(after, main)
+        self.assertEqual(calls, [])
+
+    def test_sync_beta_leaves_an_equal_beta_alone(self):
+        result, before, after, main, calls = self._sync_beta(
+            lambda git, commit: git("push", "-q", "origin", "main:beta"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("in sync", result.stdout)
+        self.assertEqual(before, after)
+        self.assertEqual(calls, [])
+
+    def test_sync_beta_leaves_a_beta_that_is_ahead_alone(self):
+        def setup(git, commit):
+            git("checkout", "-q", "-b", "beta")
+            commit("beta work")
+            git("push", "-q", "origin", "beta")
+            git("checkout", "-q", "main")
+
+        result, before, after, main, calls = self._sync_beta(setup)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(after, main)
+        self.assertEqual(before, after)
+        self.assertEqual(calls, [])
+
+    def test_sync_beta_accepts_a_missing_beta_branch(self):
+        result, before, after, main, calls = self._sync_beta(lambda git, commit: commit("next"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("beta", result.stdout)
+        self.assertEqual(after, "")
+        self.assertEqual(calls, [])
+
+    def _diverge(self, git, commit):
+        git("checkout", "-q", "-b", "beta")
+        commit("beta work")
+        git("push", "-q", "origin", "beta")
+        git("checkout", "-q", "main")
+        commit("hotfix")
+
+    def test_sync_beta_opens_a_pull_request_for_a_diverged_beta(self):
+        result, before, after, main, calls = self._sync_beta(self._diverge)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(before, after)
+        creates = [c for c in calls if c.startswith("pr create")]
+        self.assertEqual(len(creates), 1, calls)
+        self.assertIn("--base beta", creates[0])
+        self.assertIn("--head main", creates[0])
+        self.assertIn("chore(beta): sync main into beta", creates[0])
+        self.assertIn("::warning::", result.stdout)
+        self.assertIn("merge commit", result.stdout)
+
+    def test_sync_beta_reuses_an_open_pull_request(self):
+        result, before, after, main, calls = self._sync_beta(self._diverge, open_pr="42\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(before, after)
+        self.assertEqual([c for c in calls if c.startswith("pr create")], [])
+        self.assertTrue([c for c in calls if c.startswith("pr list")])
+
+    def test_sync_beta_fails_when_the_push_is_rejected(self):
+        result, before, after, main, calls = self._sync_beta(
+            lambda git, commit: (git("push", "-q", "origin", "main:beta"), commit("next")), reject_beta=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("beta", result.stdout + result.stderr)
+        self.assertEqual(before, after)
+        self.assertNotEqual(after, main)
+        self.assertEqual(calls, [])
+
+    def test_sync_beta_script_never_forces_or_merges(self):
+        text = (ROOT / "scripts" / "sync_beta.sh").read_text()
+        self.assertTrue(text.startswith("#!/usr/bin/env bash\n"))
+        self.assertIn("set -euo pipefail", text)
+        self.assertNotRegex(text, r"--force|--force-with-lease|push\s+(-\w*f|\S*\s+\+)|gh pr merge|git merge(\s|$)|--auto")
+        self.assertTrue(os.access(ROOT / "scripts" / "sync_beta.sh", os.X_OK))
+
+    def test_sync_beta_script_is_syntax_checked_in_ci(self):
+        for name in ("ci.yml", "release.yml"):
+            text = (ROOT / ".github" / "workflows" / name).read_text()
+            self.assertIn("scripts/sync_beta.sh", text, name)
+
     def test_old_release_flow_is_gone(self):
         for name in (".github/workflows/semantic-version.yml", ".github/workflows/tag-release.yml",
                      "scripts/release_branch.sh"):
@@ -514,7 +659,8 @@ class PackageTest(unittest.TestCase):
             text = (ROOT / ".github" / "workflows" / name).read_text()
             self.assertNotIn("release_branch", text)
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-        self.assertIn("bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh\n", ci)
+        self.assertIn("bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh "
+                      "scripts/new_release_tag.sh scripts/sync_beta.sh\n", ci)
         self.assertNotIn("--dry-run", ci)
 
     def test_semantic_release_configuration_is_complete(self):
