@@ -18,16 +18,16 @@ Factotum never runs `npm` itself. Install OpenSpec yourself, then run
 
 | Mode | Install with | You get |
 |---|---|---|
-| Homebrew (recommended) | `brew install <owner>/tap/factotum` | `factotum` and the short alias `fct`, from the latest release |
-| Homebrew beta | `brew install <owner>/tap/factotum-beta` | The same two commands, from the latest beta prerelease |
+| Homebrew (recommended) | `brew install antch57/tap/factotum` | `factotum` and the short alias `fct`, from the latest release |
+| Homebrew beta | `brew install antch57/tap/factotum-beta` | The same two commands, from the latest beta prerelease |
 | Source clone | Clone the repository and run `./install.sh` | `factotum` linked into `~/bin` (no `fct`) |
 | Plugin | Through the harness's plugin system (see [the plugin guide](guides/plugin.md)) | The skill and the blocked-owners hook only; no launcher |
 
 ## Homebrew
 
 ```sh
-brew install <owner>/tap/factotum
-brew upgrade <owner>/tap/factotum     # later, to move to a new release
+brew install antch57/tap/factotum
+brew upgrade antch57/tap/factotum     # later, to move to a new release
 ```
 
 The formula installs the released archive and links `factotum` and `fct` onto
@@ -53,8 +53,8 @@ change reaches a stable release. They have their own formula:
 
 ```sh
 brew unlink factotum                    # only if the stable formula is installed
-brew install <owner>/tap/factotum-beta
-brew upgrade <owner>/tap/factotum-beta   # later, to move to a new beta
+brew install antch57/tap/factotum-beta
+brew upgrade antch57/tap/factotum-beta   # later, to move to a new beta
 ```
 
 `factotum` and `fct` come from one formula at a time, so the two formulas
@@ -77,7 +77,7 @@ hotfix cannot roll it back). `brew install fct` always installs the stable formu
 Install your harness CLI first, then:
 
 ```sh
-git clone https://github.com/<owner>/<repo>.git ~/code/factotum
+git clone https://github.com/antch57/factotum.git ~/code/factotum
 cd ~/code/factotum
 ./install.sh
 ```
@@ -117,8 +117,8 @@ Add that line to `~/.zprofile` to keep it.
 
 | Installed with | Update with |
 |---|---|
-| Homebrew | `brew upgrade <owner>/tap/factotum` |
-| Homebrew beta | `brew upgrade <owner>/tap/factotum-beta` |
+| Homebrew | `brew upgrade antch57/tap/factotum` |
+| Homebrew beta | `brew upgrade antch57/tap/factotum-beta` |
 | Source clone | `git pull` in the checkout |
 
 Nothing updates itself, and nothing runs in the background.

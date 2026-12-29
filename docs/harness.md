@@ -138,7 +138,7 @@ Adding one is a small, contained change in `factotum.py`:
    owners are enforced.
 5. Add tests in `tests/` (they use a stub program on `PATH`, never the real
    harness), and update this page. See [Development](development.md) and
-   [Contributing](https://github.com/OWNER/REPO/blob/main/CONTRIBUTING.md).
+   [Contributing](https://github.com/antch57/factotum/blob/main/CONTRIBUTING.md).
 
 Until a second harness is added and tested, this page is the only place that
 says what "supported" means: **Claude Code only**.

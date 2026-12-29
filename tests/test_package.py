@@ -999,7 +999,7 @@ class BetaChannelDocsTest(unittest.TestCase):
 
     def test_install_docs_give_the_beta_install_and_the_switch(self):
         text = self.doc("docs", "install.md")
-        self.assertIn("brew install <owner>/tap/factotum-beta", text)
+        self.assertIn("brew install antch57/tap/factotum-beta", text)
         self.assertIn("brew unlink factotum && brew link factotum-beta", text)
         self.assertIn("brew unlink factotum-beta && brew link factotum", text)
         self.assertNotIn("factotum@beta", text)

@@ -133,4 +133,4 @@ client's `notes.md`. See [Roles and models](guides/roles-and-models.md).
 
 Open an issue with what you ran, what you expected, what happened, and the
 output of `factotum --version`. Leave out tokens and private paths. See
-[Contributing](https://github.com/OWNER/REPO/blob/main/CONTRIBUTING.md).
+[Contributing](https://github.com/antch57/factotum/blob/main/CONTRIBUTING.md).
