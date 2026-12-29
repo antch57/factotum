@@ -1,31 +1,31 @@
-# Add a connector
+# add a connector
 
-A connector is an MCP server the lead and its sub-agents can use: Jira, a
-database, a monitoring tool. You configure connectors in `.mcp.json` files.
+a connector is an MCP server the lead and its sub-agents can use: jira, a
+database, a monitoring tool. you configure connectors in `.mcp.json` files.
 
-## Where the files go
+## where the files go
 
-| Scope | File |
+| scope | file |
 |---|---|
-| Every client | `~/.factotum/.mcp.json` |
-| One client | `~/.factotum/clients/<client>/.mcp.json` |
+| every client | `~/.factotum/.mcp.json` |
+| one client | `~/.factotum/clients/<client>/.mcp.json` |
 
-Both files load when they exist, global first. There is no override between
-them. Create a client's file with `factotum client --new` (answer `y` to the MCP
+both files load when they exist, global first. there is no override between
+them. create a client's file with `factotum client --new` (answer `y` to the MCP
 question) or open it with:
 
 ```sh
 factotum client --edit acme mcp
 ```
 
-A missing file is created first with an empty server list.
+a missing file is created first with an empty server list.
 
-!!! note "Claude Code"
-    The format below is the harness's own `.mcp.json`. Factotum passes both
-    files to the harness at launch and does not interpret them. Check the
+!!! note "claude code"
+    the format below is the harness's own `.mcp.json`. factotum passes both
+    files to the harness at launch and does not interpret them. check the
     harness's documentation for the exact fields your server needs.
 
-## Example
+## example
 
 ```json
 {
@@ -39,11 +39,11 @@ A missing file is created first with an empty server list.
 }
 ```
 
-Use your server's real address. The point is the `${ACME_JIRA_TOKEN}` form.
+use your server's real address. the point is the `${ACME_JIRA_TOKEN}` form.
 
-## Keep tokens out of the file
+## keep tokens out of the file
 
-Never paste a token into `.mcp.json`. Write `${VAR}` and set the variable in
+never paste a token into `.mcp.json`. write `${VAR}` and set the variable in
 your environment before you launch, for example from your shell profile or a
 secrets manager:
 
@@ -52,28 +52,28 @@ export ACME_JIRA_TOKEN="..."     # set it where you keep secrets, not in a repo
 factotum acme
 ```
 
-Do not commit or sync `~/.factotum`. See [Security](../security.md).
+do not commit or sync `~/.factotum`. see [security](../security.md).
 
-## Check it
+## check it
 
-Start the client and ask the harness to list its connectors. In Claude Code the
-`/mcp` command does this. A connector that does not appear usually has a typo in
+start the client and ask the harness to list its connectors. in claude code the
+`/mcp` command does this. a connector that does not appear usually has a typo in
 the JSON, a missing environment variable, or sits in the wrong client's folder.
 
-The status line at the bottom of Claude Code (its second row) also shows each connector's state.
-Its words come from Claude Code's own MCP status:
+the status line at the bottom of claude code (its second row) also shows each connector's state.
+its words come from claude code's own MCP status:
 
-| Word in the bar | Meaning |
+| word in the bar | meaning |
 |---|---|
-| `●` `ok` | The connector is connected. |
-| `◐` `reauth` | The connector needs sign-in again. Open `/mcp` to see its status. |
-| `○` `not connected` | Claude Code could not start or connect to the connector. Check its command, URL and environment variables above. |
-| no word | The state is not known yet, or the check failed. The status line shows the name alone. |
+| `●` `ok` | the connector is connected. |
+| `◐` `reauth` | the connector needs sign-in again. open `/mcp` to see its status. |
+| `○` `not connected` | claude code could not start or connect to the connector. check its command, URL and environment variables above. |
+| no word | the state is not known yet, or the check failed. the status line shows the name alone. |
 
-The glyphs in the first column are only this table's legend. The status line prints the words alone.
+the glyphs in the first column are only this table's legend. the status line prints the words alone.
 
-The status line starts a check about 45 seconds after the last one was saved, so a
-word can take about a minute to appear or change. The words are kept for three
+the status line starts a check about 45 seconds after the last one was saved, so a
+word can take about a minute to appear or change. the words are kept for three
 minutes after a check, and checks run only while a session of the client is open.
-To turn the status line off, set `status_line` to `false` in the
-[settings](../reference/settings.md). See also [Harnesses](../harness.md).
+to turn the status line off, set `status_line` to `false` in the
+[settings](../reference/settings.md). see also [harnesses](../harness.md).

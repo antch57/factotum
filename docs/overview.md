@@ -1,41 +1,41 @@
-# What is Factotum
+# what is factotum
 
-**One command starts your AI lead agent, set up for the client you are working for.**
+**one command starts your AI lead agent, set up for the client you are working for.**
 
-Factotum loads one client's settings and starts an agent harness in that
-client's workspace, in your own terminal. The agent it starts is a lead: it
+factotum loads one client's settings and starts an agent harness in that
+client's workspace, in your own terminal. the agent it starts is a lead: it
 plans the work, hands each piece to a focused sub-agent group (design, build,
 review, research, security, docs and triage), and brings you one short readout
 instead of a pile of raw agent chatter.
 
-## The problem
+## the problem
 
-If you work for more than one client, one project or one employer, a single
-agent setup does not fit. Each of them has:
+if you work for more than one client, one project or one employer, a single
+agent setup does not fit. each of them has:
 
-- its own **connectors** (a Jira here, a Datadog there) and tokens that must not mix;
+- its own **connectors** (a jira here, a datadog there) and tokens that must not mix;
 - its own **rules and voice**: how formal the agent should be, which commit style to use;
-- its own **GitHub owners to keep away from**, so an agent working for one client
+- its own **github owners to keep away from**, so an agent working for one client
   never reads or pushes to another client's repositories;
 - its own **standing facts and open threads**, which you keep re-explaining.
 
-Editing one global config every time you change hats is slow, and one slip
+editing one global config every time you change hats is slow, and one slip
 puts the wrong token or the wrong repository in front of an agent.
 
-## The answer
+## the answer
 
-A **client** is a folder. Everything that differs for that client lives in
+a **client** is a folder. everything that differs for that client lives in
 `~/.factotum/clients/<client>/`, layered over one global folder,
-`~/.factotum/`. One command loads the right folder:
+`~/.factotum/`. one command loads the right folder:
 
 ```sh
 factotum acme        # or the short form: fct acme
 ```
 
-Each launch reads only that client's folder plus the global files, so
-switching clients is quit and relaunch. Nothing leaks from one to the next.
+each launch reads only that client's folder plus the global files, so
+switching clients is quit and relaunch. nothing leaks from one to the next.
 
-## Try it in 60 seconds
+## try it in 60 seconds
 
 ```sh
 brew install antch57/tap/factotum      # also installs the short alias fct
@@ -43,23 +43,23 @@ factotum client --new acme             # four quick questions, all skippable
 fct acme                               # the lead starts in acme's workspace
 ```
 
-Then ask for something in plain words:
+then ask for something in plain words:
 
-> Add a `--json` flag to the export command in the acme-api repo.
+> add a `--json` flag to the export command in the acme-api repo.
 
-The lead sends the design group to plan it, asks you to approve the proposal,
-and only then lets the build group start. Nothing is pushed until you say yes.
+the lead sends the design group to plan it, asks you to approve the proposal,
+and only then lets the build group start. nothing is pushed until you say yes.
 
-!!! tip "What you need"
-    macOS, Python 3, Git, and a supported harness CLI. [Harnesses](harness.md)
-    says which one is supported today. The full list is in
-    [Getting started](getting-started.md).
+!!! tip "what you need"
+    macos, python 3, git, and a supported harness CLI. [harnesses](harness.md)
+    says which one is supported today. the full list is in
+    [getting started](getting-started.md).
 
-## Next steps
+## next steps
 
-- [Getting started](getting-started.md): install it and make your first client.
-- [Concepts](concepts/clients.md): how the pieces fit.
-- [Switching clients](switching.md): two clients side by side.
-- [Guides](guides/connectors.md): add a connector, a role or a voice.
-- [Reference](reference/commands.md): look up a command, a setting or a file.
+- [getting started](getting-started.md): install it and make your first client.
+- [concepts](concepts/clients.md): how the pieces fit.
+- [switching clients](switching.md): two clients side by side.
+- [guides](guides/connectors.md): add a connector, a role or a voice.
+- [reference](reference/commands.md): look up a command, a setting or a file.
 - [FAQ](faq.md): fix something that is not working.
