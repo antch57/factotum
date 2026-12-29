@@ -27,6 +27,6 @@ None.
 
 - `factotum.py`: the launch command.
 - `tests/test_core.py`: new tests.
-- `docs/harness.md`, `docs/reference/files.md`.
+- `DESIGN.md`, `docs/harness.md`, `docs/reference/files.md`.
 - No new dependency. The `--autocompact` flag needs Claude Code 2.1.221; Factotum already requires 2.1.295.
 - Base branch: `beta`.

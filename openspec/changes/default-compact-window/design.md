@@ -28,5 +28,7 @@ Checked on Claude Code 2.1.358 with an empty config folder:
 ## Risks / Trade-offs
 
 - [A size saved for one model turns the default off for all models, which then use Claude Code's own default] → Documented; a top-level `autoCompactWindow` covers every model.
-- [A window in the workspace's own `.claude/settings*.json` is hidden by the flag] → Documented; set it in the client's file instead, as with `statusLine`.
-- [Claude Code's docs read for this change do not say whether sub-agents inherit the window] → Only the lead session is promised.
+- [A window in the workspace's own `.claude/settings*.json` or in managed settings is hidden by the flag] → Documented.
+- [A window in the client's file outranks `/autocompact`, as Claude Code's precedence has it] → Documented; change it in the file.
+- [Claude Code's own prompt about its 400k default can save a size, which turns Factotum's default off] → Documented, with how to restore 150k.
+- [Sub-agents probably inherit the window: Claude Code's docs mention one a sub-agent "would otherwise inherit", but this was not tested] → Only the lead session is promised.

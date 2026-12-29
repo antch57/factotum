@@ -65,12 +65,19 @@ unless you have chosen a size. To choose one:
 - Or set `"autoCompactWindow": 300000` in the client's `.claude/settings.json`
   for one client, or in `~/.claude/settings.json` for every session.
 
-`/autocompact` saves a size per model. Once either file holds a size for any
-model, Factotum's default is off, and models without a saved size use Claude
-Code's own default. A top-level `autoCompactWindow` covers every model.
+A size in the client's file outranks `/autocompact`: the command saves your
+size, but the session keeps the file's. Change or remove it in the file.
 
-A size in the workspace's own `.claude/settings*.json` is hidden by Factotum's
-default. Set it in the client's file instead.
+`/autocompact` saves a size per model, and so can Claude Code's own prompt about
+its 400k default. Once either file holds a size for any model, Factotum's
+default is off, and models without a saved size use Claude Code's own default.
+A top-level `autoCompactWindow` covers every model. `/autocompact auto` also
+counts as a choice; to get Factotum's 150k back, remove the saved
+`autoCompactWindow` entries.
+
+Factotum's default hides a size in the workspace's own `.claude/settings*.json`
+or in managed settings. Once the default is off, those sizes apply again and
+outrank `/autocompact`.
 
 ## Built-ins in the install
 

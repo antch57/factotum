@@ -68,7 +68,8 @@ built-in one. The global and client `.mcp.json` files both load.
 4. Write the client's Claude settings to `state/claude-settings.json` (the
    guard hook, the plugins the client enables and a status line naming the
    client).
-5. Start `claude` in the client's workspace with those files. `factotum
+5. Start `claude` in the client's workspace with those files, and a 150k-token
+   auto-compact window unless the user has chosen a size. `factotum
    <client> fresh` starts a new chat; otherwise the last chat continues.
 6. When `bar` is on, pass `--plugin-dir` for `mods/factotum-bar/` and set
    `FACTOTUM_BAR` (the client, the cleaned connector names and the state-check
