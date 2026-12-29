@@ -26,6 +26,9 @@ FORMULA_SPEC = importlib.util.spec_from_file_location(
 )
 update_homebrew_formula = importlib.util.module_from_spec(FORMULA_SPEC)
 FORMULA_SPEC.loader.exec_module(update_homebrew_formula)
+CONFIG_SPEC = importlib.util.spec_from_file_location("release_config", ROOT / "scripts" / "release_config.py")
+release_config = importlib.util.module_from_spec(CONFIG_SPEC)
+CONFIG_SPEC.loader.exec_module(release_config)
 
 
 class PackageTest(unittest.TestCase):
@@ -340,6 +343,59 @@ class PackageTest(unittest.TestCase):
             git("tag", "v0.2.0-beta.9")
             git("tag", "v0.2.0-beta.10")
         self.assertEqual(self._new_release_tag(setup), "v0.2.0-beta.10")
+
+    def _plugin_names(self, config):
+        return [p if isinstance(p, str) else p[0] for p in config["plugins"]]
+
+    def test_release_config_for_main_is_the_committed_config(self):
+        committed = json.loads((ROOT / ".releaserc.json").read_text())
+        self.assertEqual(release_config.build_config("main"), committed)
+
+    def test_release_config_for_beta_drops_changelog_and_git_plugins(self):
+        committed = json.loads((ROOT / ".releaserc.json").read_text())
+        beta = release_config.build_config("beta")
+        self.assertEqual(
+            self._plugin_names(beta),
+            [
+                "@semantic-release/commit-analyzer",
+                "@semantic-release/release-notes-generator",
+                "@semantic-release/exec",
+                "@semantic-release/github",
+            ],
+        )
+        by_name = {p[0]: p for p in committed["plugins"] if not isinstance(p, str)}
+        self.assertIn(by_name["@semantic-release/exec"], beta["plugins"])
+        self.assertIn(by_name["@semantic-release/github"], beta["plugins"])
+        self.assertEqual(beta["branches"], committed["branches"])
+        self.assertEqual(beta["tagFormat"], committed["tagFormat"])
+        # the committed config is not mutated
+        self.assertIn("@semantic-release/git", self._plugin_names(committed))
+
+    def test_release_config_refuses_an_unknown_branch(self):
+        with self.assertRaisesRegex(ValueError, "next"):
+            release_config.build_config("next")
+
+    def test_release_config_cli_writes_two_space_indented_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "rc.json"
+            subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "release_config.py"), "--branch", "beta", "--output", str(out)],
+                check=True, capture_output=True, text=True,
+            )
+            text = out.read_text()
+            self.assertEqual(json.loads(text), release_config.build_config("beta"))
+            self.assertEqual(text, json.dumps(release_config.build_config("beta"), indent=2) + "\n")
+
+    def test_release_config_cli_unknown_branch_fails_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "rc.json"
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "release_config.py"), "--branch", "next", "--output", str(out)],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("next", result.stderr)
+            self.assertFalse(out.exists())
 
     def test_new_release_tag_ignores_a_non_beta_prerelease_tag(self):
         def setup(git):
