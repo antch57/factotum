@@ -17,7 +17,7 @@ concurrency:
 jobs:
   sync:
     # After any finished push-triggered Release run on main (even a failed tap job), or by hand.
-    # The script only fast-forwards or opens a PR, so an extra run is harmless.
+    # The script fast-forwards, or opens a PR and arms auto-merge for it, so an extra run is harmless.
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     # Needed by the GITHUB_TOKEN fallback to push beta and open the sync pull request.
@@ -37,4 +37,6 @@ jobs:
       - name: Sync beta to main
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          # A PR opened with GITHUB_TOKEN triggers no checks, so only arm auto-merge with RELEASE_TOKEN.
+          SYNC_AUTO_MERGE: ${{ secrets.RELEASE_TOKEN != '' }}
         run: bash scripts/sync_beta.sh origin

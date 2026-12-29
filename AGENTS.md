@@ -8,7 +8,8 @@ Patterns specific to this repo. `CLAUDE.md` is a symlink to this file. Details l
 - Feature branches start from `beta` and open a PR into `beta`, squash merged.
 - Promote `beta` to `main` with a PR merged by a merge commit; that cuts the stable release.
 - Hotfixes: fix branch from `main`, PR to `main` (merge commit). Then `beta` is resynced by the
-  `sync-beta` workflow (fast-forward only; a PR on divergence; never forced).
+  `sync-beta` workflow (fast-forward when behind; on divergence, a PR that auto-merges by merge
+  commit when `RELEASE_TOKEN` is set, and a failed run if it conflicts; never forced).
 - Never push straight to `main` or `beta`. The repo setting deletes branches after merge.
 
 ## Releases
