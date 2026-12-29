@@ -74,7 +74,7 @@ connectors: jira ok · github reauth · db not connected · notes ok +1 more
   characters becomes one `-`, and a name is cut to 24 characters.
 - **Words.** Up to four names are shown, each with its state word: `connected`
   shows `ok`, `needs-auth` shows `reauth`, and `failed` shows `not connected`.
-  Any other status, or a state not known yet, shows the name alone. Names beyond
+  Any other status, or a state not known yet, shows the name alone. The bar prints the words only; the `●` ok, `◐` reauth and `○` not connected glyphs in the connector guide are just a legend. Names beyond
   the fourth are counted as ` +N more`.
 - **Width.** When Claude Code gives the terminal width in `COLUMNS`, row 2 is
   right-aligned to that width minus 4 columns, if it fits. Otherwise, or when the
