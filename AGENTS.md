@@ -30,6 +30,7 @@ Patterns specific to this repo. `CLAUDE.md` is a symlink to this file. Details l
 ## Docs and OpenSpec
 
 - Update affected docs in the same change, as its last `docs(scope): ...` commit.
+- Docs and README prose is lowercase, acronyms and code keep their case; run `python3 scripts/lowercase_docs.py` and check with `--check`.
 - OpenSpec changes live in `openspec/changes`. After merge, archive with a `chore(openspec)` commit.
 - `openspec new change` leaves a stray untracked `openspec/config.yaml`; delete it.
 

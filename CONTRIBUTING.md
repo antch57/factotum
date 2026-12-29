@@ -25,6 +25,16 @@ the docs site is built with [zensical](https://zensical.org) from `docs/` and
 `zensical.toml`. a local preview is optional: in a throwaway virtual
 environment, `pip install zensical` then `zensical serve`.
 
+docs and readme prose is lowercase. acronyms (CLI, PRs, JSON) and code keep their case,
+and so do paths and file names such as `AGENTS.md`. put code in fences or code spans, and
+wrap a case-sensitive literal, such as `Co-Authored-By`, in backticks. then run
+`python3 scripts/lowercase_docs.py` to lowercase the prose. `python3 scripts/lowercase_docs.py --check`
+lists each file that still needs it and exits 1. the script covers `README.md`,
+`CONTRIBUTING.md`, `docs/` and `zensical.toml`. it skips fenced code, inline code, link
+targets, urls, html tags and attribute lists, and it leaves other files, such as `AGENTS.md`
+and `CHANGELOG.md`, alone. the unit test `test_docs_are_lowercase` runs the same check, so
+the test suite fails until the docs are lowercase.
+
 ## branches and commits
 
 - branch from the current `beta` and open your pull request against `beta`; it
@@ -50,6 +60,7 @@ environment, `pip install zensical` then `zensical serve`.
 - [ ] a test covers the change (write it first and see it fail).
 - [ ] `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check` pass.
 - [ ] docs and README are updated when behavior changes.
+- [ ] `python3 scripts/lowercase_docs.py --check` passes.
 - [ ] no personal paths, account names or secrets in the diff.
 - [ ] the description says what changed, why, the user-visible impact, the
       checks you ran, and any risks.

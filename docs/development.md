@@ -11,9 +11,14 @@ run these from the checkout:
 ```sh
 python3 -m unittest discover -s tests      # run the test suite
 python3 scripts/package.py --check         # validate release metadata
+python3 scripts/lowercase_docs.py --check  # check the docs prose is lowercase
 ./install.sh --check                       # verify local prerequisites
 bash uninstall.sh                          # remove the launcher link
 ```
+
+docs and readme prose is lowercase, except acronyms and code. after you edit prose, run
+`python3 scripts/lowercase_docs.py` to fix it, and `--check` before you commit. the rule
+and what it skips are in `CONTRIBUTING.md`.
 
 the launcher can also be run directly:
 
@@ -74,7 +79,7 @@ without a file, or a page missing from the nav; the unit tests do.
 | `personalities/`, `styles/` | built-in personalities and technical style |
 | `hooks/`, `skills/`, `.claude-plugin/` | plugin metadata, the hook entry and the skill |
 | `factotum.rb` | the homebrew formula seed (the tap holds the live copy) |
-| `scripts/` | release and packaging scripts |
+| `scripts/` | release and packaging scripts, and `lowercase_docs.py` for the docs prose rule |
 | `.github/workflows/` | CI and release workflows |
 | `openspec/` | factotum's own living specs and openspec changes |
 | `docs/` | these guides |
