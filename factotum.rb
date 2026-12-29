@@ -6,7 +6,7 @@ class Factotum < Formula
   url "https://github.com/OWNER/REPO/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
-  conflicts_with "factotum@beta", because: "both install the factotum and fct commands"
+  conflicts_with "factotum-beta", because: "both install the factotum and fct commands"
 
   depends_on "gh"
   depends_on "git"

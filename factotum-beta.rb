@@ -1,4 +1,4 @@
-class FactotumATBeta < Formula
+class FactotumBeta < Formula
   desc "Launch a lead agent that coordinates sub-agent groups for each client"
   # The homepage and url are placeholders that scripts/update_homebrew_formula.py rewrites on every beta release.
   homepage "https://github.com/OWNER/REPO"
