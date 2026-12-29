@@ -211,6 +211,58 @@ class AgentsJsonTests(CoreTestCase):
         self.assertIn(str(skill / "SKILL.md"), prompt)
         self.assertNotIn("{skill:", prompt)
 
+    def pinned_skill(self, pin=None):
+        """A fake sharp-edges skill, plus a client security role that pins it; returns (folder, digest)."""
+        skill = self.home / ".claude/plugins/cache/market/sharp-edges/1.0/skills/sharp-edges"
+        (skill / "references").mkdir(parents=True)
+        (skill / "SKILL.md").write_text("BODY-MARKER-7f3a")
+        (skill / "references" / "a.md").write_text("ref")
+        spec = importlib.util.spec_from_file_location("factotum_digest", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        digest = module.skill_digest(skill)
+        roles = self.home / ".factotum" / "clients" / "acme" / "roles"
+        roles.mkdir(parents=True)
+        (roles / "security.md").write_text(
+            "---\nname: security\ndescription: SEC\n---\nUse {skill:sharp-edges:sharp-edges@sha256-%s}.\n"
+            % (pin or digest))
+        return skill, digest
+
+    def test_pinned_skill_with_matching_digest(self):
+        skill, _ = self.pinned_skill()
+        prompt = self.agents()["security"]["prompt"]
+        self.assertIn(str(skill / "SKILL.md"), prompt)
+        self.assertNotIn("{skill:", prompt)
+        self.assertNotIn("BODY-MARKER-7f3a", prompt)
+
+    def test_pinned_skill_with_a_changed_byte_is_refused(self):
+        skill, digest = self.pinned_skill()
+        (skill / "SKILL.md").write_text("BODY-MARKER-7f3b")
+        prompt = self.agents()["security"]["prompt"]
+        self.assertNotIn(str(skill), prompt)
+        self.assertIn("not the reviewed version", prompt)
+        self.assertIn(digest[:12], prompt)
+        self.assertNotIn("{skill:", prompt)
+
+    def test_pinned_skill_with_an_added_file_is_refused(self):
+        skill, digest = self.pinned_skill()
+        (skill / "references" / "extra.md").write_text("new")
+        prompt = self.agents()["security"]["prompt"]
+        self.assertNotIn(str(skill), prompt)
+        self.assertIn("not the reviewed version", prompt)
+        self.assertIn(digest[:12], prompt)
+
+    def test_pinned_skill_that_is_not_installed(self):
+        roles = self.home / ".factotum" / "clients" / "acme" / "roles"
+        roles.mkdir(parents=True)
+        (roles / "security.md").write_text(
+            "---\nname: security\ndescription: SEC\n---\nUse {skill:sharp-edges:sharp-edges@sha256-%s}.\n"
+            % ("0" * 64))
+        prompt = self.agents()["security"]["prompt"]
+        self.assertIn("not available here", prompt)
+        self.assertNotIn("SKILL.md", prompt)
+        self.assertNotIn("{skill:", prompt)
+
 
 class OwnerDenyTests(CoreTestCase):
     def run_guard(self, payload, command="hook", client="acme"):

@@ -13,6 +13,7 @@ Settings live in two files, the only locations:
   ~/.factotum/factotum.settings.json                  global
   ~/.factotum/clients/<client>/factotum.settings.json one client (wins over global)
 """
+import hashlib
 import json
 import os
 import re
@@ -208,16 +209,39 @@ def plugin_install_path(plugin):
     return found[-1] if found else None
 
 
-SKILL_REF = re.compile(r"\{skill:([\w.-]+):([\w.-]+)\}")
+SKILL_REF = re.compile(r"\{skill:([\w.-]+):([\w.-]+)(?:@sha256-([0-9a-f]{64}))?\}")
+
+
+def skill_digest(folder):
+    """SHA-256 over every file under a skill folder (path, length, bytes); None if it holds a non-regular entry."""
+    folder = Path(folder)
+    digest = hashlib.sha256()
+    try:
+        entries = sorted(folder.rglob("*"), key=lambda p: p.relative_to(folder).as_posix())
+        for entry in entries:
+            if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                return None
+            if entry.is_dir():
+                continue
+            data = entry.read_bytes()
+            digest.update(b"%s\0%d\0" % (entry.relative_to(folder).as_posix().encode(), len(data)))
+            digest.update(data)
+    except OSError:
+        return None
+    return digest.hexdigest()
 
 
 def render_skill_refs(text):
-    """Turn {skill:<plugin>:<skill>} into an instruction to read that skill's SKILL.md from disk."""
+    """Turn {skill:<plugin>:<skill>[@sha256-<digest>]} into an instruction to read that skill's SKILL.md from disk."""
     def one(match):
-        plugin, skill = match.groups()
+        plugin, skill, pin = match.groups()
         root = plugin_install_path(plugin)
         path = root / "skills" / skill / "SKILL.md" if root else None
         if path and path.is_file():
+            if pin and skill_digest(path.parent) != pin:
+                return ("the %s `%s` skill (installed copy is not the reviewed version, expected sha256 `%s`: "
+                        "do not read or use it; say so in your report and follow the rest of this brief)"
+                        % (plugin, skill, pin[:12]))
             return ("the %s `%s` skill: read `%s` and follow it "
                     "(files it mentions sit next to it)" % (plugin, skill, path))
         return ("the %s `%s` skill (not available here: say so in your report and "
