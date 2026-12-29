@@ -27,6 +27,40 @@ behavior, not per branch or wording; merge near-duplicates among your own
 new tests, and assert docs text only when it is a contract (a command, flag
 or setting key).
 
+### Customize the docs
+
+The docs site is built by Zensical from `zensical.toml` and the pages in `docs/`.
+Two files control how it looks:
+
+- `docs/stylesheets/extra.css` sets the colors, corner radius and page width. Under
+  `:root`, `--fct-primary` colors the header and links, `--fct-accent` colors hover and
+  highlights, `--fct-radius` rounds code blocks, notes and tables, and `--fct-width` sets the
+  page width. The `[data-md-color-scheme="slate"]` block holds the dark values:
+  `--fct-primary`, `--fct-accent` and `--md-hue` (the tint of the dark background). Radius and
+  width have no dark override.
+- `zensical.toml` sets the rest. `nav` lists the sidebar groups and the page order. Under
+  `[project.theme]`, `logo` and `favicon` point at `assets/logo.svg`, and `font.text` and
+  `font.code` name the fonts. The two `[[project.theme.palette]]` entries are the light and dark
+  schemes; `media` makes each follow the system setting, and the toggle still switches by hand.
+
+To try a color quickly, change one `--fct-primary` value in `:root` (for example `#b91c1c`),
+save, and reload the preview page. Keep `primary = "custom"` and `accent = "custom"` on both
+palette entries: the `--fct-*` values apply only where those are `custom`, so naming a palette
+such as `"teal"` stops them from taking effect.
+
+To preview the site locally, run these from the checkout root yourself. Keep the virtual
+environment outside the checkout so it never lands in the repository:
+
+```sh
+python3 -m venv ~/.venvs/zensical
+~/.venvs/zensical/bin/pip install "zensical==0.1.8"
+~/.venvs/zensical/bin/zensical serve -o    # opens http://localhost:8000
+```
+
+The version is the one pinned in `.github/workflows/pages.yml`. The Pages workflow runs
+`zensical build --clean --strict` on push to `main`. That build does not catch a nav entry
+without a file, or a page missing from the nav; the unit tests do.
+
 ## How it is organized
 
 | Path | Purpose |
