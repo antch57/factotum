@@ -14,7 +14,10 @@ python3 scripts/package.py --check
 ```
 
 Tests must not touch your real `~/.factotum` or `~/.claude`: point `HOME` at a
-temporary folder, as the existing tests do.
+temporary folder, as the existing tests do. Keep tests lean: one per
+behavior, not per branch or wording; merge near-duplicates among your own
+new tests, and assert docs text only when it is a contract (a command, flag
+or setting key).
 
 ## Preview the docs
 
