@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bring the remote beta branch up to main without ever forcing or merging.
+# Bring the remote beta branch up to main without ever forcing; a diverged beta gets an auto-merging pull request.
 # usage: sync_beta.sh [remote]   (default: origin)
 set -euo pipefail
 remote="${1:-origin}"
@@ -43,19 +43,28 @@ fi
 existing="$(gh pr list --base beta --head main --state open --json number,isCrossRepository \
   --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
 if [ -n "$existing" ]; then
-  echo "::warning::beta has diverged from main; sync pull request #$existing is already open. Merge it with a merge commit."
-  if [ "$conflict" = true ]; then
-    echo "::error::main conflicts with beta; resolve sync pull request #$existing by hand."
-    exit 1
-  fi
-  exit 0
+  number="$existing"
+  echo "beta has diverged from main; sync pull request #$number is already open."
+else
+  url="$(gh pr create --base beta --head main \
+    --title "chore(beta): sync main into beta" \
+    --body "beta has diverged from main, so it cannot be fast-forwarded. Merge this pull request with a merge commit (not squash) to bring main into beta.")"
+  number="${url##*/}"
+  echo "beta has diverged from main; opened sync pull request #$number."
 fi
 
-gh pr create --base beta --head main \
-  --title "chore(beta): sync main into beta" \
-  --body "beta has diverged from main, so it cannot be fast-forwarded. Merge this pull request with a merge commit (not squash) to bring main into beta."
-echo "::warning::beta has diverged from main; opened a sync pull request. Merge it with a merge commit."
 if [ "$conflict" = true ]; then
-  echo "::error::main conflicts with beta; resolve the sync pull request by hand."
+  echo "::error::main conflicts with beta; resolve sync pull request #$number by hand."
   exit 1
+fi
+
+if [ "${SYNC_AUTO_MERGE:-}" = true ]; then
+  # Merge commit only, and only once the required checks pass; never squash, never bypass.
+  if ! gh pr merge "$number" --auto --merge; then
+    echo "::error::GitHub refused auto-merge for sync pull request #$number; check that allow auto-merge is on."
+    exit 1
+  fi
+  echo "Auto-merge is on for sync pull request #$number (merge commit)."
+else
+  echo "::warning::auto-merge is off; merge sync pull request #$number with a merge commit."
 fi
