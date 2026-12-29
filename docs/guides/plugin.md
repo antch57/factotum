@@ -28,8 +28,8 @@ the plugin is not a replacement for the launcher. it does **not** give you:
 
 the hook runs `hook-auto`, which reads **only the global list** in
 `~/.factotum/factotum.settings.json`. a client's own `blocked_owners` are not
-applied, because no client is named. its hook entry sets a five second
-timeout but not the block-on-failure flag that a launched client gets.
+applied, because no client is named. its hook entry uses the same five second
+timeout and block-on-failure flag as a launched client.
 
 to use the plugin's hook, set the global list as in
 [block github owners](blocked-owners.md).
