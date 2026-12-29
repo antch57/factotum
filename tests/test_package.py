@@ -1080,6 +1080,92 @@ class BetaChannelDocsTest(unittest.TestCase):
         self.assertIn("hotfix", text)
 
 
+class DocsStyleTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("lowercase_docs", ROOT / "scripts" / "lowercase_docs.py")
+        cls.tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.tool)
+
+    def test_lowercases_prose_and_keeps_acronyms(self):
+        rows = [
+            ("## Quick start", "## quick start"),
+            ("Factotum runs on macOS.", "factotum runs on macos."),
+            ("I use GitHub and OpenSpec.", "i use github and openspec."),
+            ("[Install and update](install.md)", "[install and update](install.md)"),
+            ("![Factotum logo](assets/logo.svg)", "![factotum logo](assets/logo.svg)"),
+            ('!!! note "Claude Code"', '!!! note "claude code"'),
+            ('=== "From a checkout"', '=== "from a checkout"'),
+            ("Use the CLI for PRs, SHA-256 and RELEASE_TOKEN.", "use the CLI for PRs, SHA-256 and RELEASE_TOKEN."),
+            ("Bump MAJOR.MINOR.PATCH by **Hand**.", "bump MAJOR.MINOR.PATCH by **hand**."),
+        ]
+        for source, expected in rows:
+            with self.subTest(source=source):
+                self.assertEqual(self.tool.lowercase_markdown(source + "\n"), expected + "\n")
+
+    def test_keeps_code_links_and_markup(self):
+        rows = [
+            ("```sh\nFactotum 0.3.0\n```\n", "```sh\nFactotum 0.3.0\n```\n"),
+            ("Run `factotum --version` Now\n", "run `factotum --version` now\n"),
+            ("[Docs](https://github.com/OWNER/REPO/Docs)\n", "[docs](https://github.com/OWNER/REPO/Docs)\n"),
+            ('<div class="grid cards" markdown>\n', '<div class="grid cards" markdown>\n'),
+            (":material-folder:{ .lg .middle } **A Client**\n", ":material-folder:{ .lg .middle } **a client**\n"),
+            ("---\nhide:\n  - navigation\n---\n\n# Home\n", "---\nhide:\n  - navigation\n---\n\n# home\n"),
+            ("See Aliases/fct and AGENTS.md\n", "see Aliases/fct and AGENTS.md\n"),
+            ("-   Four Spaces\n\n    Indented Prose\n", "-   four spaces\n\n    indented prose\n"),
+        ]
+        for source, expected in rows:
+            with self.subTest(source=source):
+                self.assertEqual(self.tool.lowercase_markdown(source), expected)
+
+    def test_rewrite_is_idempotent_and_check_reports_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            page = root / "docs" / "page.md"
+            page.parent.mkdir()
+            page.write_text("## Quick Start\n")
+            (root / "AGENTS.md").write_text("## Quick Start\n")
+            out = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "lowercase_docs.py"), "--check", "--root", tmp],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(out.returncode, 1)
+            self.assertIn("docs/page.md", out.stdout)
+            self.assertNotIn("AGENTS.md", out.stdout)
+            self.assertEqual(page.read_text(), "## Quick Start\n")
+            self.assertEqual(self.tool.rewrite(root), ["docs/page.md"])
+            self.assertEqual(page.read_text(), "## quick start\n")
+            self.assertEqual(self.tool.rewrite(root), [])
+            self.assertEqual(self.tool.main(["--check", "--root", tmp]), 0)
+
+    def test_zensical_text_values_are_lowercased(self):
+        source = (
+            'site_name = "Factotum"\n'
+            'repo_url = "https://github.com/OWNER/REPO"\n'
+            'repo_name = "OWNER/REPO"\n'
+            'nav = [\n'
+            '  { "Home" = "index.md" },\n'
+            '  { "Getting started" = [\n    "overview.md",\n  ] },\n'
+            ']\n'
+            '[[project.theme.palette]]\n'
+            'toggle.name = "Switch to light mode"\n'
+            '[[project.extra.social]]\n'
+            'name = "Factotum on GitHub"\n'
+        )
+        result = self.tool.lowercase_zensical(source)
+        self.assertEqual(
+            result,
+            source.replace('"Factotum"', '"factotum"').replace('"Home"', '"home"')
+            .replace('"Getting started"', '"getting started"')
+            .replace("Switch to light mode", "switch to light mode")
+            .replace("Factotum on GitHub", "factotum on github"),
+        )
+        self.assertEqual(tomllib.loads(result)["repo_url"], "https://github.com/OWNER/REPO")
+
+    def test_docs_are_lowercase(self):
+        self.assertEqual(self.tool.check(ROOT), [], "run python3 scripts/lowercase_docs.py")
+
+
 class DocsWorkflowTest(unittest.TestCase):
     def test_pages_workflow_pins_zensical_exactly(self):
         workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text()
