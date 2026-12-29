@@ -1,0 +1,1 @@
+{ "description": "Factotum bar", "modules": ["./register.js"] }
