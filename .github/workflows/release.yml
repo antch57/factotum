@@ -233,3 +233,19 @@ jobs:
               --title "factotum $VERSION" \
               --body "Update Factotum to v$VERSION and refresh the release archive checksum."
           fi
+
+  deployment:
+    # Records each new release as a deployment to its channel's environment,
+    # linked to the GitHub Release. Skipped when the run published nothing.
+    needs: release
+    if: github.event_name == 'push' && needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref_name == 'beta' && 'beta' || 'stable' }}
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.release.outputs.tag }}
+    steps:
+      - name: Link the release
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.release.outputs.tag }}
+        run: echo "Released [$TAG]($URL)" >> "$GITHUB_STEP_SUMMARY"

@@ -99,6 +99,39 @@ The script compares `beta` with `main` and never forces anything:
   `chore(beta): sync main into beta`, or reuses the one already open. Merge it
   with a **merge commit**; the next run finds `beta` ahead or equal.
 
+## Environments
+
+Each published release is recorded as a deployment, so the repository's
+Deployments section and Environments page show the latest beta and stable
+release. The `deployment` job of `release.yml` does this after the `release`
+job: a release from `beta` goes to the `beta` environment, and a release from
+`main` goes to the `stable` environment. The deployment's link opens the
+release page (`<server>/<owner>/<repo>/releases/tag/<tag>`). The job runs only
+for push runs that published a release. Runs that release nothing, the
+`release` event and Homebrew retries started with **Run workflow** record no
+deployment.
+
+Each environment has one deployment branch policy: the `beta` environment only
+takes deployments from `beta`, and the `stable` environment only from `main`.
+Neither has required reviewers or a wait timer, and the secrets stay repository
+secrets.
+
+The maintainer sets the environments up once. GitHub creates a missing
+environment on first use, but without the branch policy, so run these with
+repository admin rights (the first command is safe to repeat; the second fails
+harmlessly if the policy already exists):
+
+```sh
+gh api -X PUT repos/<owner>/<repo>/environments/beta \
+  -F 'deployment_branch_policy[protected_branches]=false' \
+  -F 'deployment_branch_policy[custom_branch_policies]=true'
+gh api -X POST repos/<owner>/<repo>/environments/beta/deployment-branch-policies \
+  -f name=beta -f type=branch
+```
+
+Then run the same two commands for `stable`, with `environments/stable` and
+`name=main`.
+
 ## Branch protection (optional)
 
 Branch protection is optional and off by default; with a single contributor it
