@@ -49,7 +49,7 @@ def version() -> str:
 def validate_tag(tag: str) -> str:
     """Validate a release tag and return the matching package version."""
     if not re.fullmatch(r"v" + SEMVER.pattern, tag):
-        raise ValueError(f"release tag must use vMAJOR.MINOR.PATCH: {tag}")
+        raise ValueError(f"release tag must use vMAJOR.MINOR.PATCH[-beta.N]: {tag}")
     release_version = version()
     if tag != f"v{release_version}":
         raise ValueError(f"release tag {tag} does not match package version {release_version}")
@@ -104,7 +104,7 @@ def build(output_dir: Path) -> list[Path]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="validate release metadata without creating archives")
-    parser.add_argument("--tag", help="validate a vMAJOR.MINOR.PATCH tag against package metadata")
+    parser.add_argument("--tag", help="validate a vMAJOR.MINOR.PATCH[-beta.N] tag against package metadata")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
     release_version = version()

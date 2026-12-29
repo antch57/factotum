@@ -154,7 +154,7 @@ class PackageTest(unittest.TestCase):
         package.VERSION_FILES, package.ROOT = files, tmp
         try:
             self.assertEqual(package.validate_tag("v0.2.0-beta.1"), "0.2.0-beta.1")
-            with self.assertRaisesRegex(ValueError, "vMAJOR.MINOR.PATCH"):
+            with self.assertRaisesRegex(ValueError, r"vMAJOR\.MINOR\.PATCH\[-beta\.N\]"):
                 package.validate_tag("v0.2.0-rc.1")
             with self.assertRaisesRegex(ValueError, "vMAJOR.MINOR.PATCH"):
                 package.validate_tag("v0.2.0-beta.01")
@@ -298,6 +298,51 @@ class PackageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             update_homebrew_formula.formula_targets("0.2.0-rc.1")
 
+    def test_stable_release_updates_beta_formula_only_when_newer(self):
+        targets = update_homebrew_formula.formula_targets
+        both = ["factotum.rb", "factotum@beta.rb"]
+        self.assertEqual(targets("0.3.0", "0.3.0-beta.2"), both)
+        self.assertEqual(targets("0.4.0", "0.3.0-beta.2"), both)
+        self.assertEqual(targets("0.2.1", "0.3.0-beta.2"), ["factotum.rb"])
+        self.assertEqual(targets("0.3.0", "0.3.0"), ["factotum.rb"])
+        self.assertEqual(targets("0.3.0", "0.3.1"), ["factotum.rb"])
+        self.assertEqual(targets("0.3.0", None), both)
+        self.assertEqual(targets("0.3.0-beta.3", "0.9.0"), ["factotum@beta.rb"])
+        with self.assertRaises(ValueError):
+            targets("0.3.0", "0.3.0-rc.1")
+
+    def test_version_precedence_orders_betas_below_their_release(self):
+        newer = update_homebrew_formula.version_newer
+        self.assertTrue(newer("0.3.0", "0.3.0-beta.9"))
+        self.assertFalse(newer("0.3.0-beta.9", "0.3.0"))
+        self.assertTrue(newer("0.3.0-beta.10", "0.3.0-beta.9"))
+        self.assertTrue(newer("0.3.0-beta.1", "0.2.9"))
+        self.assertTrue(newer("0.10.0", "0.9.0"))
+        self.assertFalse(newer("0.3.0", "0.3.0"))
+
+    def test_formula_version_reads_the_url(self):
+        text = (ROOT / "factotum@beta.rb").read_text()
+        self.assertEqual(update_homebrew_formula.formula_version(text), "0.0.0")
+        updated = update_homebrew_formula.update_formula_text(text, "0.3.0-beta.2", "b" * 64, "acme/factotum")
+        self.assertEqual(update_homebrew_formula.formula_version(updated), "0.3.0-beta.2")
+        with self.assertRaises(ValueError):
+            update_homebrew_formula.formula_version("class X < Formula\nend\n")
+
+    def test_formula_targets_cli_guards_the_beta_formula(self):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            beta = Path(tmp) / "factotum@beta.rb"
+            beta.write_text(update_homebrew_formula.update_formula_text(
+                (ROOT / "factotum@beta.rb").read_text(), "0.3.0-beta.2", "b" * 64, "acme/factotum"))
+            for version, expected in (("0.2.1", "factotum.rb\n"), ("0.3.0", "factotum.rb\nfactotum@beta.rb\n")):
+                result = subprocess.run([sys.executable, str(script), "--targets", version,
+                                         "--beta-formula", str(beta)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, expected)
+            missing = subprocess.run([sys.executable, str(script), "--targets", "0.2.1",
+                                      "--beta-formula", str(Path(tmp) / "none.rb")], capture_output=True, text=True)
+            self.assertEqual(missing.stdout, "factotum.rb\nfactotum@beta.rb\n")
+
     def test_formula_targets_cli_prints_one_target_per_line(self):
         script = ROOT / "scripts" / "update_homebrew_formula.py"
         for version, expected in (
@@ -328,7 +373,7 @@ class PackageTest(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("release:\n    types: [published]", workflow)
         self.assertIn("release_tag:", workflow)
-        self.assertIn("release_tag must match vMAJOR.MINOR.PATCH", workflow)
+        self.assertIn("release_tag must match vMAJOR.MINOR.PATCH[-beta.N]", workflow)
         self.assertIn('gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}"', workflow)
         self.assertIn('asset_endpoint="/repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"', workflow)
         self.assertIn("Accept: application/octet-stream", workflow)
@@ -347,8 +392,13 @@ class PackageTest(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn(r"(-beta\.(0|[1-9][0-9]*))?$", workflow)
         self.assertNotIn(r"\.(0|[1-9][0-9]*)$ ]]", workflow)
-        self.assertIn('python3 scripts/update_homebrew_formula.py --targets "$VERSION" | while read -r target', workflow)
-        self.assertIn('"$GITHUB_WORKSPACE/scripts/update_homebrew_formula.py" --targets "$VERSION"', workflow)
+        self.assertIn('--targets "$VERSION" --beta-formula homebrew-tap/factotum@beta.rb', workflow)
+        self.assertEqual(workflow.count("--targets"), 1)
+        self.assertIn('list="$(python3 scripts/update_homebrew_formula.py', workflow)
+        self.assertIn('echo "list=$list" >> "$GITHUB_OUTPUT"', workflow)
+        self.assertIn("TARGETS: ${{ steps.targets.outputs.list }}", workflow)
+        self.assertIn('for target in $TARGETS; do', workflow)
+        self.assertIn('read -r -a targets <<< "$TARGETS"', workflow)
         self.assertIn('cp "$target" "homebrew-tap/$target"', workflow)
         self.assertIn('--formula "homebrew-tap/$target"', workflow)
         self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
@@ -515,10 +565,12 @@ class PackageTest(unittest.TestCase):
                       "    branches: [main]\n", workflow)
         self.assertIn("  workflow_dispatch:\n", workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch' || "
-                      "(github.event.workflow_run.conclusion == 'success' && "
+                      "(github.event.workflow_run.conclusion != 'cancelled' && "
                       "github.event.workflow_run.event == 'push')", workflow)
+        self.assertNotIn("conclusion == 'success'", workflow)
         self.assertIn("concurrency:\n  group: sync-beta\n  cancel-in-progress: false\n", workflow)
         self.assertIn("permissions:\n  contents: read\n", workflow)
+        self.assertIn("    permissions:\n      contents: write\n      pull-requests: write\n", workflow)
         self.assertIn("fetch-depth: 0", workflow)
         token = "${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}"
         self.assertIn("token: " + token, workflow)
@@ -529,7 +581,7 @@ class PackageTest(unittest.TestCase):
         self.assertIn("run: bash scripts/sync_beta.sh origin", workflow)
         self.assertNotIn("antch57", workflow)
 
-    def _sync_beta(self, setup, open_pr="", reject_beta=False):
+    def _sync_beta(self, setup, open_pr="", reject_beta=False, pr_json=None):
         """Run sync_beta.sh in a clone of a temp bare origin; setup(git, work) shapes main and beta."""
         script = ROOT / "scripts" / "sync_beta.sh"
         with tempfile.TemporaryDirectory() as tmp:
@@ -571,8 +623,16 @@ class PackageTest(unittest.TestCase):
             listing = tmp / "gh-list.txt"
             listing.write_text(open_pr)
             gh = bin_dir / "gh"
+            json_file = tmp / "gh-json.txt"
+            if pr_json is not None:
+                json_file.write_text(pr_json)
+            # With pr_json set, the fake applies the --jq filter to it, as the real gh would.
             gh.write_text('#!/bin/sh\necho "$*" >> "%s"\n'
-                          'if [ "$1 $2" = "pr list" ]; then cat "%s"; fi\nexit 0\n' % (calls, listing))
+                          'if [ "$1 $2" = "pr list" ]; then\n'
+                          '  if [ -s "%s" ]; then\n'
+                          '    q=""; while [ $# -gt 0 ]; do [ "$1" = "--jq" ] && q="$2"; shift; done\n'
+                          '    jq -r "$q" "%s"\n'
+                          '  else cat "%s"; fi\nfi\nexit 0\n' % (calls, json_file, json_file, listing))
             gh.chmod(0o755)
             env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
             before = run("git", "rev-parse", "refs/heads/beta", cwd=origin) if self._has_ref(origin, env) else ""
@@ -652,6 +712,18 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(before, after)
         self.assertEqual([c for c in calls if c.startswith("pr create")], [])
         self.assertTrue([c for c in calls if c.startswith("pr list")])
+
+    def test_sync_beta_ignores_pull_requests_from_forks(self):
+        fork = '[{"number": 7, "isCrossRepository": true}]'
+        result, before, after, main, calls = self._sync_beta(self._diverge, pr_json=fork)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len([c for c in calls if c.startswith("pr create")]), 1, calls)
+        self.assertIn("isCrossRepository", [c for c in calls if c.startswith("pr list")][0])
+        mixed = '[{"number": 7, "isCrossRepository": true}, {"number": 9, "isCrossRepository": false}]'
+        result, before, after, main, calls = self._sync_beta(self._diverge, pr_json=mixed)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c for c in calls if c.startswith("pr create")], [])
+        self.assertIn("#9", result.stdout)
 
     def test_sync_beta_fails_when_the_push_is_rejected(self):
         result, before, after, main, calls = self._sync_beta(

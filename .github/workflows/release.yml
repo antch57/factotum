@@ -126,7 +126,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.(0|[1-9][0-9]*))?$ ]]; then
-            echo "::error::release_tag must match vMAJOR.MINOR.PATCH: $RELEASE_TAG"
+            echo "::error::release_tag must match vMAJOR.MINOR.PATCH[-beta.N]: $RELEASE_TAG"
             exit 1
           fi
           version="${RELEASE_TAG#v}"
@@ -165,11 +165,19 @@ jobs:
           repository: ${{ github.repository_owner }}/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: homebrew-tap
-      - name: Seed missing formulas
+      - name: Select formulas to update
+        id: targets
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
         run: |
-          python3 scripts/update_homebrew_formula.py --targets "$VERSION" | while read -r target; do
+          # Chosen once, before seeding: a stable release leaves a newer beta formula alone.
+          list="$(python3 scripts/update_homebrew_formula.py --targets "$VERSION" --beta-formula homebrew-tap/factotum@beta.rb | paste -sd' ' -)"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+      - name: Seed missing formulas
+        env:
+          TARGETS: ${{ steps.targets.outputs.list }}
+        run: |
+          for target in $TARGETS; do
             if [ ! -f "homebrew-tap/$target" ]; then
               cp "$target" "homebrew-tap/$target"
             fi
@@ -184,8 +192,9 @@ jobs:
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
+          TARGETS: ${{ steps.targets.outputs.list }}
         run: |
-          python3 scripts/update_homebrew_formula.py --targets "$VERSION" | while read -r target; do
+          for target in $TARGETS; do
             python3 scripts/update_homebrew_formula.py \
               --formula "homebrew-tap/$target" \
               --version "$VERSION" \
@@ -197,9 +206,10 @@ jobs:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.checksum.outputs.version }}
           TAP: ${{ github.repository_owner }}/homebrew-tap
+          TARGETS: ${{ steps.targets.outputs.list }}
         working-directory: homebrew-tap
         run: |
-          mapfile -t targets < <(python3 "$GITHUB_WORKSPACE/scripts/update_homebrew_formula.py" --targets "$VERSION")
+          read -r -a targets <<< "$TARGETS"
           branch="factotum/v$VERSION"
           git fetch origin main --prune
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then

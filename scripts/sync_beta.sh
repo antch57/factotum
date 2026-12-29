@@ -34,7 +34,8 @@ if git merge-base --is-ancestor "$main_sha" "$beta_sha"; then
   exit 0
 fi
 
-existing="$(gh pr list --base beta --head main --state open --json number --jq '.[0].number // empty')"
+existing="$(gh pr list --base beta --head main --state open --json number,isCrossRepository \
+  --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
 if [ -n "$existing" ]; then
   echo "::warning::beta has diverged from main; sync pull request #$existing is already open. Merge it with a merge commit."
   exit 0
