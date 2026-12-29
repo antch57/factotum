@@ -4,6 +4,7 @@ import io
 import json
 import os
 import pty
+import re
 import subprocess
 import sys
 import tempfile
@@ -299,6 +300,29 @@ class AgentsJsonTests(CoreTestCase):
         self.assertIn("not available here", prompt)
         self.assertNotIn("SKILL.md", prompt)
         self.assertNotIn("{skill:", prompt)
+
+    def security_section(self):
+        text = (ROOT / "sub_agents" / "security.md").read_text()
+        return text, text.partition("## Skills and scans")[2].split("\n## ")[0]
+
+    def test_only_the_security_prompt_names_the_review_skills(self):
+        roles = self.agents()
+        for name, role in roles.items():
+            for skill in ("security-review", "sharp-edges"):
+                self.assertEqual(skill in role["prompt"], name == "security", (name, skill))
+
+    def test_security_skills_section_stays_within_the_cap(self):
+        text, section = self.security_section()
+        self.assertTrue(section.strip())
+        self.assertLessEqual(len(section.split()), 150)
+        self.assertLessEqual(text.count("{skill:") + 1, 3)
+
+    def test_every_security_skill_reference_is_pinned(self):
+        text, _ = self.security_section()
+        refs = re.findall(r"\{skill:[^}]*\}", text)
+        self.assertTrue(any(r.startswith("{skill:sharp-edges:sharp-edges") for r in refs))
+        for ref in refs:
+            self.assertRegex(ref, r"@sha256-[0-9a-f]{64}\}$")
 
 
 class SetupTests(CoreTestCase):
