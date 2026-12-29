@@ -53,6 +53,7 @@ RELIED_PLUGINS = {
 OPENSPEC_INSTALL = "npm install -g @fission-ai/openspec@latest"
 DEFAULT_MODELS = {"design": "opus", "build": "sonnet", "review": "sonnet", "security": "sonnet",
                   "docs": "haiku", "triage": "haiku", "research": "sonnet"}
+COMPACT_WINDOW = "150k"
 
 
 class SettingsError(Exception):
@@ -349,6 +350,22 @@ def user_status_line():
     return isinstance(data, dict) and isinstance(data.get("statusLine"), dict)
 
 
+def compact_window_chosen(client):
+    """Does the client's or the user's own Claude settings file choose an auto-compact window?"""
+    for folder in (home_dir() / "clients" / client, Path.home()):
+        try:
+            data = json.loads((folder / ".claude" / "settings.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        models = data.get("modelSettings")  # /autocompact saves its size here, per model
+        entries = [data] + (list(models.values()) if isinstance(models, dict) else [])
+        if any(isinstance(entry, dict) and entry.get("autoCompactWindow") is not None for entry in entries):
+            return True
+    return False
+
+
 def chat_dir_name(path):
     """How Claude Code names a folder's chat history: every non-alphanumeric becomes '-'."""
     return re.sub(r"[^A-Za-z0-9]", "-", str(path))
@@ -544,6 +561,8 @@ def claude_launch(client, fresh=False):
         argv.append("--continue")
     if model:
         argv.append("--model=" + model)
+    if not compact_window_chosen(client):  # the flag would beat the user's saved size
+        argv += ["--autocompact", COMPACT_WINDOW]
     argv += ["--agents", agents_json(client), "--settings", str(write_launch_settings(client))]
     mcp = mcp_files(client)
     if mcp:
