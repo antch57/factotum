@@ -1,0 +1,75 @@
+# Factotum: design
+
+Factotum is a small launcher for Claude Code. `factotum <client>` reads one
+client's settings and starts a lead agent in that client's workspace, in your
+own terminal. The lead plans work with OpenSpec and hands each piece to a
+focused sub-agent group (design, build, review, research, QA, security and
+more), then gives you a short readout.
+
+This file describes the current design. The older tmux dashboard, desktop
+notifier and self-update command are gone; there is no pane layout and no
+background process.
+
+## Principles
+
+- One command, one terminal. The lead is a normal Claude Code session.
+- A client is a folder, and only what differs from the global defaults lives
+  there. Every file is optional.
+- Settings are plain JSON with seven keys; unknown keys warn and are ignored.
+- The guard is a hook that denies tool calls reaching an owner on the
+  `blocked_owners` list. It is a seatbelt for mistakes, not a security
+  boundary.
+- Nothing is pushed, merged or published without the user's yes.
+
+## Layout
+
+```
+~/.factotum/                     # global
+  factotum.settings.json
+  .mcp.json
+  lead.md personality.md style.md RULES.md
+  roles/<role>.md
+~/.factotum/clients/<client>/    # one per client
+  factotum.settings.json
+  .mcp.json
+  .claude/settings.json
+  lead.md personality.md style.md RULES.md
+  roles/<role>.md
+  notes.md                       # you write it
+  threads.md                     # the lead keeps it
+  state/claude-settings.json     # written at each launch
+```
+
+For each markdown file the client's copy beats the global one, which beats the
+built-in one. The global and client `.mcp.json` files both load.
+
+## Source files
+
+| Path | Role |
+| --- | --- |
+| `factotum.py` | The core: settings, launch, client commands, the guard |
+| `bin/factotum` | Launcher that resolves symlinks (so `fct` works) and runs the core |
+| `hooks/` | The guard hook script and its `hooks.json` |
+| `lead.md` | The built-in lead prompt |
+| `sub_agents/` | `RULES.md` plus one markdown file per built-in role |
+| `personalities/`, `styles/` | Built-in voices and commit styles |
+| `skills/factotum/` | The skill that explains the tool to the lead |
+| `.claude-plugin/` | Plugin and marketplace manifests |
+| `scripts/` | Packaging and release helpers |
+| `openspec/` | Living specs and change history |
+
+## Launch
+
+1. Load the global and client settings and report where each value came from.
+2. Check that Claude Code is new enough (2.1.295 or later).
+3. Build the system prompt from the lead, personality, style, rules, the
+   client's `notes.md` and `threads.md`, and the role files.
+4. Write the client's Claude settings to `state/claude-settings.json` (the
+   guard hook plus the plugins the client enables).
+5. Start `claude` in the client's workspace with those files. `factotum
+   <client> fresh` starts a new chat; otherwise the last chat continues.
+
+## Where to read more
+
+- [README](README.md) and the guides under `docs/`.
+- `openspec/specs/` for the behavior each part promises.

@@ -1,0 +1,207 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to retry for Homebrew
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  test:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Validate release metadata
+        run: python3 scripts/package.py --check
+      - name: Run tests
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: Validate shell scripts
+        run: bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh
+      - name: Validate JSON manifests
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          for path in Path(".").rglob("*.json"):
+              if ".git" not in path.parts:
+                  json.loads(path.read_text())
+          PY
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.released.outputs.tag }}
+      pat: ${{ steps.released.outputs.pat }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+      - name: Run semantic-release
+        env:
+          # RELEASE_TOKEN is optional: set it when main is protected.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          npx --yes \
+            -p semantic-release@24.2.9 \
+            -p @semantic-release/changelog@6.0.3 \
+            -p @semantic-release/exec@6.0.3 \
+            -p @semantic-release/git@10.0.1 \
+            semantic-release
+      - name: Report the new tag
+        id: released
+        env:
+          # A release made with RELEASE_TOKEN fires the release event, which runs the tap job.
+          PAT: ${{ secrets.RELEASE_TOKEN != '' }}
+        run: |
+          echo "pat=$PAT" >> "$GITHUB_OUTPUT"
+          tag="$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  homebrew:
+    # Runs once per release: on the release event, on a manual retry from main,
+    # or after a push release made with the default token (which does not fire
+    # the release event). With RELEASE_TOKEN the release event runs it instead.
+    needs: release
+    if: >-
+      always() &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'push' && needs.release.outputs.tag != '' && needs.release.outputs.pat != 'true'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Download release archive and calculate SHA-256
+        id: checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::release_tag must match vMAJOR.MINOR.PATCH: $RELEASE_TAG"
+            exit 1
+          fi
+          version="${RELEASE_TAG#v}"
+          asset_name="factotum-${version}.tar.gz"
+          max_attempts=5
+          delay=5
+          downloaded=false
+          for attempt in $(seq 1 "$max_attempts"); do
+            echo "Locating release archive (attempt $attempt/$max_attempts): $asset_name"
+            asset_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+              --jq ".assets[] | select(.name == \"$asset_name\") | .id" \
+              2>/dev/null || true)"
+            asset_endpoint="/repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"
+            if [ -n "$asset_id" ] && gh api \
+              --header "Accept: application/octet-stream" \
+              "$asset_endpoint" > factotum.tar.gz; then
+              downloaded=true
+              break
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "::error::Authenticated release archive download failed after $max_attempts attempts: $asset_name"
+              exit 1
+            fi
+            echo "::warning::Release archive is not available through the GitHub API yet; retrying in ${delay}s."
+            sleep "$delay"
+            delay=$((delay * 2))
+          done
+          if [ "$downloaded" != true ]; then
+            echo "::error::Release archive download failed unexpectedly: $asset_name"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum factotum.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+      - name: Seed the formula when the tap is new
+        run: |
+          if [ ! -f homebrew-tap/factotum.rb ]; then
+            cp factotum.rb homebrew-tap/factotum.rb
+          fi
+      - name: Add the fct alias when missing
+        run: |
+          mkdir -p homebrew-tap/Aliases
+          if [ ! -e homebrew-tap/Aliases/fct ] && [ ! -L homebrew-tap/Aliases/fct ]; then
+            ln -s ../factotum.rb homebrew-tap/Aliases/fct
+          fi
+      - name: Update Homebrew formula
+        env:
+          VERSION: ${{ steps.checksum.outputs.version }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+        run: |
+          python3 scripts/update_homebrew_formula.py \
+            --formula homebrew-tap/factotum.rb \
+            --version "$VERSION" \
+            --sha256 "$SHA256" \
+            --repository "$GITHUB_REPOSITORY"
+      - name: Open Homebrew formula pull request
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.checksum.outputs.version }}
+          TAP: ${{ github.repository_owner }}/homebrew-tap
+        working-directory: homebrew-tap
+        run: |
+          branch="factotum/v$VERSION"
+          git fetch origin main --prune
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            git switch --track -c "$branch" "origin/$branch"
+          else
+            git switch -c "$branch" origin/main
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add factotum.rb Aliases/fct
+          if git diff --cached --quiet; then
+            echo "Homebrew formula already matches v$VERSION."
+          else
+            git commit -m "factotum $VERSION"
+            git push --set-upstream origin "$branch"
+          fi
+          if [ "$(gh pr list --repo "$TAP" --head "$branch" --json number --jq 'length')" -gt 0 ]; then
+            echo "Homebrew formula PR already exists for $branch; updated branch if needed."
+          else
+            gh pr create --repo "$TAP" --base main --head "$branch" \
+              --title "factotum $VERSION" \
+              --body "Update Factotum to v$VERSION and refresh the release archive checksum."
+          fi

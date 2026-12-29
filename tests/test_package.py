@@ -1,0 +1,410 @@
+import importlib.util
+import json
+from pathlib import Path
+import os
+import re
+import shutil
+import tarfile
+import tomllib
+import tempfile
+import zipfile
+import subprocess
+import sys
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = ROOT / "scripts" / "package.py"
+SPEC = importlib.util.spec_from_file_location("package", PACKAGE)
+package = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(package)
+RELEASE_SPEC = importlib.util.spec_from_file_location("release_version", ROOT / "scripts" / "release_version.py")
+release_version = importlib.util.module_from_spec(RELEASE_SPEC)
+RELEASE_SPEC.loader.exec_module(release_version)
+FORMULA_SPEC = importlib.util.spec_from_file_location(
+    "update_homebrew_formula", ROOT / "scripts" / "update_homebrew_formula.py"
+)
+update_homebrew_formula = importlib.util.module_from_spec(FORMULA_SPEC)
+FORMULA_SPEC.loader.exec_module(update_homebrew_formula)
+
+
+class PackageTest(unittest.TestCase):
+    def test_release_metadata_is_consistent(self):
+        result = subprocess.run(
+            [sys.executable, str(PACKAGE), "--check"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertIn("metadata is consistent", result.stdout)
+
+    def test_package_version_matches_plugin_manifest(self):
+        text = (ROOT / "VERSION").read_text()
+        self.assertRegex(text, r"^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\n\Z")
+        version = text.strip()
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+        self.assertEqual(manifest["version"], version)
+        market_version = market["metadata"]["version"] if "metadata" in market else market["plugins"][0]["version"]
+        self.assertEqual(market_version, version)
+
+    def test_copilot_plugin_files_are_gone(self):
+        tracked = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "-z"], check=True, capture_output=True
+        ).stdout.decode().split("\0")
+        for name in ("plugin.json", "hooks.json", ".github/plugin/marketplace.json",
+                     "agents/agentdeck.agent.md", "docs/harnesses.md"):
+            self.assertNotIn(name, tracked)
+        for name in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "hooks/hooks.json"):
+            self.assertIn(name, tracked)
+
+    def test_store_readiness_metadata(self):
+        license_text = (ROOT / "LICENSE").read_text()
+        self.assertTrue(license_text.startswith("MIT License"))
+        self.assertIn("Factotum contributors", license_text)
+        self.assertIn('license "MIT"', (ROOT / "factotum.rb").read_text())
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
+        self.assertEqual(manifest["license"], "MIT")
+        self.assertTrue(manifest["description"])
+        self.assertTrue(manifest["author"]["name"])
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+        version = (ROOT / "VERSION").read_text().strip()
+        self.assertTrue(market["name"] and market["owner"]["name"])
+        for plugin in market["plugins"]:
+            self.assertTrue(plugin["description"])
+            self.assertEqual(plugin["version"], version)
+        self.assertIn("CONTRIBUTING.md", (ROOT / "README.md").read_text())
+
+    def test_version_prints_from_version_file(self):
+        result = subprocess.run([sys.executable, str(ROOT / "factotum.py"), "--version"],
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.strip(), "Factotum " + (ROOT / "VERSION").read_text().strip())
+
+    def test_release_tooling_names_the_three_version_files(self):
+        wanted = ["VERSION", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"]
+        for module in (package, release_version):
+            self.assertEqual([p.relative_to(ROOT).as_posix() for p in module.VERSION_FILES], wanted)
+
+    def _fixture(self, version, claude_version=None):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / ".claude-plugin").mkdir()
+        (tmp / "VERSION").write_text(version + "\n")
+        claude_version = claude_version or version
+        (tmp / ".claude-plugin" / "plugin.json").write_text(json.dumps({"version": claude_version}) + "\n")
+        (tmp / ".claude-plugin" / "marketplace.json").write_text(
+            json.dumps({"metadata": {"version": claude_version}, "plugins": [{"version": claude_version}]}) + "\n")
+        return tmp, tuple(tmp / n for n in ("VERSION", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"))
+
+    def test_release_bump_rewrites_version_file(self):
+        tmp, files = self._fixture("0.1.0")
+        original = release_version.VERSION_FILES
+        release_version.VERSION_FILES = files
+        try:
+            release_version.update_metadata("0.1.1")
+            self.assertEqual(release_version.package_version(), "0.1.1")
+        finally:
+            release_version.VERSION_FILES = original
+        self.assertEqual((tmp / "VERSION").read_text(), "0.1.1\n")
+        market = json.loads((tmp / ".claude-plugin" / "marketplace.json").read_text())
+        self.assertEqual(market["metadata"]["version"], "0.1.1")
+        self.assertEqual(json.loads((tmp / ".claude-plugin" / "plugin.json").read_text())["version"], "0.1.1")
+
+    def test_disagreeing_version_files_are_caught(self):
+        tmp, files = self._fixture("9.9.9", "0.8.2")
+        saved = (package.VERSION_FILES, package.ROOT)
+        package.VERSION_FILES, package.ROOT = files, tmp
+        try:
+            with self.assertRaisesRegex(ValueError, r"version mismatch.*VERSION=9\.9\.9"):
+                package.version()
+        finally:
+            package.VERSION_FILES, package.ROOT = saved
+
+    def test_package_rejects_semver_leading_zeroes(self):
+        self.assertIsNone(package.SEMVER.fullmatch("01.2.3"))
+
+    def test_release_tag_matches_package_version(self):
+        version = (ROOT / "VERSION").read_text().strip()
+        self.assertEqual(package.validate_tag(f"v{version}"), version)
+        with self.assertRaisesRegex(ValueError, "does not match package version"):
+            package.validate_tag("v9.9.9")
+        with self.assertRaisesRegex(ValueError, "vMAJOR.MINOR.PATCH"):
+            package.validate_tag("release-0.1.0")
+
+    def test_the_baseline_is_zero_zero_zero(self):
+        self.assertEqual((ROOT / "VERSION").read_text(), "0.0.0\n")
+        self.assertIn("v0.0.0", (ROOT / "docs" / "release.md").read_text())
+
+    def test_build_contains_installable_source_files(self):
+        output = ROOT / "dist" / "test-package"
+        shutil.rmtree(output, ignore_errors=True)
+        try:
+            subprocess.run(
+                [sys.executable, str(PACKAGE), "--output-dir", str(output)],
+                cwd=ROOT,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            version = (ROOT / "VERSION").read_text().strip()
+            root = f"factotum-{version}/"
+            with tarfile.open(output / f"factotum-{version}.tar.gz") as archive:
+                names = archive.getnames()
+            with zipfile.ZipFile(output / f"factotum-{version}.zip") as archive:
+                zip_names = archive.namelist()
+            for nameset in (names, zip_names):
+                self.assertIn(root + "install.sh", nameset)
+                self.assertIn(root + "factotum.py", nameset)
+                self.assertIn(root + "VERSION", nameset)
+                self.assertNotIn(root + "factotum.rb", nameset)
+        finally:
+            shutil.rmtree(output, ignore_errors=True)
+
+    def test_homebrew_formula_is_a_valid_release_scaffold(self):
+        formula = (ROOT / "factotum.rb").read_text()
+        self.assertIn("class Factotum < Formula", formula)
+        self.assertIn('homepage "https://github.com/OWNER/REPO"', formula)
+        self.assertRegex(
+            formula,
+            r'https://github\.com/OWNER/REPO/releases/download/'
+            r'v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)/'
+            r'factotum-(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.tar\.gz',
+        )
+        self.assertRegex(formula, r'sha256 "[0-9a-f]{64}"')
+        for dependency in ('"gh"', '"git"', '"python"'):
+            self.assertIn(f'depends_on {dependency}', formula)
+        self.assertNotIn('depends_on "tmux"', formula)
+        self.assertIn("def caveats", formula)
+        self.assertIn("2.1.295", formula)
+        self.assertIn("def install", formula)
+        self.assertIn("test do", formula)
+
+    def test_tmux_notifier_and_self_update_are_gone(self):
+        for name in ("tmux", "bin/update", "bin/make-notifier", "docs/board.md"):
+            self.assertFalse((ROOT / name).exists(), name)
+        for name in ("install.sh", "uninstall.sh"):
+            script = (ROOT / name).read_text()
+            self.assertNotIn("tmux", script)
+            self.assertNotIn("notifier", script)
+        self.assertIn("clients/\n", (ROOT / ".gitignore").read_text())
+
+    def test_homebrew_formula_test_checks_the_version_output(self):
+        formula = (ROOT / "factotum.rb").read_text()
+        self.assertIn('assert_match "Factotum", shell_output("#{bin}/factotum --version")', formula)
+
+    def test_a_real_owner_name_is_not_hard_coded(self):
+        for name in (".claude-plugin/marketplace.json", "factotum.rb", ".github/workflows/release.yml",
+                     "scripts/update_homebrew_formula.py"):
+            self.assertNotIn("antch57", (ROOT / name).read_text(), name)
+
+    def test_homebrew_formula_links_factotum_and_the_fct_alias(self):
+        formula = (ROOT / "factotum.rb").read_text()
+        self.assertIn('bin.install_symlink libexec/"bin/factotum"\n', formula)
+        self.assertIn('bin.install_symlink libexec/"bin/factotum" => "fct"', formula)
+
+    def test_homebrew_formula_update_rewrites_release_url_and_checksum(self):
+        formula = (ROOT / "factotum.rb").read_text()
+        updated = update_homebrew_formula.update_formula_text(
+            formula,
+            "1.2.3",
+            "a" * 64,
+            "acme/factotum",
+        )
+        self.assertIn("https://github.com/acme/factotum/releases/download/v1.2.3/factotum-1.2.3.tar.gz", updated)
+        self.assertIn('homepage "https://github.com/acme/factotum"', updated)
+        self.assertNotIn("OWNER", updated)
+        self.assertIn(f'sha256 "{"a" * 64}"', updated)
+
+    def test_release_workflow_taps_homebrew_with_bounded_backoff(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertIn("release:\n    types: [published]", workflow)
+        self.assertIn("release_tag:", workflow)
+        self.assertIn("release_tag must match vMAJOR.MINOR.PATCH", workflow)
+        self.assertIn('gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}"', workflow)
+        self.assertIn('asset_endpoint="/repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"', workflow)
+        self.assertIn("Accept: application/octet-stream", workflow)
+        self.assertIn("max_attempts=5", workflow)
+        self.assertIn("delay=$((delay * 2))", workflow)
+        self.assertIn("HOMEBREW_TAP_TOKEN", workflow)
+        self.assertIn('--repository "$GITHUB_REPOSITORY"', workflow)
+        self.assertIn("${{ github.repository_owner }}/homebrew-tap", workflow)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", workflow)
+        self.assertEqual(workflow.count("    permissions:\n"), 3)
+        self.assertIn("Homebrew formula PR already exists", workflow)
+        self.assertIn("Aliases/fct", workflow)
+        self.assertIn("../factotum.rb", workflow)
+
+    def test_release_workflow_tests_then_runs_pinned_semantic_release(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertIn("push:\n    branches:\n      - main", workflow)
+        self.assertIn("python3 -m unittest discover -s tests -p 'test_*.py'", workflow)
+        self.assertIn("needs: test", workflow)
+        self.assertIn("npx --yes", workflow)
+        for pin in ("semantic-release@24.2.9", "@semantic-release/changelog@6.0.3",
+                    "@semantic-release/exec@6.0.3", "@semantic-release/git@10.0.1"):
+            self.assertIn(pin, workflow)
+
+    def test_old_release_flow_is_gone(self):
+        for name in (".github/workflows/semantic-version.yml", ".github/workflows/tag-release.yml",
+                     "scripts/release_branch.sh"):
+            self.assertFalse((ROOT / name).exists(), name)
+        for name in ("ci.yml", "release.yml"):
+            text = (ROOT / ".github" / "workflows" / name).read_text()
+            self.assertNotIn("release_branch", text)
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+        self.assertIn("bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh\n", ci)
+        self.assertNotIn("--dry-run", ci)
+
+    def test_semantic_release_configuration_is_complete(self):
+        config = json.loads((ROOT / ".releaserc.json").read_text())
+        self.assertEqual(config["branches"], ["main"])
+        self.assertEqual(config["tagFormat"], "v${version}")
+        plugins = {p[0] if isinstance(p, list) else p: p[1] if isinstance(p, list) else {}
+                   for p in config["plugins"]}
+        self.assertEqual(set(plugins), {
+            "@semantic-release/commit-analyzer", "@semantic-release/release-notes-generator",
+            "@semantic-release/changelog", "@semantic-release/exec",
+            "@semantic-release/git", "@semantic-release/github"})
+        prepare = plugins["@semantic-release/exec"]["prepareCmd"]
+        self.assertIn("python3 scripts/release_version.py --set ${nextRelease.version}", prepare)
+        self.assertIn("python3 scripts/package.py", prepare)
+        self.assertEqual(sorted(plugins["@semantic-release/git"]["assets"]), sorted(
+            ["VERSION", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "CHANGELOG.md"]))
+        self.assertEqual(plugins["@semantic-release/git"]["message"],
+                         "chore(release): ${nextRelease.version} [skip ci]")
+
+    def test_release_version_script_only_sets_a_version(self):
+        text = (ROOT / "scripts" / "release_version.py").read_text()
+        self.assertIn("--set", text)
+        self.assertNotIn("--apply", text)
+        self.assertNotIn("bump_for_commits", text)
+
+
+def nav_pages(items):
+    """Collect every page path in a Zensical nav, at any depth."""
+    pages = []
+    for item in items:
+        if isinstance(item, str):
+            pages.append(item)
+        elif isinstance(item, dict):
+            for value in item.values():
+                pages.extend(nav_pages(value) if isinstance(value, list) else [value])
+    return [p for p in pages if "://" not in p]
+
+
+class DocsSiteTest(unittest.TestCase):
+    def test_every_nav_entry_exists(self):
+        config = tomllib.loads((ROOT / "zensical.toml").read_text())
+        pages = nav_pages(config["project"]["nav"])
+        self.assertTrue(pages)
+        for page in pages:
+            self.assertTrue((ROOT / "docs" / page).is_file(), page)
+
+
+class DocsWorkflowTest(unittest.TestCase):
+    def test_pages_workflow_pins_zensical_exactly(self):
+        workflow = (ROOT / ".github" / "workflows" / "pages.yml").read_text()
+        self.assertRegex(workflow, r'pip install "zensical==\d+\.\d+\.\d+"')
+        self.assertIn("zensical build --clean --strict", workflow)
+        self.assertFalse((ROOT / "scripts" / "docs.sh").exists())
+
+
+class CopilotHookCleanupTest(unittest.TestCase):
+    """install.sh and uninstall.sh remove AgentDeck's old Copilot hook file."""
+
+    OURS = '{"hooks": {"x": [{"command": "python3 /x/agentdeck.py hook-auto --copilot"}]}}'
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = self.tmp / "home"
+        self.prefix = self.tmp / "bin"
+        self.copilot = self.tmp / "copilot"
+        self.stubs = self.tmp / "stubs"
+        for path in (self.home, self.prefix, self.stubs, self.copilot / "hooks"):
+            path.mkdir(parents=True)
+        stub = self.stubs / "uname"
+        stub.write_text("#!/bin/sh\necho Linux\n")
+        stub.chmod(0o755)
+        self.hook = self.copilot / "hooks" / "agentdeck.json"
+        self.disabled = self.copilot / "hooks" / "agentdeck.json.disable"
+
+    def run_script(self, script, *args):
+        env = {
+            "HOME": str(self.home),
+            "COPILOT_HOME": str(self.copilot),
+            "PATH": f"{self.stubs}{os.pathsep}{os.environ['PATH']}",
+        }
+        return subprocess.run(
+            ["bash", str(ROOT / script), *args, "--prefix", str(self.prefix)],
+            env=env, capture_output=True, text=True,
+        )
+
+    def test_uninstall_removes_agentdeck_hook_file(self):
+        self.hook.write_text(self.OURS)
+        result = self.run_script("uninstall.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.hook.exists())
+        self.assertIn(f"Removed old Copilot hook: {self.hook}", result.stdout)
+
+    def test_install_removes_agentdeck_hook_file_before_macos_check(self):
+        self.hook.write_text(self.OURS)
+        result = self.run_script("install.sh")
+        self.assertFalse(self.hook.exists())
+        self.assertIn(f"Removed old Copilot hook: {self.hook}", result.stdout)
+
+    def test_install_check_removes_nothing(self):
+        self.hook.write_text(self.OURS)
+        self.run_script("install.sh", "--check")
+        self.assertEqual(self.hook.read_text(), self.OURS)
+
+    def test_foreign_hook_file_and_disable_sibling_are_kept(self):
+        self.hook.write_text('{"hooks": {}}')
+        self.disabled.write_text(self.OURS)
+        for script in ("uninstall.sh", "install.sh"):
+            result = self.run_script(script)
+            if script == "uninstall.sh":
+                self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.hook.read_text(), '{"hooks": {}}')
+            self.assertEqual(self.disabled.read_text(), self.OURS)
+            self.assertNotIn("Removed old Copilot hook", result.stdout)
+
+    def test_file_naming_only_one_marker_is_kept(self):
+        self.hook.write_text('{"command": "python3 /x/agentdeck.py status"}')
+        result = self.run_script("uninstall.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.hook.exists())
+
+    def test_missing_file_is_not_an_error(self):
+        result = self.run_script("uninstall.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("Copilot", result.stdout)
+
+    def test_symlink_is_not_removed(self):
+        target = self.tmp / "elsewhere.json"
+        target.write_text(self.OURS)
+        self.hook.symlink_to(target)
+        result = self.run_script("uninstall.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.hook.is_symlink())
+        self.assertTrue(target.exists())
+
+    def test_check_reports_a_missing_claude(self):
+        for name, body in (("uname", "echo Darwin"), ("brew", "exit 0"), ("python3", "exit 0"),
+                           ("git", "exit 0"), ("gh", "exit 0")):
+            stub = self.stubs / name
+            stub.write_text("#!/bin/sh\n%s\n" % body)
+            stub.chmod(0o755)
+        env = {"HOME": str(self.home), "PATH": f"{self.stubs}{os.pathsep}/usr/bin{os.pathsep}/bin"}
+        result = subprocess.run(["bash", str(ROOT / "install.sh"), "--check", "--prefix", str(self.prefix)],
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Missing prerequisites", result.stdout)
+        self.assertRegex(result.stdout, r"(?m)^  - claude")
+
+    def test_installer_installs_no_copilot_hook(self):
+        text = (ROOT / "install.sh").read_text()
+        self.assertNotIn("install-hooks", text)
+        self.assertNotRegex(text, r"(?m)^\s*(have )?copilot\b")
+

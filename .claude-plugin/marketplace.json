@@ -1,0 +1,18 @@
+{
+  "name": "factotum",
+  "owner": {
+    "name": "Factotum contributors"
+  },
+  "plugins": [
+    {
+      "name": "factotum",
+      "source": ".",
+      "description": "A calm head agent that coordinates focused sub-agent groups.",
+      "version": "0.0.0",
+      "license": "MIT",
+      "author": {
+        "name": "Factotum contributors"
+      }
+    }
+  ]
+}

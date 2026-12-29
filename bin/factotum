@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# factotum              list clients
+# factotum <client>     start that client's lead in the terminal (continues the last chat)
+# factotum <client> fresh   start with a brand-new chat
+# `fct` is a link to this file; every argument goes to factotum.py.
+set -euo pipefail
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+HOME_DIR="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
+exec python3 "$HOME_DIR/factotum.py" "$@"

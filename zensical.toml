@@ -1,0 +1,113 @@
+# Factotum docs site. Built by `zensical build --clean --strict`.
+# The pages workflow replaces OWNER and REPO with the real GitHub values.
+
+[project]
+site_name = "Factotum"
+site_description = "One command starts your AI lead agent, set up for the client you are working for."
+site_url = "https://OWNER.github.io/REPO/"
+site_author = "Factotum"
+copyright = "Released under the MIT license"
+docs_dir = "docs"
+site_dir = "site"
+repo_url = "https://github.com/OWNER/REPO"
+repo_name = "OWNER/REPO"
+edit_uri = "edit/main/docs/"
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = [
+    "getting-started.md",
+    "install.md",
+  ] },
+  { "Concepts" = [
+    "concepts/clients.md",
+    "concepts/lead-and-roles.md",
+    "concepts/notes-and-threads.md",
+    "concepts/blocked-owners.md",
+    "concepts/workflow.md",
+  ] },
+  { "Switching clients" = "switching.md" },
+  { "Guides" = [
+    "guides/connectors.md",
+    "guides/roles-and-models.md",
+    "guides/personality.md",
+    "guides/blocked-owners.md",
+    "guides/plugin.md",
+  ] },
+  { "Reference" = [
+    "reference/settings.md",
+    "reference/commands.md",
+    "reference/files.md",
+  ] },
+  { "Harnesses" = "harness.md" },
+  { "Security" = "security.md" },
+  { "FAQ" = "faq.md" },
+  { "Project" = [
+    "development.md",
+    "release.md",
+  ] },
+]
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+
+[project.theme]
+logo = "assets/logo.svg"
+favicon = "assets/logo.svg"
+features = [
+  "navigation.instant",
+  "navigation.tracking",
+  "navigation.tabs",
+  "navigation.sections",
+  "navigation.path",
+  "navigation.top",
+  "navigation.footer",
+  "toc.follow",
+  "search.highlight",
+  "content.code.copy",
+  "content.code.annotate",
+  "content.tabs.link",
+  "content.action.edit",
+]
+
+[[project.theme.palette]]
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/OWNER/REPO"
+name = "Factotum on GitHub"
+
+[[project.extra.social]]
+icon = "fontawesome/solid/tag"
+link = "https://github.com/OWNER/REPO/releases"
+name = "Releases"
