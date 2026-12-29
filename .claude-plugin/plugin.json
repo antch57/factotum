@@ -1,7 +1,7 @@
 {
   "name": "factotum",
   "description": "A calm head agent that coordinates focused sub-agent groups.",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "author": {
     "name": "Factotum contributors"
   },
