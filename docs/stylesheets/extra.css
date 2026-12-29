@@ -18,7 +18,6 @@
   --md-code-bg-color: #120a20;
   --md-footer-bg-color: #07040d;
   --md-footer-bg-color--dark: #05030a;
-  --md-typeset-a-color: #c4b5fd; /* AA on the dark background */
   --md-default-fg-color--lightest: rgba(167, 139, 250, 0.18); /* borders */
   --md-default-fg-color--lighter: rgba(196, 181, 253, 0.32);
 }
@@ -36,6 +35,7 @@
   --md-typeset-a-color: var(--fct-primary);
 }
 
+/* Link color, AA on the dark background; needs the higher specificity to beat the primary rule above. */
 [data-md-color-scheme="slate"][data-md-color-primary="custom"] {
   --md-typeset-a-color: #c4b5fd;
 }
@@ -148,8 +148,7 @@
   }
 }
 
-.md-typeset .fct-features > ul > li,
-.md-typeset .fct-features.grid > ul > li {
+.md-typeset .fct-features > ul > li {
   display: flex;
   flex-direction: column;
   align-items: center;
