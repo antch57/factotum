@@ -113,8 +113,10 @@ Install now (this also enables the plugins for plain claude)? [y/N]
 
 - Only `y` or `yes` installs. Anything else prints `Nothing was installed.` and exits 0.
 - A marketplace already known to Claude is not added again.
-- Each command runs as a plain argument list, with no shell. A failing command
-  stops `setup`, names it and exits with its code.
+- Each command runs as a plain argument list, with no shell. A command that runs
+  and fails stops `setup`, names it and exits with its code. A command that cannot
+  start (for example `claude` is not on PATH) prints the command and the error,
+  asks whether `claude` is on your PATH, and exits 1.
 - `claude plugin install` enables a plugin at user scope, so plain `claude`
   sessions load it too. Factotum sessions keep the relied-on plugins off by
   default, and the groups read them from disk.
@@ -129,8 +131,9 @@ Install now (this also enables the plugins for plain claude)? [y/N]
   [Security](../security.md#security-review-skills).
 
 Exit codes: 0 for a clean check or a declined install; 1 for a missing terminal
-with something to install, a failed install command or a plugin copy that is not
-the reviewed version; 2 when extra arguments follow `setup`.
+with something to install, an install command that cannot start or a plugin copy
+that is not the reviewed version; the command's own code for an install command
+that runs and fails; 2 when extra arguments follow `setup`.
 
 `setup` is a reserved word, so `factotum client --new setup` exits 1 and creates
 nothing. Use another name.
