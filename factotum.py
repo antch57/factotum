@@ -980,11 +980,13 @@ def shell_calls(text):
 
 
 def program_words(words):
-    """Drop assignments, shell keywords and wrappers such as sudo or xargs: the program that runs, then its arguments."""
+    """The program that runs and its arguments, past assignments, shell keywords and wrappers such as sudo."""
     for i, word in enumerate(words):
         name = word.rsplit("/", 1)[-1]
         if name in WRAPPERS:
             rest = words[i + 1:]
+            if name == "command" and rest[:1] in (["-v"], ["-V"]):
+                return []  # only looks the program up
             return next((program_words(rest[j:]) for j, w in enumerate(rest)
                          if w.rsplit("/", 1)[-1] in KNOWN_PROGRAMS), [])
         if word not in SHELL_WORDS and not re.match(r"^\w+=", word):
@@ -1084,9 +1086,10 @@ def call_reason(words):
     if program in MIGRATORS and (any(MIGRATION.match(a) for a in plain)
                                  or (program == "prisma" and plain[:2] == ["db", "push"])):
         return "a database migration"
-    if first in OUTWARD_VERBS.get(program, ()) or (program == "yarn" and not args):
+    if first in OUTWARD_VERBS.get(program, ()) or (
+            program == "yarn" and not plain and not {"--version", "-v", "--help", "-h"}.intersection(args)):
         return "%s %s" % (program, first or "install")
-    if program in JS_TOOLS or program in ("poetry", "uv"):  # yarn prisma ..., uv pip install, poetry run ...
+    if program in JS_TOOLS or program in ("docker", "podman", "poetry", "uv"):  # yarn prisma, docker exec app npm
         return next((call_reason(args[i:]) for i, a in enumerate(args) if a in KNOWN_PROGRAMS), None)
     return None
 

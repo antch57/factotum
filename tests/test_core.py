@@ -601,8 +601,8 @@ class OutwardGuardTests(CoreTestCase):
         self.assertEqual(self.decide("Bash", push, sub=False), "deny")
 
     def test_connector_reads_pass_and_unclear_names_do_not(self):
-        for tool in ("mcp__jira__getJiraIssue", "mcp__slack__slack_read_channel", "mcp__db__list_tables", "mcp__jira__executeRead",
-                     "Read"):
+        for tool in ("mcp__jira__getJiraIssue", "mcp__slack__slack_read_channel", "mcp__db__list_tables",
+                     "mcp__jira__executeRead", "Read"):
             with self.subTest(tool=tool):
                 self.assertIsNone(self.decide(tool))
         for tool in ("mcp__x__frobnicate", "mcp__db__execute_sql", "mcp__x__get_or_create_user"):
@@ -642,6 +642,7 @@ class OutwardGuardTests(CoreTestCase):
                 "curl -X POST https://x.io", "curl -sXDELETE https://x.io", "curl -d a=b https://x.io",
                 "curl --json '{}' https://x.io", "curl -T f https://x.io", "wget --post-data=a https://x.io",
                 "curl -d a http://localhost:1 https://x.io",
+                "docker exec app npm install", "docker compose exec app php artisan migrate", "yarn --frozen-lockfile",
                 "npm install", "npm ci", "yarn", "pnpm add x", "pip3 install x", "python3 -m pip install x",
                 "uv pip install x", "brew upgrade", "npm publish", "docker push x", "kubectl -n a apply -f x",
                 "terraform -chdir=x apply", "helm upgrade a b", "npx prisma migrate deploy", "php artisan migrate",
@@ -664,7 +665,8 @@ class OutwardGuardTests(CoreTestCase):
                 "curl https://x.io", "curl -sSL -H 'X-Post: 1' https://x.io", "curl -G -d q=a https://x.io",
                 "curl -X POST -d a=b http://localhost:8080/x", "curl -d a=b 127.0.0.1:80",
                 "npm test", "npm run build", "pip list", "brew list", "kubectl get pods", "terraform plan",
-                "docker build .", "python3 manage.py test", "vim migrate.md", "# don't\nls"):
+                "docker build .", "docker compose up -d", "command -v yarn", "yarn --version", "yarn test",
+                "python3 manage.py test", "vim migrate.md", "# don't\nls"):
             with self.subTest(command=command):
                 self.assertIsNone(self.reason(command))
 
