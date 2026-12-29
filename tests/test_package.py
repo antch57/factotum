@@ -1122,6 +1122,11 @@ class BetaChannelDocsTest(unittest.TestCase):
         ):
             self.assertIn(needle, text)
 
+    def test_release_docs_describe_the_beta_docs_site(self):
+        text = self.doc("docs", "release.md")
+        for needle in ("## docs site", "/beta/", "version switcher", "run workflow"):
+            self.assertIn(needle, text)
+
     def test_release_docs_make_branch_protection_optional(self):
         text = self.doc("docs", "release.md")
         self.assertIn("scripts/branch-protection.sh <owner>/<repo>", text)

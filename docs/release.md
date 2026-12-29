@@ -153,6 +153,39 @@ gh api -X POST repos/<owner>/<repo>/environments/beta/deployment-branch-policies
 then run the same two commands for `stable`, with `environments/stable` and
 `name=main`.
 
+## docs site
+
+the docs site is published by `.github/workflows/pages.yml` as two channels in one
+github pages site:
+
+- **stable** is built from `main` and served at the root, `https://<owner>.github.io/<repo>/`.
+- **beta** is built from `beta` and served under `/beta/`, at `https://<owner>.github.io/<repo>/beta/`.
+  its pages carry a banner saying they describe unreleased changes, and a `noindex` tag so search
+  engines skip them.
+
+every page of both channels has a version switcher in the header, with the entries `stable` and
+`beta`. the entry for the channel you are reading is marked as current. choosing the other channel
+opens the same page there when that page exists, and otherwise opens the home page of that channel.
+with javascript off, the two entries are plain links to the two home pages.
+
+the workflow runs on every push to `main` or `beta` and on **run workflow**. each run checks out both
+branches, builds both channels strictly with `zensical build --clean --strict`, combines the results
+and makes one deployment through the `docs` environment. the stable and beta parts are always rebuilt
+together, so a run on either branch publishes the current state of both.
+
+the first deployment happens when the change that adds this workflow is merged into `beta`: that push
+runs the new workflow from `beta` and publishes both channels. check `/beta/` and the switcher on
+both channels afterwards.
+
+until `beta` is promoted to `main`, `main` still runs its older workflow, which publishes only the
+stable docs. a push to `main` before promotion therefore drops `/beta/` and the switcher. to restore
+the beta docs, start **run workflow** on the `pages` workflow from `beta`. this ends at promotion,
+when `main` gets the same workflow.
+
+a sync push made with the default `GITHUB_TOKEN` does not start any workflow, so it does not
+rebuild the docs either. after such a sync, the next push to `beta` or a manual **run workflow** on
+`beta` brings the beta docs up to date.
+
 ## branch protection (optional)
 
 branch protection is optional and off by default; with a single contributor it
