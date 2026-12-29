@@ -330,6 +330,22 @@ class PackageTest(unittest.TestCase):
             git("tag", "v0.10.0")
         self.assertEqual(self._new_release_tag(setup), "v0.10.0")
 
+    def test_new_release_tag_reports_a_new_beta_tag_on_head(self):
+        def setup(git):
+            git("tag", "v0.2.0-beta.1")
+        self.assertEqual(self._new_release_tag(setup), "v0.2.0-beta.1")
+
+    def test_new_release_tag_picks_the_highest_beta_number(self):
+        def setup(git):
+            git("tag", "v0.2.0-beta.9")
+            git("tag", "v0.2.0-beta.10")
+        self.assertEqual(self._new_release_tag(setup), "v0.2.0-beta.10")
+
+    def test_new_release_tag_ignores_a_non_beta_prerelease_tag(self):
+        def setup(git):
+            git("tag", "v0.2.0-rc.1")
+        self.assertEqual(self._new_release_tag(setup), "")
+
     def test_release_workflow_tests_then_runs_pinned_semantic_release(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("push:\n    branches:\n      - main", workflow)
