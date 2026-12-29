@@ -1,5 +1,8 @@
 # factotum
 
+<p align="center"><img src="docs/assets/logo.svg" width="64" alt="factotum logo"></p>
+<p align="center"><b><a href="https://antch57.github.io/factotum/">docs site</a></b> · <a href="docs/install.md">install</a> · <a href="https://github.com/antch57/factotum/releases">releases</a></p>
+
 factotum is an agent-agnostic command-line tool. it loads one client's settings
 and launches an agent harness in that client's workspace, in your terminal. the
 agent it starts is a lead that hands work to focused sub-agent groups (design,
