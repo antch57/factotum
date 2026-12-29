@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - beta
   release:
     types: [published]
   workflow_dispatch:
@@ -70,6 +71,9 @@ jobs:
           node-version: "lts/*"
       - name: Record existing tags
         run: git tag --list > "$RUNNER_TEMP/tags-before.txt"
+      - name: Use the tag-only beta release config
+        if: github.ref == 'refs/heads/beta'
+        run: python3 scripts/release_config.py --branch beta --output .releaserc.json
       - name: Run semantic-release
         env:
           # RELEASE_TOKEN is optional: set it when main is protected.

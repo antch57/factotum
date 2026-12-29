@@ -404,13 +404,23 @@ class PackageTest(unittest.TestCase):
 
     def test_release_workflow_tests_then_runs_pinned_semantic_release(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-        self.assertIn("push:\n    branches:\n      - main", workflow)
+        self.assertIn("push:\n    branches:\n      - main\n      - beta\n", workflow)
         self.assertIn("python3 -m unittest discover -s tests -p 'test_*.py'", workflow)
         self.assertIn("needs: test", workflow)
         self.assertIn("npx --yes", workflow)
         for pin in ("semantic-release@24.2.9", "@semantic-release/changelog@6.0.3",
                     "@semantic-release/exec@6.0.3", "@semantic-release/git@10.0.1"):
             self.assertIn(pin, workflow)
+
+    def test_release_workflow_derives_beta_config_before_semantic_release(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        release_job = workflow.split("\n  release:\n", 1)[1].split("\n  homebrew:\n", 1)[0]
+        step = "python3 scripts/release_config.py --branch beta --output .releaserc.json"
+        self.assertEqual(release_job.count(step), 1)
+        self.assertLess(release_job.index(step), release_job.index("Run semantic-release"))
+        before = release_job[:release_job.index(step)]
+        guard = before[before.rindex("      - name:"):]
+        self.assertIn("if: github.ref == 'refs/heads/beta'", guard)
 
     def test_old_release_flow_is_gone(self):
         for name in (".github/workflows/semantic-version.yml", ".github/workflows/tag-release.yml",
@@ -425,7 +435,7 @@ class PackageTest(unittest.TestCase):
 
     def test_semantic_release_configuration_is_complete(self):
         config = json.loads((ROOT / ".releaserc.json").read_text())
-        self.assertEqual(config["branches"], ["main"])
+        self.assertEqual(config["branches"], ["main", {"name": "beta", "prerelease": True}])
         self.assertEqual(config["tagFormat"], "v${version}")
         plugins = {p[0] if isinstance(p, list) else p: p[1] if isinstance(p, list) else {}
                    for p in config["plugins"]}
