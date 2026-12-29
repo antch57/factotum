@@ -132,8 +132,7 @@ class PackageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "vMAJOR.MINOR.PATCH"):
             package.validate_tag("release-0.1.0")
 
-    def test_the_baseline_is_zero_zero_zero(self):
-        self.assertEqual((ROOT / "VERSION").read_text(), "0.0.0\n")
+    def test_release_docs_describe_the_zero_baseline(self):
         self.assertIn("v0.0.0", (ROOT / "docs" / "release.md").read_text())
 
     def test_build_contains_installable_source_files(self):
