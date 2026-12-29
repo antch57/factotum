@@ -115,7 +115,7 @@ models.docs                      haiku                    built-in
 models.triage                    haiku                    built-in
 models.research                  sonnet                   built-in
 plugins.*                        false                    built-in
-plugins.superpowers@claude-plugins-official false                    built-in
+plugins.superpowers@claude-plugins-official false         built-in
 plugins.sharp-edges@trailofbits  false                    built-in
 blocked_owners                   blockedco, blockedco-sandbox, othercorp   global, acme
 ```

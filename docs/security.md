@@ -84,16 +84,18 @@ report carries the summary only, never secret values.
 **Context budget.** At launch the group's prompt holds its role text, the shared
 rules and one line per pinned skill. Skill bodies and reference files load only
 on demand: one skill per brief, two reference files at most. Reading every
-candidate in full would add about 43k tokens to a run, which is why the role is
-capped. The `sharp-edges` folder is the largest, so its references are read by
-topic or language only.
+candidate in full would add about 43k tokens to a run (a rough estimate: bytes
+divided by 4, measured on the Trail of Bits files at their pinned commit and on the
+upstream `security-review` prompt), which is why the role is capped. The
+`sharp-edges` folder is the largest, so its references are read by topic or
+language only.
 
-**Why Superpowers is not pinned.** Superpowers comes from Anthropic's curated
-marketplace, which fixes its source to one commit. A Factotum pin would break
-the design, build and review flows on every marketplace update, so
-`factotum setup` shows its installed version and commit instead. `sharp-edges`
-comes from a third-party marketplace entry with no commit pin, so it has a
-content pin.
+**Why Superpowers is not pinned.** The `superpowers` entry in the
+`claude-plugins-official` marketplace records one commit in its `source.sha`
+field, and the installed copy matches it. A Factotum pin would break the design,
+build and review flows whenever that marketplace entry moves, so `factotum setup`
+shows the installed version and commit instead. `sharp-edges` comes from the
+`trailofbits` marketplace entry, which has no commit pin, so it has a content pin.
 
 **What the pin does and does not cover.** The pin covers the `sharp-edges`
 skill folder only (`skills/sharp-edges/`). The check runs at launch, so it guards
