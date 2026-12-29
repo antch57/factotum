@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - beta
   release:
     types: [published]
   workflow_dispatch:
@@ -35,7 +36,7 @@ jobs:
       - name: Run tests
         run: python3 -m unittest discover -s tests -p 'test_*.py'
       - name: Validate shell scripts
-        run: bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh
+        run: bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh scripts/new_release_tag.sh scripts/sync_beta.sh scripts/branch-protection.sh
       - name: Validate JSON manifests
         run: |
           python3 - <<'PY'
@@ -70,6 +71,9 @@ jobs:
           node-version: "lts/*"
       - name: Record existing tags
         run: git tag --list > "$RUNNER_TEMP/tags-before.txt"
+      - name: Use the tag-only beta release config
+        if: github.ref == 'refs/heads/beta'
+        run: python3 scripts/release_config.py --branch beta --output .releaserc.json
       - name: Run semantic-release
         env:
           # RELEASE_TOKEN is optional: set it when main is protected.
@@ -121,8 +125,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::release_tag must match vMAJOR.MINOR.PATCH: $RELEASE_TAG"
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.(0|[1-9][0-9]*))?$ ]]; then
+            echo "::error::release_tag must match vMAJOR.MINOR.PATCH[-beta.N]: $RELEASE_TAG"
             exit 1
           fi
           version="${RELEASE_TAG#v}"
@@ -161,11 +165,23 @@ jobs:
           repository: ${{ github.repository_owner }}/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: homebrew-tap
-      - name: Seed the formula when the tap is new
+      - name: Select formulas to update
+        id: targets
+        env:
+          VERSION: ${{ steps.checksum.outputs.version }}
         run: |
-          if [ ! -f homebrew-tap/factotum.rb ]; then
-            cp factotum.rb homebrew-tap/factotum.rb
-          fi
+          # Chosen once, before seeding: a stable release leaves a newer beta formula alone.
+          list="$(python3 scripts/update_homebrew_formula.py --targets "$VERSION" --beta-formula homebrew-tap/factotum@beta.rb | paste -sd' ' -)"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+      - name: Seed missing formulas
+        env:
+          TARGETS: ${{ steps.targets.outputs.list }}
+        run: |
+          for target in $TARGETS; do
+            if [ ! -f "homebrew-tap/$target" ]; then
+              cp "$target" "homebrew-tap/$target"
+            fi
+          done
       - name: Add the fct alias when missing
         run: |
           mkdir -p homebrew-tap/Aliases
@@ -176,19 +192,24 @@ jobs:
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
+          TARGETS: ${{ steps.targets.outputs.list }}
         run: |
-          python3 scripts/update_homebrew_formula.py \
-            --formula homebrew-tap/factotum.rb \
-            --version "$VERSION" \
-            --sha256 "$SHA256" \
-            --repository "$GITHUB_REPOSITORY"
+          for target in $TARGETS; do
+            python3 scripts/update_homebrew_formula.py \
+              --formula "homebrew-tap/$target" \
+              --version "$VERSION" \
+              --sha256 "$SHA256" \
+              --repository "$GITHUB_REPOSITORY"
+          done
       - name: Open Homebrew formula pull request
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.checksum.outputs.version }}
           TAP: ${{ github.repository_owner }}/homebrew-tap
+          TARGETS: ${{ steps.targets.outputs.list }}
         working-directory: homebrew-tap
         run: |
+          read -r -a targets <<< "$TARGETS"
           branch="factotum/v$VERSION"
           git fetch origin main --prune
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
@@ -198,7 +219,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add factotum.rb Aliases/fct
+          git add "${targets[@]}" Aliases/fct
           if git diff --cached --quiet; then
             echo "Homebrew formula already matches v$VERSION."
           else

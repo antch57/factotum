@@ -22,7 +22,7 @@ jobs:
       - name: Run tests
         run: python3 -m unittest discover -s tests -p 'test_*.py'
       - name: Validate shell scripts
-        run: bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh
+        run: bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh scripts/new_release_tag.sh scripts/sync_beta.sh scripts/branch-protection.sh
       - name: Validate JSON manifests
         run: |
           python3 - <<'PY'

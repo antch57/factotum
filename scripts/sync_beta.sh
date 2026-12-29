@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Bring the remote beta branch up to main without ever forcing or merging.
+# usage: sync_beta.sh [remote]   (default: origin)
+set -euo pipefail
+remote="${1:-origin}"
+
+git fetch --quiet "$remote" "+refs/heads/main:refs/remotes/$remote/main"
+if ! git ls-remote --exit-code --heads "$remote" beta >/dev/null 2>&1; then
+  echo "Remote branch beta does not exist on $remote; nothing to sync."
+  exit 0
+fi
+git fetch --quiet "$remote" "+refs/heads/beta:refs/remotes/$remote/beta"
+
+main_sha="$(git rev-parse "refs/remotes/$remote/main")"
+beta_sha="$(git rev-parse "refs/remotes/$remote/beta")"
+
+if [ "$main_sha" = "$beta_sha" ]; then
+  echo "beta is in sync with main ($main_sha)."
+  exit 0
+fi
+
+if git merge-base --is-ancestor "$beta_sha" "$main_sha"; then
+  echo "Fast-forwarding beta to main ($main_sha)."
+  # A plain push: git itself refuses anything that is not a fast-forward.
+  if ! git push "$remote" "$main_sha:refs/heads/beta"; then
+    echo "Push to beta was rejected; not retrying." >&2
+    exit 1
+  fi
+  exit 0
+fi
+
+if git merge-base --is-ancestor "$main_sha" "$beta_sha"; then
+  echo "beta is ahead of main; nothing to sync."
+  exit 0
+fi
+
+existing="$(gh pr list --base beta --head main --state open --json number,isCrossRepository \
+  --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
+if [ -n "$existing" ]; then
+  echo "::warning::beta has diverged from main; sync pull request #$existing is already open. Merge it with a merge commit."
+  exit 0
+fi
+
+gh pr create --base beta --head main \
+  --title "chore(beta): sync main into beta" \
+  --body "beta has diverged from main, so it cannot be fast-forwarded. Merge this pull request with a merge commit (not squash) to bring main into beta."
+echo "::warning::beta has diverged from main; opened a sync pull request. Merge it with a merge commit."
