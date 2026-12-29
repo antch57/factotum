@@ -9,14 +9,14 @@ Patterns specific to this repo. `CLAUDE.md` is a symlink to this file. Details l
 - Promote `beta` to `main` with a PR merged by a merge commit; that cuts the stable release.
 - Hotfixes: fix branch from `main`, PR to `main` (merge commit). Then `beta` is resynced by the
   `sync-beta` workflow (fast-forward only; a PR on divergence; never forced).
-- Never push straight to `main` or `beta`. Branches are deleted after merge.
+- Never push straight to `main` or `beta`. The repo setting deletes branches after merge.
 
 ## Releases
 
 - semantic-release reads commit types: `feat` minor, `fix` patch, `!` or `BREAKING CHANGE:` major.
 - `beta` only tags and publishes a GitHub prerelease (no changelog, no `VERSION` bump). Stable
   updates `VERSION`, the plugin manifests and `CHANGELOG.md`. Never edit those by hand.
-- Release tooling changes use `ci`, `build`, `docs` or `test` so merging them releases nothing.
+- `docs`, `chore`, `ci`, `refactor`, `test` and `build` commits release nothing.
 - Tap formulas are `factotum` and `factotum-beta` (Homebrew cannot load `factotum@beta`). `fct` is
   an alias in both and must stay in sync. The two formulas conflict with each other.
 
@@ -24,7 +24,8 @@ Patterns specific to this repo. `CLAUDE.md` is a symlink to this file. Details l
 
 - Tests first, and keep them lean: one per behavior (rule in `sub_agents/build.md`).
 - Run `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check`.
-- Take the baseline from a git checkout; two tests error on an exported tree.
+- Take the baseline from a git checkout; on an exported tree two tests error:
+  `test_build_contains_installable_source_files` and `test_copilot_plugin_files_are_gone`.
 
 ## Docs and OpenSpec
 
@@ -35,6 +36,6 @@ Patterns specific to this repo. `CLAUDE.md` is a symlink to this file. Details l
 ## Gotchas
 
 - macOS has BSD sed: `sed -i` fails here, edit with Python or the edit tool.
-- Never name the user's Factotum settings file in tool text, and never put the Factotum home
-  folder name and the MCP file name in one call; the guard blocks both.
+- When running under Factotum: never name the user's Factotum settings file in tool text, and
+  never put the Factotum home folder name and the MCP file name in one call; the guard blocks both.
 - Never amend commits.
