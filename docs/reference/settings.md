@@ -24,7 +24,7 @@ client file; "both" means either, with the client overriding the global.
 | `workspace` | client | `<workspaces>/<client>` | This client's work folder, where the lead starts. A folder that does not exist is created at launch. | `"~/code/acme"` |
 | `model` | both | `sonnet` | The lead's model. | `"opus"` |
 | `models` | both, merged per role | see below | Model per role group. | `{"security": "opus"}` |
-| `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false}` | Which installed plugins are on or off in the lead's session. The two plugins the groups rely on are off by default. | `{"some-plugin@market": true}` |
+| `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false, "cc-plugin-you-should-know@builtin": true}` | Which installed plugins are on or off in the lead's session. The two plugins the groups rely on are off by default. The built-in you-should-know plugin is on by default. | `{"some-plugin@market": true}` |
 | `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns off Factotum's line and its note; a client's own `statusLine` is still passed through. | `false` |
 | `bar` | both | `true` | Show the Factotum bar in Claude Code: the bottom-right corner beside the prompt in fullscreen, otherwise a row above the prompt with `factotum: <client>` at the left and the connectors with their state (`ok`, `reauth`, `not connected`) at the right. `false` loads neither the bar nor its `FACTOTUM_BAR` variable. | `false` |
 | `blocked_owners` | both, union | `[]` | GitHub owners nobody may touch. | `["blockedco"]` |
@@ -42,6 +42,13 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
     `"*": true`. To turn one on, set its entry to `true` in `plugins`. A client's
     own Claude `enabledPlugins` choice for it wins over the built-in default,
     and a `plugins` entry in these settings wins over both.
+    `cc-plugin-you-should-know@builtin` is `true` by default, so it is on in the
+    lead's session with no install. A named entry beats `"*"`, so `"*": false`
+    leaves it on. To turn it off, set `"cc-plugin-you-should-know@builtin": false`
+    in `plugins`. `/plugin disable` inside a Factotum session lasts only that
+    session, because the next launch writes the setting again. Factotum writes
+    this only into the launch settings it generates for each session; it never
+    writes `~/.claude/settings.json` or the client's `.claude/settings.json`.
 
     `status_line` sets a status line only when neither the client's own Claude
     settings nor your own (`~/.claude/settings.json`) have a `statusLine`
@@ -134,6 +141,7 @@ models.research                  sonnet                   built-in
 plugins.*                        false                    built-in
 plugins.superpowers@claude-plugins-official false         built-in
 plugins.sharp-edges@trailofbits  false                    built-in
+plugins.cc-plugin-you-should-know@builtin true                     built-in
 blocked_owners                   blockedco, blockedco-sandbox, othercorp   global, acme
 guard_allow                                               built-in
 ```
