@@ -87,7 +87,8 @@ report carries the summary only, never secret values.
 
 **context budget.** at launch the group's prompt holds its role text, the shared
 rules and one line per pinned skill. skill bodies and reference files load only
-on demand: one skill per brief, two reference files at most. reading every
+on demand: the group picks the one skill the brief needs, two at most, and opens two
+reference files at most. reading every
 candidate in full would add about 43k tokens to a run (a rough estimate: bytes
 divided by 4, measured on the trail of bits files at the reviewed commit and on the
 upstream `security-review` prompt), which is why the role is capped. the
