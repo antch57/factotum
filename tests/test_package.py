@@ -1112,6 +1112,7 @@ class DocsStyleTest(unittest.TestCase):
             (":material-folder:{ .lg .middle } **A Client**\n", ":material-folder:{ .lg .middle } **a client**\n"),
             ("---\nhide:\n  - navigation\n---\n\n# Home\n", "---\nhide:\n  - navigation\n---\n\n# home\n"),
             ("See Aliases/fct and AGENTS.md\n", "see Aliases/fct and AGENTS.md\n"),
+            ("Stops With `Claude Code <x> is\nToo Old` Today\n", "stops with `Claude Code <x> is\nToo Old` today\n"),
             ("-   Four Spaces\n\n    Indented Prose\n", "-   four spaces\n\n    indented prose\n"),
         ]
         for source, expected in rows:
