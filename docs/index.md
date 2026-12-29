@@ -75,6 +75,11 @@ and only then lets the build group start. Nothing is pushed until you say yes.
     List the GitHub owners an agent must stay away from. Calls that name them
     are denied before they run. [Blocked owners](concepts/blocked-owners.md)
 
+-   :material-hand-back-right:{ .lg .middle } **Nothing leaves without your yes**
+
+    Pushes, Jira or Slack changes and cloud writes are refused to sub-agents,
+    and the lead has to ask you. [The outward guard](concepts/outward-guard.md)
+
 -   :material-clipboard-check:{ .lg .middle } **Plan first, ship on your yes**
 
     Changes are planned with OpenSpec and approved before any code is

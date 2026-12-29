@@ -163,11 +163,13 @@ factotum --help         # usage; also -h and help
 
 Internal commands that the harness runs before each tool call. They read one
 JSON payload on standard input and print a deny decision when the call reaches a
-blocked owner; otherwise they print nothing.
+blocked owner. `hook <client>` also applies the
+[outward guard](../concepts/outward-guard.md): deny for a sub-agent, ask for the
+lead. Otherwise they print nothing.
 
 | Command | Reads |
 |---|---|
-| `factotum hook <client>` | The global and that client's `blocked_owners`. Written into each launch's settings for you. |
+| `factotum hook <client>` | The global and that client's `blocked_owners` and `guard_allow`. Written into each launch's settings for you. |
 | `factotum hook-auto` | The global `blocked_owners` only. Used by the plugin. |
 
 You can run them by hand to test a list; see

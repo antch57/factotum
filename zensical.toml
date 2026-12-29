@@ -24,6 +24,7 @@ nav = [
     "concepts/lead-and-roles.md",
     "concepts/notes-and-threads.md",
     "concepts/blocked-owners.md",
+    "concepts/outward-guard.md",
     "concepts/workflow.md",
   ] },
   { "Switching clients" = "switching.md" },

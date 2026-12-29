@@ -89,7 +89,7 @@ open it with `factotum client --edit <client> settings` and fix it. Exit code 1.
 
 ### `warning: ... ignoring unknown key` or `ignoring workspaces`
 
-A key is outside the [nine](reference/settings.md), or is in the wrong file
+A key is outside the [ten](reference/settings.md), or is in the wrong file
 (`workspaces` is global only; `workspace` is client only). It is ignored; move or
 remove it.
 
@@ -100,6 +100,12 @@ The deny names the owner. If you did not expect it, check the list with
 name may catch more than you meant. A shell call can also be denied because the
 repository it runs in has a remote naming a blocked owner. See
 [Block GitHub owners](guides/blocked-owners.md).
+
+### A push, install or connector call was denied or needs my yes
+
+That is [the outward guard](concepts/outward-guard.md). Sub-agents are refused and
+the lead has to ask you. To let a harmless connector tool through, add it to
+`guard_allow`.
 
 ### Every tool call is denied
 
