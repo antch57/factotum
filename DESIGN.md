@@ -54,7 +54,7 @@ built-in one. The global and client `.mcp.json` files both load.
 | `sub_agents/` | `RULES.md` plus one markdown file per built-in role |
 | `personalities/`, `styles/` | Built-in voices and commit styles |
 | `skills/factotum/` | The skill that explains the tool to the lead |
-| `mods/factotum-bar/` | The Claude Code mod for the bar above the prompt, loaded only by a launch |
+| `mods/factotum-bar/` | The Claude Code mod for the bar in the corner beside the prompt, or above it, loaded only by a launch |
 | `.claude-plugin/` | Plugin and marketplace manifests |
 | `scripts/` | Packaging and release helpers |
 | `openspec/` | Living specs and change history |

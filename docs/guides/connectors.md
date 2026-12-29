@@ -60,7 +60,7 @@ Start the client and ask the harness to list its connectors. In Claude Code the
 `/mcp` command does this. A connector that does not appear usually has a typo in
 the JSON, a missing environment variable, or sits in the wrong client's folder.
 
-The Factotum bar, the row above the prompt, also shows each connector's state.
+The Factotum bar, in the corner beside the prompt or the row above it, also shows each connector's state.
 Its words come from Claude Code's own MCP status:
 
 | Word in the bar | Meaning |
