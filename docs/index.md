@@ -18,28 +18,6 @@ one command starts your AI lead agent, set up for the client you are working for
 </div>
 
 <div class="fct-land">
-<div class="fct-term fct-win">
-<div class="fct-bar"><i></i><i></i><i></i><span>two clients, one lead</span></div>
-<div class="fct-sess fct-cyan">
-<div class="fct-tab">work</div>
-<div class="fct-ln fct-cmd" style="--n:10;--t:0.40s;--d:0.50s"><span>$ fct work</span></div>
-<div class="fct-ln" style="--n:14;--t:0.56s;--d:1.15s"><span>factotum: work</span></div>
-<div class="fct-ln" style="--n:30;--t:1.20s;--d:1.96s"><span>connectors: jira<b class="fct-ok"> ok</b> · slack<b class="fct-ok"> ok</b></span></div>
-<div class="fct-ln" style="--n:25;--t:1.00s;--d:3.41s"><span>sent: sms-delivery task 3</span></div>
-<div class="fct-ln" style="--n:9;--t:0.36s;--d:4.66s"><span>plan 6/11</span></div>
-<div class="fct-ln fct-yes" style="--n:20;--t:0.80s;--d:5.27s"><span>needs your yes: push</span></div>
-</div>
-<div class="fct-sess fct-violet">
-<div class="fct-tab">personal</div>
-<div class="fct-ln fct-cmd" style="--n:14;--t:0.56s;--d:6.72s"><span>$ fct personal</span></div>
-<div class="fct-ln" style="--n:18;--t:0.72s;--d:7.53s"><span>factotum: personal</span></div>
-<div class="fct-ln" style="--n:37;--t:1.48s;--d:8.50s"><span>connectors: github<b class="fct-ok"> ok</b> · linear <b class="fct-yes-t">reauth</b></span></div>
-<div class="fct-ln" style="--n:29;--t:1.16s;--d:10.23s"><span>sent: dotfiles cleanup task 1</span></div>
-<div class="fct-ln" style="--n:8;--t:0.32s;--d:11.64s"><span>plan 2/5</span></div>
-<div class="fct-ln fct-yes" style="--n:21;--t:0.84s;--d:12.21s"><span>needs your yes: merge</span></div>
-</div>
-</div>
-
 <section class="fct-sec">
 <div class="fct-tag">01 / clients</div>
 <h2>one folder per client</h2>

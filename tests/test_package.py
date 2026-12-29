@@ -993,8 +993,8 @@ class DocsSiteTest(unittest.TestCase):
             "(getting-started.md){ .md-button .md-button--primary }",
             "(install.md){ .md-button }",
             "one command starts your AI lead agent, set up for the client you are working for.",
-            "$ fct work",
-            "$ fct personal",
+            "fct work",
+            "fct personal",
             "one folder per client",
             "brew install antch57/tap/factotum-beta",
         ):
@@ -1011,6 +1011,10 @@ class DocsSiteTest(unittest.TestCase):
             else:
                 self.assertTrue((ROOT / "docs" / (link.rstrip("/") + ".md")).is_file(), link)
         self.assertNotIn("<script", text)
+        self.assertNotIn("fct-win", text)
+        css = (ROOT / "docs" / "stylesheets" / "extra.css").read_text()
+        land = css[css.index("/* Landing page (docs/index.md)"):]
+        self.assertNotIn("gradient(", land)
 
     def test_overview_opens_getting_started(self):
         config = tomllib.loads((ROOT / "zensical.toml").read_text())

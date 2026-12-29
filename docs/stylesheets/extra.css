@@ -111,7 +111,6 @@
   margin: 0 auto;
   padding: 4rem 0 2rem;
   position: relative;
-  isolation: isolate; /* keeps the aurora behind the content, inside the hero */
 }
 
 .fct-hero .fct-logo {
@@ -124,16 +123,7 @@
 .fct-hero h1 {
   margin: 1rem auto 0.5rem;
   width: fit-content;
-  color: var(--fct-hero-b); /* fallback where background-clip: text is missing */
-}
-
-@supports (background-clip: text) or (-webkit-background-clip: text) {
-  .fct-hero h1 {
-    background-image: linear-gradient(90deg, var(--fct-hero-b), var(--fct-hero-a) 50%, var(--fct-hero-c));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
+  color: var(--fct-hero-b);
 }
 
 /* The invisible permalink anchor after the title would push the text left of center. */
@@ -146,52 +136,13 @@
   opacity: 0.85;
 }
 
-/* Landing page only: the extra colors (analogous to the purple, no pink) and the aurora behind the hero. */
+/* Landing page title color: solid, deep violet on light, soft violet on dark. */
 :root {
-  --fct-hero-a: #4338ca; /* indigo */
-  --fct-hero-b: #5b21b6; /* deep violet */
-  --fct-hero-c: #155e75; /* teal */
-  --fct-hero-mix: 16%;   /* strength of the glows */
+  --fct-hero-b: #5b21b6;
 }
 
 [data-md-color-scheme="slate"] {
-  --fct-hero-a: #a5b4fc;
   --fct-hero-b: #c4b5fd;
-  --fct-hero-c: #67e8f9;
-  --fct-hero-mix: 30%;
-}
-
-.md-content__inner:has(.fct-hero) {
-  overflow-x: clip; /* the aurora may be wider than the column */
-}
-
-.fct-hero::before,
-.fct-hero::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0 -6rem;
-  pointer-events: none;
-}
-
-.fct-hero::before {
-  background:
-    radial-gradient(22rem 14rem at 25% 30%, color-mix(in srgb, var(--fct-hero-a) var(--fct-hero-mix), transparent), transparent),
-    radial-gradient(20rem 14rem at 80% 60%, color-mix(in srgb, var(--fct-hero-c) var(--fct-hero-mix), transparent), transparent);
-}
-
-.fct-hero::after {
-  background: radial-gradient(24rem 16rem at 55% 20%, color-mix(in srgb, var(--fct-hero-b) var(--fct-hero-mix), transparent), transparent);
-}
-
-.fct-hero .md-button--primary {
-  border-color: transparent;
-  background-image:
-    linear-gradient(var(--fct-primary), var(--fct-primary)),
-    linear-gradient(120deg, var(--fct-hero-b), var(--fct-hero-a), var(--fct-hero-c));
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  box-shadow: 0 0 1rem color-mix(in srgb, var(--fct-hero-a) var(--fct-hero-mix), transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -205,16 +156,8 @@
 
   @keyframes fct-glow {
     0%, 100% { filter: drop-shadow(0 0 0.5rem rgba(124, 58, 237, 0.25)); }
-    40% { filter: drop-shadow(0 0 1.4rem rgba(99, 102, 241, 0.55)); }
-    70% { filter: drop-shadow(0 0 1.2rem rgba(34, 211, 238, 0.4)); }
+    50% { filter: drop-shadow(0 0 1.2rem rgba(124, 58, 237, 0.45)); }
   }
-
-  @keyframes fct-drift {
-    50% { transform: translate(2.5rem, 1.5rem) scale(1.1); }
-  }
-
-  .fct-hero::before { animation: fct-drift 18s ease-in-out infinite; }
-  .fct-hero::after { animation: fct-drift 24s ease-in-out -8s infinite reverse; }
 
   .fct-hero > * {
     animation: fct-rise 0.7s ease-out backwards;
@@ -238,7 +181,7 @@
   }
 }
 
-/* Landing page body: terminal window, client folders, plan timeline, install blocks, link row.
+/* Landing page body: client folders, plan timeline, install blocks, link row.
    Everything is scoped to .fct-land so other pages are untouched. */
 .fct-land {
   --fct-dim: #5b4b80;
@@ -300,18 +243,13 @@
   left: 10%;
   right: 10%;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--fct-c2), var(--fct-c1), transparent);
-  opacity: 0.45;
+  background: rgba(167, 139, 250, 0.3);
 }
 
 /* Plain code blocks: one dark fill, a thin border, a header row of dots. No gradient border, no glow. */
 .fct-term {
   --t-fg: #ede9fe;
   --t-dim: #a99fc9;
-  --t-ok: #5eead4;
-  --t-warn: #fbbf24;
-  --t-c1: #67e8f9;
-  --t-c2: #c4b5fd;
   background: #120a20;
   border: 1px solid rgba(167, 139, 250, 0.25);
   border-radius: var(--fct-radius);
@@ -358,72 +296,6 @@
 .fct-pr {
   color: var(--t-dim);
   user-select: none;
-}
-
-.fct-win {
-  max-width: 40rem;
-  margin: 0.5rem auto 0;
-}
-
-.fct-sess {
-  padding: 0.9rem 1.2rem 1rem;
-  font-size: 0.82rem;
-}
-
-.fct-sess + .fct-sess {
-  border-top: 1px solid rgba(167, 139, 250, 0.25);
-}
-
-.fct-tab {
-  display: inline-block;
-  font-size: 0.7rem;
-  padding: 0.1rem 0.6rem;
-  border-radius: 1rem;
-  border: 1px solid currentColor;
-  margin-bottom: 0.6rem;
-}
-
-.fct-cyan .fct-tab,
-.fct-cyan .fct-ln:nth-child(3) span {
-  color: var(--t-c1);
-}
-
-.fct-violet .fct-tab,
-.fct-violet .fct-ln:nth-child(3) span {
-  color: var(--t-c2);
-}
-
-.fct-ln {
-  line-height: 1.8;
-  white-space: nowrap;
-  overflow: hidden;
-  max-width: 100%;
-}
-
-.fct-ln span {
-  display: inline-block;
-  overflow: hidden;
-  white-space: nowrap;
-  vertical-align: top;
-  max-width: 100%;
-}
-
-.fct-ln b {
-  font-weight: 400;
-}
-
-.fct-ln.fct-cmd span {
-  color: var(--t-fg);
-  font-weight: 600;
-}
-
-.fct-ln.fct-yes span,
-.fct-yes-t {
-  color: var(--t-warn);
-}
-
-.fct-ok {
-  color: var(--t-ok);
 }
 
 /* Client folders: three open columns, each with its own accent. */
@@ -477,7 +349,7 @@
   left: 16.6%;
   right: 16.6%;
   height: 1px;
-  background: linear-gradient(90deg, var(--fct-c1), var(--fct-c2), var(--fct-c3));
+  background: rgba(167, 139, 250, 0.4);
 }
 
 .fct-dot {
@@ -526,7 +398,7 @@
   left: 10%;
   right: 10%;
   height: 1px;
-  background: linear-gradient(90deg, var(--fct-c2), var(--fct-c1));
+  background: var(--fct-c2);
   transform-origin: left;
 }
 
@@ -598,19 +470,9 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .fct-win,
   .fct-two,
   .fct-foot {
     animation: fct-rise 0.7s ease-out 0.45s backwards;
-  }
-
-  .fct-ln span {
-    width: 0;
-    animation: fct-type var(--t) steps(var(--n), end) var(--d) forwards;
-  }
-
-  @keyframes fct-type {
-    to { width: calc(var(--n) * 1ch + 1ch); }
   }
 
   @keyframes fct-hop {
@@ -658,6 +520,5 @@
 }
 
 @media (max-width: 430px) {
-  .fct-sess { font-size: 0.76rem; padding-inline: 1rem; }
   .md-typeset .fct-pre { font-size: 0.76rem; }
 }
