@@ -52,6 +52,8 @@ CLIENT_ONLY = {"workspace"}
 RELIED_PLUGINS = {
     "superpowers@claude-plugins-official": ("anthropics/claude-plugins-official", ("design", "build", "review")),
     "sharp-edges@trailofbits": ("trailofbits/skills", ("security",))}
+# Built-in Claude plugins that sessions turn on by default; `setup` does not install them.
+DEFAULT_ON_PLUGINS = ("cc-plugin-you-should-know@builtin",)
 OPENSPEC_INSTALL = "npm install -g @fission-ai/openspec@latest"
 DEFAULT_MODELS = {"design": "opus", "build": "sonnet", "review": "sonnet", "security": "sonnet",
                   "docs": "haiku", "triage": "haiku", "research": "sonnet"}
@@ -158,7 +160,8 @@ def resolve(client, harness_flag=None):
     rows.append(("model",) + nearest("model", "sonnet"))
     rows.append(("status_line",) + nearest("status_line", True))
     rows.append(("bar",) + nearest("bar", True))
-    plugin_defaults = dict({"*": False}, **{key: False for key in RELIED_PLUGINS})
+    plugin_defaults = dict({"*": False}, **{key: False for key in RELIED_PLUGINS},
+                          **{key: True for key in DEFAULT_ON_PLUGINS})
     for key, builtin in (("models", DEFAULT_MODELS), ("plugins", plugin_defaults)):
         merged = {name: (value, "built-in") for name, value in builtin.items()}
         for name, data in layers:

@@ -119,7 +119,8 @@ Install now (this also enables the plugins for plain claude)? [y/N]
   asks whether `claude` is on your PATH, and exits 1.
 - `claude plugin install` enables a plugin at user scope, so plain `claude`
   sessions load it too. Factotum sessions keep the relied-on plugins off by
-  default, and the groups read them from disk.
+  default, and the groups read them from disk. The you-should-know builtin
+  (`cc-plugin-you-should-know@builtin`) is on by default in Factotum sessions and needs no install.
 - `setup` never runs `npm`. A missing `openspec` gets the command
   `npm install -g @fission-ai/openspec@latest` printed for you to run; it does
   not change the exit code.

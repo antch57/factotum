@@ -66,6 +66,8 @@ class ClientConfigTests(CoreTestCase):
         self.assertEqual(self.row(result, "status_line").split(), ["status_line", "true", "built-in"])
         for key in ("plugins.superpowers@claude-plugins-official", "plugins.sharp-edges@trailofbits"):
             self.assertEqual(self.row(result, key).split(), [key, "false", "built-in"])
+        key = "plugins.cc-plugin-you-should-know@builtin"
+        self.assertEqual(self.row(result, key).split(), [key, "true", "built-in"])
 
     def test_config_shows_status_line_from_client(self):
         self.write_client("acme", {"status_line": False})
@@ -906,6 +908,26 @@ class LaunchTests(CoreTestCase):
         data, _, _ = self.launch_settings(claude={"enabledPlugins": {"superpowers@claude-plugins-official": True}})
         self.assertIs(data["enabledPlugins"]["superpowers@claude-plugins-official"], True)
         self.assertIs(data["enabledPlugins"]["sharp-edges@trailofbits"], False)
+        key = "cc-plugin-you-should-know@builtin"
+        self.write_global({})
+        data, _, _ = self.launch_settings(claude={"theme": "dark"}, user={"theme": "dark"})
+        self.assertIs(data["enabledPlugins"][key], True)
+        for path in (self.home / ".factotum" / "clients" / "acme" / ".claude" / "settings.json",
+                     self.home / ".claude" / "settings.json"):
+            self.assertEqual(json.loads(path.read_text()), {"theme": "dark"})
+        self.write_global({"plugins": {"*": False}})
+        data, _, _ = self.launch_settings()
+        self.assertIs(data["enabledPlugins"][key], True)
+        self.write_global({})
+        data, _, _ = self.launch_settings(claude={"enabledPlugins": {key: False}})
+        self.assertIs(data["enabledPlugins"][key], False)
+        self.write_global({"plugins": {key: True}})
+        data, _, _ = self.launch_settings()
+        self.assertIs(data["enabledPlugins"][key], True)
+        self.write_global({})
+        self.make_client("acme", {"plugins": {key: False}})
+        data, _, _ = self.launch_settings(claude={})
+        self.assertIs(data["enabledPlugins"][key], False)
 
     def launch_settings(self, client="acme", user=None, claude=None):
         """Write launch settings with a temp HOME; return (data, stderr text, module)."""
