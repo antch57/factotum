@@ -993,8 +993,23 @@ class DocsSiteTest(unittest.TestCase):
             "(getting-started.md){ .md-button .md-button--primary }",
             "(install.md){ .md-button }",
             "one command starts your AI lead agent, set up for the client you are working for.",
+            "$ fct work",
+            "$ fct personal",
+            "one folder per client",
+            "brew install antch57/tap/factotum-beta",
         ):
             self.assertIn(needle, text)
+        self.assertEqual(len(re.findall(r'class="fct-cl fct-k[wps]"', text)), 3)
+        self.assertEqual(len(re.findall(r'class="fct-st[ "]', text)), 5)
+        self.assertEqual(len(re.findall(r'<div class="fct-term">', text)), 2)
+        self.assertEqual(len(re.findall(r'<div class="fct-st fct-y"', text)), 1)
+        links = re.findall(r'<a href="([^"]+)"', text)
+        self.assertEqual(len(links), 3)
+        for link in links:
+            if link.startswith("https://"):
+                self.assertTrue(link.startswith("https://github.com/antch57/factotum"), link)
+            else:
+                self.assertTrue((ROOT / "docs" / (link.rstrip("/") + ".md")).is_file(), link)
         self.assertNotIn("<script", text)
 
     def test_overview_opens_getting_started(self):
