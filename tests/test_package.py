@@ -124,6 +124,40 @@ class PackageTest(unittest.TestCase):
     def test_package_rejects_semver_leading_zeroes(self):
         self.assertIsNone(package.SEMVER.fullmatch("01.2.3"))
 
+    def test_release_bump_accepts_beta_prerelease(self):
+        tmp, files = self._fixture("0.1.0")
+        original = release_version.VERSION_FILES
+        release_version.VERSION_FILES = files
+        try:
+            release_version.update_metadata("0.2.0-beta.1")
+            self.assertEqual(release_version.package_version(), "0.2.0-beta.1")
+        finally:
+            release_version.VERSION_FILES = original
+        self.assertEqual((tmp / "VERSION").read_text(), "0.2.0-beta.1\n")
+
+    def test_release_version_set_rejects_other_prereleases(self):
+        before = [p.read_text() for p in release_version.VERSION_FILES]
+        for bad in ("0.2.0-rc.1", "0.2.0-beta", "0.2.0-beta.01", "0.2.0-alpha.1"):
+            with self.subTest(version=bad):
+                result = subprocess.run(
+                    [sys.executable, str(ROOT / "scripts" / "release_version.py"), "--set", bad],
+                    capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual([p.read_text() for p in release_version.VERSION_FILES], before)
+
+    def test_release_tag_accepts_beta_prerelease(self):
+        tmp, files = self._fixture("0.2.0-beta.1")
+        saved = (package.VERSION_FILES, package.ROOT)
+        package.VERSION_FILES, package.ROOT = files, tmp
+        try:
+            self.assertEqual(package.validate_tag("v0.2.0-beta.1"), "0.2.0-beta.1")
+            with self.assertRaisesRegex(ValueError, "vMAJOR.MINOR.PATCH"):
+                package.validate_tag("v0.2.0-rc.1")
+            with self.assertRaisesRegex(ValueError, "vMAJOR.MINOR.PATCH"):
+                package.validate_tag("v0.2.0-beta.01")
+        finally:
+            package.VERSION_FILES, package.ROOT = saved
+
     def test_release_tag_matches_package_version(self):
         version = (ROOT / "VERSION").read_text().strip()
         self.assertEqual(package.validate_tag(f"v{version}"), version)

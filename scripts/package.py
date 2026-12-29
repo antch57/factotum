@@ -21,7 +21,7 @@ VERSION_FILES = (
 )
 ARCHIVE_EXCLUDED_TOP_LEVEL = {"Formula"}
 ARCHIVE_EXCLUDED_FILES = {"factotum.rb"}
-SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\Z")
+SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z")
 
 
 def version() -> str:
