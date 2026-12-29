@@ -567,6 +567,110 @@ class GuardHardeningTests(CoreTestCase):
             self.assertEqual(result.stdout, "", text)
 
 
+class OutwardGuardTests(CoreTestCase):
+    """Sub-agents are refused outward or hard-to-undo calls; the lead gets a prompt the user must answer."""
+
+    def decide(self, tool, tool_input=None, sub=True, command=("hook", "acme")):
+        payload = {"tool_name": tool, "tool_input": tool_input or {}, "cwd": str(self.home)}
+        if sub:
+            payload["agent_id"] = "agent-1"
+        env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
+        done = subprocess.run([sys.executable, str(SCRIPT), *command], input=json.dumps(payload),
+                              capture_output=True, text=True, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] if done.stdout else None
+
+    def reason(self, command):
+        spec = importlib.util.spec_from_file_location("factotum_guard", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.shell_reason(command)
+
+    def test_sub_agent_is_denied_and_the_lead_must_ask(self):
+        for tool, tool_input in (("Bash", {"command": "git push origin feat/x"}),
+                                 ("mcp__jira__createJiraIssue", {}),
+                                 ("mcp__slack__slack_send_message", {}),
+                                 ("Bash", {"command": "aws s3 rm s3://bucket/key"})):
+            with self.subTest(tool=tool, tool_input=tool_input):
+                self.assertEqual(self.decide(tool, tool_input), "deny")
+                self.assertEqual(self.decide(tool, tool_input, sub=False), "ask")
+
+    def test_a_blocked_owner_is_denied_for_the_lead_too(self):
+        self.write_client("acme", {"blocked_owners": ["blockedco"]})
+        push = {"command": "git push git@github.com:blockedco/x.git"}
+        self.assertEqual(self.decide("Bash", push, sub=False), "deny")
+
+    def test_connector_reads_pass_and_unclear_names_do_not(self):
+        for tool in ("mcp__jira__getJiraIssue", "mcp__slack__slack_read_channel", "mcp__db__list_tables",
+                     "mcp__jira__executeRead", "Read"):
+            with self.subTest(tool=tool):
+                self.assertIsNone(self.decide(tool))
+        for tool in ("mcp__x__frobnicate", "mcp__db__execute_sql", "mcp__x__get_or_create_user"):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.decide(tool), "deny")
+
+    def test_guard_allow_lets_named_connector_tools_through(self):
+        self.write_global({"guard_allow": "mcp__memory__save"})
+        self.write_client("acme", {"guard_allow": ["mcp__notes__*"]})
+        for tool in ("mcp__memory__save", "mcp__notes__create_note"):
+            self.assertIsNone(self.decide(tool, sub=False))
+        self.assertEqual(self.decide("mcp__memory__delete", sub=False), "ask")
+        line = self.row(self.run_core("config", "acme"), "guard_allow")
+        self.assertIn("mcp__memory__save, mcp__notes__*", line)
+
+    def test_guard_allow_takes_connector_tools_only(self):
+        for bad in (["Bash"], ["*"], {"a": 1}):
+            with self.subTest(bad=bad):
+                self.write_client("acme", {"guard_allow": bad})
+                self.assertEqual(self.run_core("config", "acme").returncode, 1)
+                self.assertEqual(self.decide("Read", sub=False), "deny")
+
+    def test_the_plugin_hook_checks_blocked_owners_only(self):
+        self.assertIsNone(self.decide("Bash", {"command": "git push"}, command=("hook-auto",)))
+
+    def test_outward_shell_commands_are_caught(self):
+        for command in (
+                "git push", "git -C '/a b/c' push origin x", "git -c a.b=c --git-dir=/x push", "git lfs push origin",
+                "cd /x && git push", "git status;git push", "true\ngit push", "FOO=1 git push", "/usr/bin/git push",
+                "env A=1 git push", "sudo -u me git push", "timeout 5 git push", "echo x | xargs -n 1 git push",
+                "bash -lc 'git push'", "eval \"git push\"", "echo \"$(git push)\"", "echo `git push`", "(git push)",
+                "for r in a b; do git push; done", "if true; then git push; fi", "git push # it's fine",
+                "bash <<'EOF'\ngit push\nEOF", "git \\\n push",
+                "gh pr create --fill", "gh pr merge 3", "gh -R a/b pr comment 3", "gh api repos/a/b -X POST",
+                "gh api repos/a/b -XPATCH", "gh api repos/a/b -f title=x", "gh api repos/a/b --method=DELETE",
+                "glab mr create", "aws --profile p s3 cp a s3://b/c", "aws ec2 terminate-instances",
+                "curl -X POST https://x.io", "curl -sXDELETE https://x.io", "curl -d a=b https://x.io",
+                "curl --json '{}' https://x.io", "curl -T f https://x.io", "wget --post-data=a https://x.io",
+                "curl -d a http://localhost:1 https://x.io",
+                "docker exec app npm install", "docker compose exec app php artisan migrate", "yarn --frozen-lockfile",
+                "npm install", "npm ci", "yarn", "pnpm add x", "pip3 install x", "python3 -m pip install x",
+                "uv pip install x", "brew upgrade", "npm publish", "docker push x", "kubectl -n a apply -f x",
+                "terraform -chdir=x apply", "helm upgrade a b", "npx prisma migrate deploy", "php artisan migrate",
+                "python manage.py migrate", "bin/rails db:migrate", "alembic upgrade head",
+                "git branch -D x", "git worktree remove x", "git reset --hard HEAD~1", "git clean -fd"):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.reason(command))
+
+    def test_local_and_read_only_shell_commands_pass(self):
+        for command in (
+                "ls -la", "git status", "git commit -m 'fix: retry the push'", "git stash push", "git log --grep push",
+                "git fetch && git rebase origin/main", "git worktree add -b x y", "git branch --list", "git reset x",
+                "git clean -n", "grep -rn 'git push' docs", "echo git push",
+                "cat > notes.md <<'EOF'\ngit push\nit's done\nEOF",
+                "git commit -m \"$(cat <<'EOF'\nfix: x\n\ngit push isn't run here\nEOF\n)\"",
+                "gh pr view 3", "gh pr -R a/b checks 3", "gh run view 1 --log", "gh api repos/a/b", "gh auth status",
+                "gh api -X GET search/issues -f q=x", "gh search prs x", "glab mr list", "gh --version",
+                "aws --profile p --region us-east-1 s3 ls", "aws ec2 describe-instances", "aws sts get-caller-identity",
+                "aws logs filter-log-events", "aws sso login",
+                "curl https://x.io", "curl -sSL -H 'X-Post: 1' https://x.io", "curl -G -d q=a https://x.io",
+                "curl -X POST -d a=b http://localhost:8080/x", "curl -d a=b 127.0.0.1:80",
+                "npm test", "npm run build", "pip list", "brew list", "kubectl get pods", "terraform plan",
+                "docker build .", "docker compose up -d", "command -v yarn", "yarn --version", "yarn test",
+                "python3 manage.py test", "vim migrate.md", "# don't\nls"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.reason(command))
+
+
 class WrongTypeTests(CoreTestCase):
     def test_wrong_typed_settings_give_one_line_errors(self):
         for data in ({"harness": 5}, {"workspace": ["x"]}, {"blocked_owners": {"a": 1}}, {"model": 3},

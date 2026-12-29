@@ -15,11 +15,13 @@ background process.
 - One command, one terminal. The lead is a normal Claude Code session.
 - A client is a folder, and only what differs from the global defaults lives
   there. Every file is optional.
-- Settings are plain JSON with nine keys; unknown keys warn and are ignored.
+- Settings are plain JSON with ten keys; unknown keys warn and are ignored.
 - The guard is a hook that denies tool calls reaching an owner on the
   `blocked_owners` list. It is a seatbelt for mistakes, not a security
   boundary.
-- Nothing is pushed, merged or published without the user's yes.
+- Nothing is pushed, merged or published without the user's yes. The same hook
+  enforces it: it denies outward calls by sub-agents and makes the harness ask
+  the user for the lead's.
 
 ## Layout
 

@@ -12,7 +12,7 @@ A missing file counts as `{}`. For a plain value the client file wins over the
 global file, which wins over the built-in default. There is no `home` key:
 client folders always live in `~/.factotum/clients/`.
 
-## The nine keys
+## The ten keys
 
 "Global" means only the global file may set the key; "client" means only the
 client file; "both" means either, with the client overriding the global.
@@ -28,6 +28,7 @@ client file; "both" means either, with the client overriding the global.
 | `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns off Factotum's line and its note; a client's own `statusLine` is still passed through. | `false` |
 | `bar` | both | `true` | Show the Factotum bar, a row above the prompt in Claude Code with `factotum: <client>` at the left and the connectors with their state (`ok`, `reauth`, `not connected`) at the right. `false` loads neither the bar nor its `FACTOTUM_BAR` variable. | `false` |
 | `blocked_owners` | both, union | `[]` | GitHub owners nobody may touch. | `["blockedco"]` |
+| `guard_allow` | both, union | `[]` | Connector tools the [outward guard](../concepts/outward-guard.md) lets through without asking. Each starts with `mcp__`; `*` matches anything. | `["mcp__memory__save"]` |
 
 Built-in role models: `design` `opus`; `build`, `review`, `security` and
 `research` `sonnet`; `docs` and `triage` `haiku`.
@@ -66,21 +67,22 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
 - `harness`, `workspaces`, `workspace`, `model`, `status_line` and `bar` take the nearest value.
 - `models` and `plugins` merge entry by entry, the nearest value winning per
   entry.
-- `blocked_owners` is the union of both lists. A client file can add names but
-  never remove one. A lone string counts as a one-name list.
+- `blocked_owners` and `guard_allow` are the union of both lists. A client file
+  can add entries but never remove one. A lone string counts as a one-name list.
 
 ## Mistakes and what happens
 
 | Mistake | Result |
 |---|---|
 | A key in the wrong file (`workspaces` in a client file, `workspace` in the global file) | Ignored, with one warning on stderr. |
-| A key outside the nine | Ignored, with one warning on stderr. |
+| A key outside the ten | Ignored, with one warning on stderr. |
 | A file that is not valid JSON, or not a JSON object | The command stops with exit 1 and a line naming the file. |
 | `models` or `plugins` that is not an object | The command stops with exit 1. |
 | `--harness <name>` or `harness` other than `claude` | Stops with `invalid harness <value> from <source>: expected claude`. |
 | `status_line` that is not `true` or `false` | The command stops with exit 1. |
 | `bar` that is not `true` or `false` | The command stops with exit 1 and one line ending `bar must be true or false`. |
 | `blocked_owners` that is not a string or a list of strings | The deny hook denies every call and says why; fix the file. |
+| `guard_allow` with an entry that does not start with `mcp__` | The command stops with exit 1, and the hook denies every call until the file is fixed. |
 
 ## Example files
 
@@ -132,6 +134,7 @@ plugins.*                        false                    built-in
 plugins.superpowers@claude-plugins-official false         built-in
 plugins.sharp-edges@trailofbits  false                    built-in
 blocked_owners                   blockedco, blockedco-sandbox, othercorp   global, acme
+guard_allow                                               built-in
 ```
 
 Next: [guides for blocked owners](../guides/blocked-owners.md) and

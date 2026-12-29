@@ -23,6 +23,7 @@ The plugin is not a replacement for the launcher. It does **not** give you:
 - clients, `notes.md`, `threads.md` or per-client settings;
 - the lead's `lead.md`, your personality or style, or the role groups;
 - per-client connectors or models;
+- the [outward guard](../concepts/outward-guard.md);
 - the `factotum` command.
 
 The hook runs `hook-auto`, which reads **only the global list** in
