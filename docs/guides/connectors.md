@@ -65,10 +65,12 @@ Its words come from Claude Code's own MCP status:
 
 | Word in the bar | Meaning |
 |---|---|
-| `ok` | The connector is connected. |
-| `reauth` | The connector needs sign-in again. Open `/mcp` to see its status. |
-| `not connected` | Claude Code could not start or connect to the connector. Check its command, URL and environment variables above. |
+| `●` `ok` | The connector is connected. |
+| `◐` `reauth` | The connector needs sign-in again. Open `/mcp` to see its status. |
+| `○` `not connected` | Claude Code could not start or connect to the connector. Check its command, URL and environment variables above. |
 | no word | The state is not known yet, or the check failed. The status line shows the name alone. |
+
+The glyphs in the first column are only this table's legend. The status line prints the words alone.
 
 The status line starts a check about 45 seconds after the last one was saved, so a
 word can take about a minute to appear or change. The words are kept for three

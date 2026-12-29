@@ -76,6 +76,8 @@ connectors: jira ok · github reauth · db not connected · notes ok +1 more
   shows `ok`, `needs-auth` shows `reauth`, and `failed` shows `not connected`.
   Any other status, or a state not known yet, shows the name alone. Names beyond
   the fourth are counted as ` +N more`.
+  The bar prints the words only. The `●` ok, `◐` reauth and `○` not connected glyphs
+  in the [connector guide](guides/connectors.md) are just a legend.
 - **Width.** When Claude Code gives the terminal width in `COLUMNS`, row 2 is
   right-aligned to that width minus 4 columns, if it fits. Otherwise, or when the
   width is not known, row 2 starts at the left.
