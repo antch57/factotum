@@ -464,9 +464,12 @@ def bar_names(client):
 
 def probe_states(client):
     """Ask a quiet claude for the connectors' status; return {cleaned name: word}."""
+    files = mcp_files(client)
+    if not files:
+        return {}
     argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--strict-mcp-config", "--no-session-persistence", "--settings", '{"disableAllHooks": true}',
-            "--mcp-config"] + [str(p) for p in mcp_files(client)]
+            "--mcp-config"] + [str(p) for p in files]
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     cutoff = threading.Timer(PROBE_LIMIT, proc.kill)
     cutoff.start()

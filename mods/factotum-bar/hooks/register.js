@@ -7,6 +7,7 @@ const CHECK_EVERY_MS = 60_000
 let bar = null
 let states = {}
 let running = false
+let timer = null
 
 export function connectorText(connectors, words) {
   if (!connectors.length) return ''
@@ -27,10 +28,14 @@ async function check($) {
   } finally {
     running = false
   }
-  $.ui.invalidate('ui.render')
+  try {
+    await $.ui.invalidate('ui.render')
+  } catch {}
 }
 
 async function start($) {
+  if (timer) timer.cancel()
+  timer = null
   bar = null
   states = {}
   try {
@@ -42,8 +47,9 @@ async function start($) {
     bar = null
   }
   if (!bar) return
-  check($)
-  $.clock.every(CHECK_EVERY_MS, () => check($))
+  if (!bar.connectors.length) return
+  check($).catch(() => {})
+  timer = $.clock.every(CHECK_EVERY_MS, () => check($).catch(() => {}))
 }
 
 export function register(on) {
@@ -56,7 +62,7 @@ export function register(on) {
     if (!bar) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const right = connectorText(bar.connectors, states)
-    const children = [Text({ children: ['factotum: ' + bar.client] })]
+    const children = [Box({ flexShrink: 0, children: [Text({ children: ['factotum: ' + bar.client] })] })]
     if (right) children.push(Text({ dimColor: true, wrap: 'truncate-end', children: [right] }))
     return Box({ flexDirection: 'row', justifyContent: 'space-between', children })
   })

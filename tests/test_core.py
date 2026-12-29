@@ -1028,6 +1028,12 @@ for line in sys.stdin:
             (stub / "claude").unlink()
             self.assertEqual(self.state(stub), (0, "{}\n"))
 
+    def test_no_connector_files_means_no_claude_is_started(self):
+        self.make_client("acme")
+        stub = self.claude_stub([{"name": "jira", "status": "connected"}])
+        self.assertEqual(self.state(stub), (0, "{}\n"))
+        self.assertFalse((stub / "argv.json").exists())
+
     def launched(self, settings=None):
         """Run launch() from a copy of the install that has the mod folder; return (argv, env, script path)."""
         install = self.home / "install"
