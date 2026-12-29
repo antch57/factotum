@@ -195,6 +195,18 @@ class AgentsJsonTests(CoreTestCase):
         self.assertEqual(sorted(self.agents()),
                          ["build", "design", "docs", "research", "review", "security", "triage"])
 
+    def test_prompts_carry_the_trailer_line_and_no_unfilled_placeholder(self):
+        spec = importlib.util.spec_from_file_location("factotum_prompts", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            prompts = {role: agent["prompt"] for role, agent in json.loads(module.agents_json("acme")).items()}
+            prompts["lead"] = module.lead_prompt("acme")
+        for role, prompt in prompts.items():
+            with self.subTest(role=role):
+                self.assertIn("Keep any co-author trailer the harness adds.", prompt)
+                self.assertNotRegex(prompt, r"\{(coauthor|client|skill:)")
+
     def test_client_role_override_with_model_setting(self):
         roles = self.home / ".factotum" / "clients" / "acme" / "roles"
         roles.mkdir(parents=True)
