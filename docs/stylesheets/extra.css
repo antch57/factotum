@@ -74,3 +74,78 @@
 .md-grid {
   max-width: var(--fct-width);
 }
+
+/* Landing page (docs/index.md). */
+.fct-hero {
+  text-align: center;
+  padding: 2rem 0 1rem;
+}
+
+.fct-hero .fct-logo {
+  width: 5rem;
+  height: 5rem;
+}
+
+.fct-hero h1 {
+  margin: 0.5rem 0;
+}
+
+.fct-hero p {
+  font-size: 1.1rem;
+}
+
+.md-typeset .fct-features {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 60rem) {
+  .md-typeset .fct-features {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 36rem) {
+  .md-typeset .fct-features {
+    grid-template-columns: 1fr;
+  }
+}
+
+.md-typeset .fct-features > ul > li,
+.md-typeset .fct-features.grid > ul > li {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.md-typeset .fct-features > ul > li > p:last-child {
+  margin-top: auto;
+}
+
+.fct-steps ol {
+  list-style: none;
+  counter-reset: fct-step;
+  padding: 0;
+  margin-left: 0;
+}
+
+.fct-steps li {
+  counter-increment: fct-step;
+  position: relative;
+  padding-left: 2.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.fct-steps li::before {
+  content: counter(fct-step);
+  position: absolute;
+  left: 0;
+  top: -0.1rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: var(--fct-accent);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.8rem;
+}
