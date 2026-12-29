@@ -430,6 +430,27 @@ class PackageTest(unittest.TestCase):
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertNotIn("git tag --points-at HEAD |", workflow)
 
+    def test_release_workflow_records_each_release_in_its_environment(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertIn("\n  deployment:\n", workflow)
+        job = workflow.split("\n  deployment:\n", 1)[1]
+        self.assertIn("needs: release", job)
+        self.assertIn("if: github.event_name == 'push' && needs.release.outputs.tag != ''", job)
+        self.assertIn("name: ${{ github.ref_name == 'beta' && 'beta' || 'stable' }}", job)
+        self.assertIn(
+            "url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.release.outputs.tag }}",
+            job,
+        )
+        self.assertNotIn("permissions:", job)
+        self.assertNotIn("secrets.", job)
+
+    def test_only_the_deployment_job_declares_an_environment(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertEqual(workflow.count("environment:"), 1)
+        self.assertGreater(workflow.index("environment:"), workflow.index("\n  deployment:\n"))
+        sync = (ROOT / ".github" / "workflows" / "sync-beta.yml").read_text()
+        self.assertNotIn("environment:", sync)
+
     def _new_release_tag(self, setup):
         script = ROOT / "scripts" / "new_release_tag.sh"
         with tempfile.TemporaryDirectory() as tmp:
