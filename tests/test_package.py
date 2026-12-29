@@ -966,8 +966,8 @@ class DocsSiteTest(unittest.TestCase):
         titles = [next(iter(item)) for item in project["nav"]]
         self.assertEqual(
             titles,
-            ["Home", "Getting started", "Concepts", "Guides", "Reference",
-             "Security and help", "Project"],
+            ["home", "getting started", "concepts", "guides", "reference",
+             "security and help", "project"],
         )
         palettes = project["theme"]["palette"]
         self.assertEqual(palettes[0]["scheme"], "slate")
@@ -992,7 +992,7 @@ class DocsSiteTest(unittest.TestCase):
         for needle in (
             "(getting-started.md){ .md-button .md-button--primary }",
             "(install.md){ .md-button }",
-            "One command starts your AI lead agent, set up for the client you are working for.",
+            "one command starts your AI lead agent, set up for the client you are working for.",
             'class="grid cards',
         ):
             self.assertIn(needle, text)
@@ -1000,12 +1000,12 @@ class DocsSiteTest(unittest.TestCase):
 
     def test_overview_opens_getting_started(self):
         config = tomllib.loads((ROOT / "zensical.toml").read_text())
-        group = next(i["Getting started"] for i in config["project"]["nav"]
-                     if "Getting started" in i)
+        group = next(i["getting started"] for i in config["project"]["nav"]
+                     if "getting started" in i)
         self.assertEqual(group[0], "overview.md")
         text = (ROOT / "docs" / "overview.md").read_text()
-        self.assertTrue(text.startswith("# What is Factotum"))
-        self.assertEqual(re.findall(r"^## .*$", text, re.M)[-1], "## Next steps")
+        self.assertTrue(text.startswith("# what is factotum"))
+        self.assertEqual(re.findall(r"^## .*$", text, re.M)[-1], "## next steps")
         self.assertNotIn("grid cards", text)
 
 
@@ -1031,7 +1031,7 @@ class BetaChannelDocsTest(unittest.TestCase):
     def test_release_docs_describe_the_environments(self):
         text = self.doc("docs", "release.md")
         for needle in (
-            "## Environments",
+            "## environments",
             "`beta` environment",
             "`stable` environment",
             "deployment branch polic",
@@ -1052,7 +1052,7 @@ class BetaChannelDocsTest(unittest.TestCase):
         self.assertIn("workflow_dispatch", text)
         self.assertIn("does not trigger CI", text)
         self.assertIn("newer than", text)
-        self.assertNotIn("The rest of this step", text)
+        self.assertNotIn("the rest of this step", text)
         self.assertNotRegex(text, r"RELEASE_TOKEN[^\n]*(is required|must)")
 
     def test_the_tag_check_example_follows_version(self):
