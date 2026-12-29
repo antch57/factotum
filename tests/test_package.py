@@ -343,6 +343,18 @@ class PackageTest(unittest.TestCase):
         self.assertIn("Aliases/fct", workflow)
         self.assertIn("../factotum.rb", workflow)
 
+    def test_homebrew_job_routes_formulas_by_channel(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertIn(r"(-beta\.(0|[1-9][0-9]*))?$", workflow)
+        self.assertNotIn(r"\.(0|[1-9][0-9]*)$ ]]", workflow)
+        self.assertIn('python3 scripts/update_homebrew_formula.py --targets "$VERSION" | while read -r target', workflow)
+        self.assertIn('"$GITHUB_WORKSPACE/scripts/update_homebrew_formula.py" --targets "$VERSION"', workflow)
+        self.assertIn('cp "$target" "homebrew-tap/$target"', workflow)
+        self.assertIn('--formula "homebrew-tap/$target"', workflow)
+        self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
+        self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
+        self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
+
     def test_release_workflow_uses_new_release_tag_script_and_serializes_runs(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("scripts/new_release_tag.sh", workflow)

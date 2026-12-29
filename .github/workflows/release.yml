@@ -125,7 +125,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.(0|[1-9][0-9]*))?$ ]]; then
             echo "::error::release_tag must match vMAJOR.MINOR.PATCH: $RELEASE_TAG"
             exit 1
           fi
@@ -165,11 +165,15 @@ jobs:
           repository: ${{ github.repository_owner }}/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: homebrew-tap
-      - name: Seed the formula when the tap is new
+      - name: Seed missing formulas
+        env:
+          VERSION: ${{ steps.checksum.outputs.version }}
         run: |
-          if [ ! -f homebrew-tap/factotum.rb ]; then
-            cp factotum.rb homebrew-tap/factotum.rb
-          fi
+          python3 scripts/update_homebrew_formula.py --targets "$VERSION" | while read -r target; do
+            if [ ! -f "homebrew-tap/$target" ]; then
+              cp "$target" "homebrew-tap/$target"
+            fi
+          done
       - name: Add the fct alias when missing
         run: |
           mkdir -p homebrew-tap/Aliases
@@ -181,11 +185,13 @@ jobs:
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
         run: |
-          python3 scripts/update_homebrew_formula.py \
-            --formula homebrew-tap/factotum.rb \
-            --version "$VERSION" \
-            --sha256 "$SHA256" \
-            --repository "$GITHUB_REPOSITORY"
+          python3 scripts/update_homebrew_formula.py --targets "$VERSION" | while read -r target; do
+            python3 scripts/update_homebrew_formula.py \
+              --formula "homebrew-tap/$target" \
+              --version "$VERSION" \
+              --sha256 "$SHA256" \
+              --repository "$GITHUB_REPOSITORY"
+          done
       - name: Open Homebrew formula pull request
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -193,6 +199,7 @@ jobs:
           TAP: ${{ github.repository_owner }}/homebrew-tap
         working-directory: homebrew-tap
         run: |
+          mapfile -t targets < <(python3 "$GITHUB_WORKSPACE/scripts/update_homebrew_formula.py" --targets "$VERSION")
           branch="factotum/v$VERSION"
           git fetch origin main --prune
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
@@ -202,7 +209,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add factotum.rb Aliases/fct
+          git add "${targets[@]}" Aliases/fct
           if git diff --cached --quiet; then
             echo "Homebrew formula already matches v$VERSION."
           else
