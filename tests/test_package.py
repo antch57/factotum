@@ -616,13 +616,14 @@ class PackageTest(unittest.TestCase):
         token = "${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}"
         self.assertIn("token: " + token, workflow)
         self.assertIn("GH_TOKEN: " + token, workflow)
+        self.assertIn("SYNC_AUTO_MERGE: ${{ secrets.RELEASE_TOKEN != '' }}", workflow)
         self.assertIn('git config user.name "github-actions[bot]"', workflow)
         self.assertIn('git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
                       workflow)
         self.assertIn("run: bash scripts/sync_beta.sh origin", workflow)
         self.assertNotIn("antch57", workflow)
 
-    def _sync_beta(self, setup, open_pr="", reject_beta=False, pr_json=None):
+    def _sync_beta(self, setup, open_pr="", reject_beta=False, pr_json=None, auto_merge=False, merge_fails=False):
         """Run sync_beta.sh in a clone of a temp bare origin; setup(git, work) shapes main and beta."""
         script = ROOT / "scripts" / "sync_beta.sh"
         with tempfile.TemporaryDirectory() as tmp:
@@ -630,6 +631,8 @@ class PackageTest(unittest.TestCase):
             env = {"PATH": os.environ["PATH"], "HOME": str(tmp), "GIT_CONFIG_GLOBAL": os.devnull,
                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+            if auto_merge:
+                env["SYNC_AUTO_MERGE"] = "true"
             origin = tmp / "origin.git"
             work = tmp / "work"
 
@@ -645,7 +648,10 @@ class PackageTest(unittest.TestCase):
             def git(*args):
                 return run("git", *args, cwd=work)
 
-            def commit(name):
+            def commit(name, files=None):
+                for rel, text in (files or {}).items():
+                    (work / rel).write_text(text)
+                    git("add", rel)
                 git("commit", "-q", "--allow-empty", "-m", name)
 
             setup(git, commit)
@@ -673,7 +679,10 @@ class PackageTest(unittest.TestCase):
                           '  if [ -s "%s" ]; then\n'
                           '    q=""; while [ $# -gt 0 ]; do [ "$1" = "--jq" ] && q="$2"; shift; done\n'
                           '    jq -r "$q" "%s"\n'
-                          '  else cat "%s"; fi\nfi\nexit 0\n' % (calls, json_file, json_file, listing))
+                          '  else cat "%s"; fi\nfi\n'
+                          'if [ "$1 $2" = "pr create" ]; then echo https://github.com/acme/widget/pull/7; fi\n'
+                          'if [ "$1 $2" = "pr merge" ] && [ "%s" = "1" ]; then exit 1; fi\n'
+                          'exit 0\n' % (calls, json_file, json_file, listing, "1" if merge_fails else "0"))
             gh.chmod(0o755)
             env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
             before = run("git", "rev-parse", "refs/heads/beta", cwd=origin) if self._has_ref(origin, env) else ""
@@ -747,6 +756,24 @@ class PackageTest(unittest.TestCase):
         self.assertIn("::warning::", result.stdout)
         self.assertIn("merge commit", result.stdout)
 
+    def test_sync_beta_fails_on_a_conflicting_divergence(self):
+        def setup(git, commit):
+            commit("add file", {"f.txt": "one\n"})
+            git("checkout", "-q", "-b", "beta")
+            commit("beta edit", {"f.txt": "beta\n"})
+            git("push", "-q", "origin", "beta")
+            git("checkout", "-q", "main")
+            commit("main edit", {"f.txt": "main\n"})
+
+        result, before, after, main, calls = self._sync_beta(setup, auto_merge=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error::", result.stdout)
+        self.assertIn("conflict", result.stdout)
+        self.assertNotIn("Merge it with a merge commit", result.stdout)
+        self.assertEqual(before, after)
+        self.assertEqual(len([c for c in calls if c.startswith("pr create")]), 1, calls)
+        self.assertEqual([c for c in calls if c.startswith("pr merge")], [])
+
     def test_sync_beta_reuses_an_open_pull_request(self):
         result, before, after, main, calls = self._sync_beta(self._diverge, open_pr="42\n")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -775,11 +802,39 @@ class PackageTest(unittest.TestCase):
         self.assertNotEqual(after, main)
         self.assertEqual(calls, [])
 
+    def test_sync_beta_arms_auto_merge_on_a_new_pull_request(self):
+        result, before, after, main, calls = self._sync_beta(self._diverge, auto_merge=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(before, after)
+        self.assertEqual([c for c in calls if c.startswith("pr merge")], ["pr merge 7 --auto --merge"])
+
+    def test_sync_beta_rearms_auto_merge_on_a_reused_pull_request(self):
+        result, before, after, main, calls = self._sync_beta(self._diverge, open_pr="42\n", auto_merge=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c for c in calls if c.startswith("pr create")], [])
+        self.assertEqual([c for c in calls if c.startswith("pr merge")], ["pr merge 42 --auto --merge"])
+
+    def test_sync_beta_leaves_the_pull_request_for_a_person_without_auto_merge(self):
+        result, before, after, main, calls = self._sync_beta(self._diverge)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c for c in calls if c.startswith("pr merge")], [])
+        self.assertIn("::warning::", result.stdout)
+        self.assertIn("merge commit", result.stdout)
+
+    def test_sync_beta_fails_when_auto_merge_is_refused(self):
+        result, before, after, main, calls = self._sync_beta(self._diverge, auto_merge=True, merge_fails=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error::", result.stdout)
+        self.assertIn("#7", result.stdout)
+
     def test_sync_beta_script_never_forces_or_merges(self):
         text = (ROOT / "scripts" / "sync_beta.sh").read_text()
         self.assertTrue(text.startswith("#!/usr/bin/env bash\n"))
         self.assertIn("set -euo pipefail", text)
-        self.assertNotRegex(text, r"--force|--force-with-lease|push\s+(-\w*f|\S*\s+\+)|gh pr merge|git merge(\s|$)|--auto")
+        self.assertNotRegex(text, r"--force|--force-with-lease|push\s+(-\w*f|\S*\s+\+)|git merge(\s|$)|--squash|--rebase|--admin")
+        for line in text.splitlines():
+            if "gh pr merge" in line:
+                self.assertIn("--auto --merge", line)
         self.assertTrue(os.access(ROOT / "scripts" / "sync_beta.sh", os.X_OK))
 
     def test_sync_beta_script_is_syntax_checked_in_ci(self):
@@ -1045,6 +1100,11 @@ class BetaChannelDocsTest(unittest.TestCase):
         ):
             self.assertIn(needle, text)
         self.assertNotIn("factotum@beta", text)
+
+    def test_release_docs_describe_the_auto_merging_sync(self):
+        text = self.doc("docs", "release.md")
+        for needle in ("--auto --merge", "allow auto-merge", "conflicting"):
+            self.assertIn(needle, text)
 
     def test_release_docs_describe_the_environments(self):
         text = self.doc("docs", "release.md")

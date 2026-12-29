@@ -84,9 +84,11 @@ the tap job runs once per release: from the release event when the optional
 after each push-triggered `Release` run on `main` that was not cancelled,
 `.github/workflows/sync-beta.yml` runs `scripts/sync_beta.sh`. for recovery you
 can also start it by hand (`workflow_dispatch`, **run workflow**). it works with
-the default `GITHUB_TOKEN`; a sync pull request opened with that token
-does not trigger CI, so close and reopen it, or push to it, if checks are
-needed.
+the default `GITHUB_TOKEN`, but a sync pull request opened with that token
+does not trigger CI. auto-merge is therefore armed only when the
+`RELEASE_TOKEN` secret is set (the workflow sets `SYNC_AUTO_MERGE` from it).
+without the token, close and reopen the pull request, or push to it, if
+checks are needed.
 
 the script compares `beta` with `main` and never forces anything:
 
@@ -96,8 +98,24 @@ the script compares `beta` with `main` and never forces anything:
   and does not retry.
 - `beta` ahead of `main`: nothing to do.
 - diverged: it opens a pull request with base `beta` and head `main` titled
-  `chore(beta): sync main into beta`, or reuses the one already open. merge it
-  with a **merge commit**; the next run finds `beta` ahead or equal.
+  `chore(beta): sync main into beta`, or reuses the one already open. what
+  happens next depends on whether the two branches conflict and on `RELEASE_TOKEN`:
+  - **clean merge, `RELEASE_TOKEN` set**: it runs `gh pr merge <n> --auto --merge`.
+    the pull request then merges by **merge commit** once its required checks
+    pass. this needs the repository's **allow auto-merge** setting to be on. if
+    github refuses auto-merge (for example, because that setting is off), the
+    run fails with an error that names the pull request.
+  - **clean merge, no `RELEASE_TOKEN`**: auto-merge is not armed. the run
+    passes with a warning, and a person merges the pull request with a
+    **merge commit**.
+  - **conflicting**: the run fails with an error and leaves the pull request
+    open. resolve the conflict on that pull request by hand, then merge it with
+    a **merge commit**.
+
+  the script never squashes, rebases, merges with `--admin` or force-pushes. a
+  sync merge is a push to `beta`, so the `beta` `Release` run can tag a new
+  `X.Y.Z-beta.N` when the commits it brings in are release-worthy. after the
+  merge, the next run finds `beta` ahead or equal.
 
 ## environments
 
