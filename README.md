@@ -10,20 +10,32 @@ more entry in a lookup, not a rewrite.
 
 ## Quick start
 
-**1. Install.** You need [Claude Code](https://claude.com/claude-code) 2.1.295 or
-later, Python 3 and Git.
+**1. Install.** You need:
+
+- [Claude Code](https://claude.com/claude-code) 2.1.295 or later
+- [OpenSpec](https://github.com/Fission-AI/OpenSpec), the `openspec` CLI, on Node
+  22.20 or later: `npm install -g @fission-ai/openspec@latest` (Factotum is tested
+  with OpenSpec 2.x)
+- Python 3 and Git
+
+Then install Factotum and run its setup check once:
 
 ```sh
 brew install <owner>/tap/factotum
+factotum setup
 ```
+
+`factotum setup` reports the plugins Factotum relies on and the `openspec` CLI.
+If something is missing it shows the exact commands and asks before it runs
+them. Factotum never runs `npm` itself.
 
 Once the tap is tapped, `brew install fct` works too: the tap carries an alias.
 To try prereleases, install the beta formula `factotum-beta` instead (it
 conflicts with the stable one); see [Install and update](docs/install.md) for
 switching between them. Factotum is MIT licensed.
 
-(No Homebrew? Clone the repository and run `./install.sh`; see
-[Install and update](docs/install.md).)
+(No Homebrew? Clone the repository, run `./install.sh`, then run `factotum setup`;
+see [Install and update](docs/install.md).)
 
 **2. Start a client.** A client is one body of work with its own settings, notes
 and workspace. Everything lives under `~/.factotum/clients/<client>/`; only the
@@ -49,6 +61,7 @@ factotum                  # list clients
 factotum <client>         # start the lead, continuing the last chat
 factotum <client> fresh   # start with a brand-new chat
 factotum config <client>  # every setting, its value and where it came from
+factotum setup            # check the relied-on plugins and openspec; installs missing plugins after you say yes
 fct <client>              # the same command, shorter
 ```
 

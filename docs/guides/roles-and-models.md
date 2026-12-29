@@ -98,4 +98,28 @@ A role named in `models` gets that model:
     plugins, or a note that the skill is not available. The built-in design,
     build and review roles use this for their OpenSpec, test-first and review
     skills. If those plugins are not installed, the sub-agent says so in its
-    report and follows the rest of its brief.
+    report and follows the rest of its brief. For Superpowers and sharp-edges
+    the note also says you can install them with `factotum setup`.
+
+## Pin a skill
+
+A skill reference can carry a content pin, so the group reads only the bytes
+you reviewed:
+
+```md
+{skill:sharp-edges:sharp-edges@sha256-<64 lowercase hex characters>}
+```
+
+At each launch Factotum hashes the installed skill folder: every regular file
+under `skills/<skill>/`, by path, length and bytes. Then:
+
+- The digest matches: the note is the usual "read `SKILL.md` and follow it".
+- It differs: the note says the installed copy is not the reviewed version,
+  shows the first 12 hex characters of the expected pin, and tells the group not
+  to read or use it. The group reports that and carries on.
+- No `SKILL.md` is installed: the usual "not available here" note. Superpowers
+  and sharp-edges add that you can install them with `factotum setup`.
+
+A reference without `@sha256-` is checked for presence only. A client copy of a
+role can carry its own pin. Compute a pin from a reviewed installed folder with
+the command in [Security](../security.md#security-review-skills).

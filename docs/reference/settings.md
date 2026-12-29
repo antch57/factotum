@@ -24,7 +24,7 @@ client file; "both" means either, with the client overriding the global.
 | `workspace` | client | `<workspaces>/<client>` | This client's work folder, where the lead starts. A folder that does not exist is created at launch. | `"~/code/acme"` |
 | `model` | both | `sonnet` | The lead's model. | `"opus"` |
 | `models` | both, merged per role | see below | Model per role group. | `{"security": "opus"}` |
-| `plugins` | both, merged per plugin | `{"*": false}` | Which installed plugins are on or off in the lead's session. | `{"some-plugin@market": true}` |
+| `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false}` | Which installed plugins are on or off in the lead's session. The two plugins the groups rely on are off by default. | `{"some-plugin@market": true}` |
 | `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns off Factotum's line and its note; a client's own `statusLine` is still passed through. | `false` |
 | `blocked_owners` | both, union | `[]` | GitHub owners nobody may touch. | `["blockedco"]` |
 
@@ -36,6 +36,10 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
     `sonnet`, `haiku`); Factotum does not check them. `plugins` maps plugin keys
     such as `name@marketplace` to `true` or `false`. The built-in `"*": false`
     turns every installed plugin off in the lead's session unless you name it.
+    Superpowers and sharp-edges stay `false` by default even if you set
+    `"*": true`. To turn one on, set its entry to `true` in `plugins`. A client's
+    own Claude `enabledPlugins` choice for it wins over the built-in default,
+    and a `plugins` entry in these settings wins over both.
 
     `status_line` sets a status line only when neither the client's own Claude
     settings nor your own (`~/.claude/settings.json`) have a `statusLine`
@@ -111,6 +115,8 @@ models.docs                      haiku                    built-in
 models.triage                    haiku                    built-in
 models.research                  sonnet                   built-in
 plugins.*                        false                    built-in
+plugins.superpowers@claude-plugins-official false                    built-in
+plugins.sharp-edges@trailofbits  false                    built-in
 blocked_owners                   blockedco, blockedco-sandbox, othercorp   global, acme
 ```
 

@@ -11,6 +11,7 @@ factotum                                   # list clients
 factotum <client>                          # start the lead, continuing the last chat
 factotum <client> fresh                    # start with a brand-new chat
 factotum config <client>                   # every setting, its value and its source
+factotum setup                             # check the relied-on plugins and openspec; install missing plugins on yes
 factotum client --new <name>               # create a client
 factotum client --edit <name> [file]       # edit one of a client's files
 factotum client --delete <name>            # delete a client (terminal only)
@@ -78,10 +79,61 @@ factotum client --list
     the client's workspace.
 
 Names match `[A-Za-z0-9][A-Za-z0-9._-]*` and cannot be `client`, `config`,
-`fresh`, `hook`, `hook-auto`, `help` or `version`. A client folder that is a
+`fresh`, `hook`, `hook-auto`, `help`, `setup` or `version`. A client folder that is a
 symbolic link, or outside `~/.factotum/clients/`, is refused. A wrong
 `client` form prints `usage: factotum client --new <name> | --edit <name> [file]
 | --delete <name> | --list` and exits 2.
+
+## `setup`
+
+```sh
+factotum setup
+```
+
+Checks the two plugins the groups rely on and the `openspec` CLI, and prints
+what it finds. With everything present it prints one line per plugin and runs
+nothing:
+
+```text
+superpowers: missing, used by design, build, review
+sharp-edges: missing, used by security
+openspec 2.4.1
+```
+
+When a plugin is missing, `setup` prints the exact commands it would run and
+asks:
+
+```text
+Setup would run:
+  claude plugin marketplace add trailofbits/skills
+  claude plugin install sharp-edges@trailofbits
+...
+Install now (this also enables the plugins for plain claude)? [y/N]
+```
+
+- Only `y` or `yes` installs. Anything else prints `Nothing was installed.` and exits 0.
+- A marketplace already known to Claude is not added again.
+- Each command runs as a plain argument list, with no shell. A failing command
+  stops `setup`, names it and exits with its code.
+- `claude plugin install` enables a plugin at user scope, so plain `claude`
+  sessions load it too. Factotum sessions keep the relied-on plugins off by
+  default, and the groups read them from disk.
+- `setup` never runs `npm`. A missing `openspec` gets the command
+  `npm install -g @fission-ai/openspec@latest` printed for you to run; it does
+  not change the exit code.
+- Without a terminal it prints the plan, `Setup needs a terminal; nothing was
+  installed.`, and exits 1.
+- The `sharp-edges` copy is checked against the reviewed bytes. It prints
+  `sharp-edges: verified (sha256 <12 hex>)`, or `installed copy is not the reviewed
+  version` with the command to remove it, and exits 1. See
+  [Security](../security.md#security-review-skills).
+
+Exit codes: 0 for a clean check or a declined install; 1 for a missing terminal
+with something to install, a failed install command or a plugin copy that is not
+the reviewed version; 2 when extra arguments follow `setup`.
+
+`setup` is a reserved word, so `factotum client --new setup` exits 1 and creates
+nothing. Use another name.
 
 ## `--harness`
 

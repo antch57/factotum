@@ -19,7 +19,9 @@ coordination and reports blockers and approvals back to you.
 ## How a change moves
 
 Every change is planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec)
-before anything is built. Install the `openspec` CLI separately. Then:
+before anything is built. Install the `openspec` CLI first (see
+[Prerequisites](../install.md#prerequisites)). If `openspec` is not on your `PATH`,
+the design group stops and reports it instead of writing a change by hand. Then:
 
 1. **Plan.** The design group brainstorms, then in the repository's main
    checkout runs `openspec new change <change>`, writes the proposal, specs,
