@@ -25,7 +25,7 @@ client file; "both" means either, with the client overriding the global.
 | `model` | both | `sonnet` | The lead's model. | `"opus"` |
 | `models` | both, merged per role | see below | Model per role group. | `{"security": "opus"}` |
 | `plugins` | both, merged per plugin | `{"*": false}` | Which installed plugins are on or off in the lead's session. | `{"some-plugin@market": true}` |
-| `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns it and its note off. | `false` |
+| `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns off Factotum's line and its note; a client's own `statusLine` is still passed through. | `false` |
 | `blocked_owners` | both, union | `[]` | GitHub owners nobody may touch. | `["blockedco"]` |
 
 Built-in role models: `design` `opus`; `build`, `review`, `security` and
@@ -36,6 +36,14 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
     `sonnet`, `haiku`); Factotum does not check them. `plugins` maps plugin keys
     such as `name@marketplace` to `true` or `false`. The built-in `"*": false`
     turns every installed plugin off in the lead's session unless you name it.
+
+    `status_line` sets a status line only when neither the client's own Claude
+    settings nor your own (`~/.claude/settings.json`) have a `statusLine`
+    object; a `null` or other non-object value in either file is ignored. A
+    `statusLine` in the workspace's own `.claude/settings*.json` is hidden by
+    Factotum's line, because `--settings` outranks project settings. Set
+    `statusLine` in the client's own Claude settings instead, or set
+    `status_line: false`.
 
 ## How values merge
 

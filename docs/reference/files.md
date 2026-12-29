@@ -39,11 +39,20 @@ client.
     AgentDeck installs are dropped from it. A client's own file is only read.
 
     The file also sets a status line, `factotum: <client>`, at the bottom of the
-    screen. A `statusLine` in the client's own `.claude/settings.json` is kept
-    as it is. If your own Claude Code settings (`~/.claude/settings.json`) set
-    `statusLine`, Factotum leaves yours showing and prints one `note:` line at
-    launch. `status_line: false` in a Factotum settings file turns all of this
-    off.
+    screen. A `statusLine` object in the client's own Claude settings
+    (`.claude/settings.json` in the client folder) is kept as it is. If your own
+    Claude Code settings (`~/.claude/settings.json`) set a `statusLine` object,
+    Factotum leaves yours showing and prints one `note:` line at launch. Only an
+    object counts as a status line: a `null` or other non-object `statusLine`
+    in either file is ignored.
+
+    `status_line: false` in a Factotum settings file turns off Factotum's line
+    and that note. A client's own `statusLine` is still passed through.
+
+    A `statusLine` in the workspace's own `.claude/settings*.json` is hidden by
+    Factotum's line, because `--settings` outranks project settings. To keep
+    it, set `statusLine` in the client's own Claude settings, or set
+    `status_line: false`.
 
 ## Built-ins in the install
 
