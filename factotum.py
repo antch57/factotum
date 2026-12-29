@@ -37,8 +37,13 @@ PROBE_WAIT = 20
 PROBE_POLL = 2
 PROBE_LIMIT = 25
 CONNECTOR_NAME_MAX = 24
+STATE_TTL = 45
+STATE_SHOW = 180
+LOCK_STALE = PROBE_LIMIT + 5
+STATUS_REFRESH = 10
+CONNECTORS_SHOWN = 4
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
-RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "version"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 BAR_MOD = Path(__file__).resolve().parent / "mods" / "factotum-bar"
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
@@ -410,7 +415,10 @@ def write_launch_settings(client):
         if user_status_line():
             warn_once("note: keeping your Claude Code status line; factotum: %s is not shown" % client)
         else:
-            data["statusLine"] = {"type": "command", "command": "printf '%s\\n' " + shlex.quote("factotum: " + client)}
+            command = "%s %s status-line %s 2>/dev/null || printf '%%s\\n' %s" % (
+                shlex.quote(sys.executable), shlex.quote(str(factotum_script())), shlex.quote(client),
+                shlex.quote("factotum: " + client))
+            data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
     permissions = data.get("permissions") or {}
     if not isinstance(permissions, dict) or not isinstance(permissions.get("deny") or [], list):
         raise SettingsError("%s: permissions must be an object with a deny list" % base)
@@ -532,13 +540,110 @@ def probe_states(client):
     return states
 
 
-def connector_state(client):
-    """Print the connector states as one JSON object ({} on any failure); always exit 0."""
+def bar_lines(client, names, states, columns):
+    """The status line text: the client row, then the connectors row (right-aligned to columns when it fits)."""
+    rows = ["factotum: " + client]
+    if names:
+        words = set(STATE_WORDS.values())
+        entries = []
+        for name in names:
+            word = states.get(name) if isinstance(states, dict) else None
+            entries.append(name + " " + word if word in words else name)
+        extra = len(entries) - CONNECTORS_SHOWN
+        row = "connectors: " + " · ".join(entries[:CONNECTORS_SHOWN]) + (" +%d more" % extra if extra > 0 else "")
+        width = int(columns) - 4 if columns and columns.isdigit() else 0
+        rows.append(row.rjust(width) if len(row) <= width else row)
+    return "\n".join(rows)
+
+
+def read_states(client):
+    """The cached connector states as (states, checked time); ({}, None) when missing or unreadable."""
     try:
-        states = probe_states(client)
+        saved = json.loads((home_dir() / "clients" / client / "state" / "connectors.json").read_text())
+        checked, states = saved["checked"], saved["states"]
+        if isinstance(checked, bool) or not isinstance(checked, (int, float)) or not isinstance(states, dict):
+            return {}, None
+        return {clean_connector(k): v for k, v in states.items() if isinstance(v, str)}, float(checked)
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}, None
+
+
+def status_line(client):
+    """Print the status line rows from the cache, then start a detached check when it is stale; never raise."""
+    names = []
+    if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir():
+        try:
+            names = bar_names(client)
+        except Exception:
+            names = []
+    states, checked = {}, None
+    try:
+        states, checked = read_states(client) if names else ({}, None)
     except Exception:
-        states = {}
-    print(json.dumps(states))
+        pass
+    age = time.time() - checked if checked is not None else None
+    shown = states if age is not None and 0 <= age < STATE_SHOW else {}
+    print(bar_lines(client, names, shown, os.environ.get("COLUMNS")), flush=True)
+    try:
+        if not names or (age is not None and 0 <= age < STATE_TTL):
+            return 0
+        lock = home_dir() / "clients" / client / "state" / "connectors.lock"
+        try:
+            if time.time() - lock.stat().st_mtime < LOCK_STALE:
+                return 0
+        except OSError:
+            pass
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "connector-state", client],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, close_fds=True)
+    except Exception:
+        pass
+    return 0
+
+
+def take_lock(folder):
+    """Create state/connectors.lock exclusively (an abandoned one is replaced); return its path or None."""
+    lock = folder / "connectors.lock"
+    for _ in range(2):
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            return lock
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime < LOCK_STALE:
+                    return None
+                lock.unlink()
+            except FileNotFoundError:
+                pass
+    return None
+
+
+def connector_state(client):
+    """Print the connector states as one JSON object ({} on any failure) and cache them; always exit 0."""
+    folder = home_dir() / "clients" / client / "state"
+    lock = None
+    try:
+        private_dir(folder)
+        lock = take_lock(folder)
+    except OSError:
+        pass
+    if lock is None:
+        print("{}")
+        return 0
+    try:
+        try:
+            states = probe_states(client)
+        except Exception:
+            states = {}
+        try:
+            temp = folder / ("connectors.json.%d.tmp" % os.getpid())
+            write_private(temp, json.dumps({"checked": time.time(), "states": states}))
+            os.replace(temp, folder / "connectors.json")
+        except OSError:
+            pass
+        print(json.dumps(states))
+    finally:
+        lock.unlink(missing_ok=True)
     return 0
 
 
@@ -1185,6 +1290,8 @@ def main(argv):
         return run_guard(args[1] if len(args) == 2 else None)
     if args[0] == "setup" and len(args) == 1:
         return setup_command()
+    if args[0] == "status-line" and len(args) == 2:
+        return status_line(args[1])
     if args[0] == "connector-state" and len(args) == 2:
         ok = CLIENT_NAME.match(args[1]) and (home_dir() / "clients" / args[1]).is_dir()
         return connector_state(args[1]) if ok else (print("{}") or 0)
