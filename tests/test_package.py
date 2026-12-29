@@ -1132,6 +1132,10 @@ class DocsStyleTest(unittest.TestCase):
             ("See Aliases/fct and AGENTS.md\n", "see Aliases/fct and AGENTS.md\n"),
             ("Stops With `Claude Code <x> is\nToo Old` Today\n", "stops with `Claude Code <x> is\nToo Old` today\n"),
             ("-   Four Spaces\n\n    Indented Prose\n", "-   four spaces\n\n    indented prose\n"),
+            (
+                '<div\n  class="Foo"\n  title="A > B"\n  id="Bar">Some Text\n',
+                '<div\n  class="Foo"\n  title="A > B"\n  id="Bar">some text\n',
+            ),
         ]
         for source, expected in rows:
             with self.subTest(source=source):
