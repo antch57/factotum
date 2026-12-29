@@ -8,7 +8,7 @@ How hook events are attributed to the head or a sub-agent so the sub-agent pane 
 
 ### Requirement: Claude head calls are never attributed to a sub-agent
 
-AgentDeck MUST treat a `PreToolUse` or `PostToolUse` without `agent_id` as the head's, whatever its `session_id`, and MUST NOT infer or synthesize an agent ID from the session.
+Factotum MUST treat a `PreToolUse` or `PostToolUse` without `agent_id` as the head's, whatever its `session_id`, and MUST NOT infer or synthesize an agent ID from the session.
 
 #### Scenario: Head launch after a sub-agent started is a launch
 

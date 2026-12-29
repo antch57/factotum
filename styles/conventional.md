@@ -18,7 +18,7 @@ How work is shaped in git and code. This is about conventions, not tone.
   `build`, `ci`, `perf`, `revert`.
 - Mark breaking changes with `!` in the header and/or a `BREAKING CHANGE`
   footer.
-{coauthor}
+- Keep any co-author trailer the harness adds.
 - Never amend a commit.
 
 ## Code

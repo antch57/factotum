@@ -24,10 +24,10 @@ client file; "both" means either, with the client overriding the global.
 | `workspace` | client | `<workspaces>/<client>` | This client's work folder, where the lead starts. A folder that does not exist is created at launch. | `"~/code/acme"` |
 | `model` | both | `sonnet` | The lead's model. | `"opus"` |
 | `models` | both, merged per role | see below | Model per role group. | `{"security": "opus"}` |
-| `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false}` | Which installed plugins are on or off in the lead's session. The two plugins the groups rely on are off by default. | `{"some-plugin@market": true}` |
-| `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns off Factotum's line and its note; a client's own `statusLine` is still passed through. | `false` |
-| `bar` | both | `true` | Show the Factotum bar, a row above the prompt in Claude Code with `factotum: <client>` at the left and the connectors with their state (`ok`, `reauth`, `not connected`) at the right. `false` loads neither the bar nor its `FACTOTUM_BAR` variable. | `false` |
+| `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false, "cc-plugin-you-should-know@builtin": true}` | Which installed plugins are on or off in the lead's session. The two plugins the groups rely on are off by default. The built-in you-should-know plugin is on by default. | `{"some-plugin@market": true}` |
+| `status_line` | both | `true` | Show Factotum's status line at the bottom of Claude Code: `factotum: <client>`, then a row with the client's connectors and their states (`ok`, `reauth`, `not connected`), right-aligned when the width is known. `false` turns off both rows and Factotum's note; a client's own `statusLine` is still passed through. | `false` |
 | `blocked_owners` | both, union | `[]` | GitHub owners nobody may touch. | `["blockedco"]` |
+| `guard_allow` | both, union | `[]` | Connector tools the [outward guard](../concepts/outward-guard.md) lets through without asking. Each starts with `mcp__`; `*` matches anything. | `["mcp__memory__save"]` |
 
 Built-in role models: `design` `opus`; `build`, `review`, `security` and
 `research` `sonnet`; `docs` and `triage` `haiku`.
@@ -41,6 +41,13 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
     `"*": true`. To turn one on, set its entry to `true` in `plugins`. A client's
     own Claude `enabledPlugins` choice for it wins over the built-in default,
     and a `plugins` entry in these settings wins over both.
+    `cc-plugin-you-should-know@builtin` is `true` by default, so it is on in the
+    lead's session with no install. A named entry beats `"*"`, so `"*": false`
+    leaves it on. To turn it off, set `"cc-plugin-you-should-know@builtin": false`
+    in `plugins`. `/plugin disable` inside a Factotum session lasts only that
+    session, because the next launch writes the setting again. Factotum writes
+    this only into the launch settings it generates for each session; it never
+    writes `~/.claude/settings.json` or the client's `.claude/settings.json`.
 
     `status_line` sets a status line only when neither the client's own Claude
     settings nor your own (`~/.claude/settings.json`) have a `statusLine`
@@ -50,24 +57,20 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
     `statusLine` in the client's own Claude settings instead, or set
     `status_line: false`.
 
-    `bar` adds `--plugin-dir` for the bar's mod and sets `FACTOTUM_BAR` for the
-    session. The bar needs Claude Code mods (2.1.287 or later; Factotum already
-    requires 2.1.295). Claude Code's own switches that turn off hooks or mods,
-    such as `disableAllHooks` or a managed policy that allows only managed mods,
-    also stop the bar. The status line still names the client. See
-    [Harnesses](../harness.md).
+    The second row of the status line, with the connectors and their states, is
+    under this same switch. See [Harnesses](../harness.md).
 
-    To turn the bar off for one client, set `bar` to `false` in that client's
-    settings; to turn it off everywhere, set it in the global settings. The bar
-    is gone at the next launch.
+    To turn the status line off for one client, set `status_line` to `false` in
+    that client's settings; to turn it off everywhere, set it in the global
+    settings. An old `bar` key is ignored and prints the unknown-key warning once.
 
 ## How values merge
 
-- `harness`, `workspaces`, `workspace`, `model`, `status_line` and `bar` take the nearest value.
+- `harness`, `workspaces`, `workspace`, `model` and `status_line` take the nearest value.
 - `models` and `plugins` merge entry by entry, the nearest value winning per
   entry.
-- `blocked_owners` is the union of both lists. A client file can add names but
-  never remove one. A lone string counts as a one-name list.
+- `blocked_owners` and `guard_allow` are the union of both lists. A client file
+  can add entries but never remove one. A lone string counts as a one-name list.
 
 ## Mistakes and what happens
 
@@ -79,8 +82,8 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
 | `models` or `plugins` that is not an object | The command stops with exit 1. |
 | `--harness <name>` or `harness` other than `claude` | Stops with `invalid harness <value> from <source>: expected claude`. |
 | `status_line` that is not `true` or `false` | The command stops with exit 1. |
-| `bar` that is not `true` or `false` | The command stops with exit 1 and one line ending `bar must be true or false`. |
 | `blocked_owners` that is not a string or a list of strings | The deny hook denies every call and says why; fix the file. |
+| `guard_allow` with an entry that does not start with `mcp__` | The command stops with exit 1, and the hook denies every call until the file is fixed. |
 
 ## Example files
 
@@ -120,7 +123,6 @@ workspaces                       ~/code/clients           global
 workspace                        ~/code/acme              acme
 model                            sonnet                   global
 status_line                      true                     built-in
-bar                              true                     built-in
 models.design                    opus                     built-in
 models.build                     sonnet                   built-in
 models.review                    sonnet                   built-in
@@ -131,7 +133,9 @@ models.research                  sonnet                   built-in
 plugins.*                        false                    built-in
 plugins.superpowers@claude-plugins-official false         built-in
 plugins.sharp-edges@trailofbits  false                    built-in
+plugins.cc-plugin-you-should-know@builtin true                     built-in
 blocked_owners                   blockedco, blockedco-sandbox, othercorp   global, acme
+guard_allow                                               built-in
 ```
 
 Next: [guides for blocked owners](../guides/blocked-owners.md) and

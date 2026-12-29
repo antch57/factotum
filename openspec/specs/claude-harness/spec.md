@@ -2,7 +2,7 @@
 
 ## Purpose
 
-AgentDeck runs on Claude Code only. This capability covers how the head launches, how the `harness` setting is validated, which settings and flags are retired, and how the old Copilot hook file is cleaned up.
+Factotum runs on Claude Code only. This capability covers how the head launches, how the `harness` setting is validated, which settings and flags are retired, and how the old Copilot hook file is cleaned up.
 
 ## Requirements
 
@@ -13,44 +13,38 @@ The `harness` setting and its `--harness` flag MUST stay in the settings schema,
 #### Scenario: The default is claude
 
 - **GIVEN** a client `acme` and no file or flag that sets `harness`
-- **WHEN** `agentdeck.py config acme` runs
+- **WHEN** `factotum.py config acme` runs
 - **THEN** it exits 0 and the `harness` row shows `claude` with source `built-in`.
 
 #### Scenario: claude is accepted from a flag
 
 - **GIVEN** a client `acme`
-- **WHEN** `agentdeck.py --harness claude config acme` runs
+- **WHEN** `factotum.py --harness claude config acme` runs
 - **THEN** it exits 0 and the `harness` row shows `claude` with source `--harness`.
 
 #### Scenario: Another harness from a flag is refused
 
 - **GIVEN** a client `acme`
-- **WHEN** `agentdeck.py --harness copilot config acme` runs
+- **WHEN** `factotum.py --harness copilot config acme` runs
 - **THEN** it exits 1
 - **AND** stderr has the line `invalid harness copilot from --harness: expected claude` and no `Traceback`.
 
 #### Scenario: Another harness from a settings file is refused
 
 - **GIVEN** client `acme`'s profile sets `"harness": "copilot"`
-- **WHEN** `agentdeck.py config acme` runs
+- **WHEN** `factotum.py config acme` runs
 - **THEN** it exits 1
 - **AND** stderr has one line starting `invalid harness copilot from acme profile` and ending `expected claude`.
 
 #### Scenario: The harness command prints the harness
 
 - **GIVEN** a client `acme`
-- **WHEN** `agentdeck.py harness acme` runs
+- **WHEN** `factotum.py harness acme` runs
 - **THEN** it prints `claude` and exits 0.
-
-#### Scenario: The launcher refuses another harness
-
-- **GIVEN** the stub `tmux` used by the launcher tests, with no session running
-- **WHEN** `bin/agentdeck acme --harness copilot` runs
-- **THEN** it exits non-zero, its output names `expected claude`, and the stub log has no `new-session` call.
 
 ### Requirement: The head launches on Claude Code
 
-The head of every client MUST start with the `claude` command. AgentDeck MUST NOT write Copilot agent files or touch a Copilot home, except to remove its own old hook file (see "The old Copilot hook file is removed").
+The head of every client MUST start with the `claude` command. Factotum MUST NOT write Copilot agent files or touch a Copilot home, except to remove its own old hook file (see "The old Copilot hook file is removed").
 
 #### Scenario: The launch command is Claude's
 
@@ -65,23 +59,15 @@ The head of every client MUST start with the `claude` command. AgentDeck MUST NO
 - **WHEN** the head command for `acme` is built
 - **THEN** its first word is `claude` and it does not contain `my-ai`.
 
-#### Scenario: No Copilot files are written
-
-- **GIVEN** `COPILOT_HOME` points at an empty temporary folder and client `acme` has no profile
-- **WHEN** `agentdeck.py init acme` runs and the head command for `acme` is built
-- **THEN** the `COPILOT_HOME` folder is still empty
-- **AND** `acme`'s state folder has no `copilot` folder, and its workspace has no `.github/copilot` folder
-- **AND** `acme`'s profile has `.claude/settings.json`, and its `agentdeck.settings.json` has no `harness` key.
-
 ### Requirement: The Copilot entry points are gone
 
-`agentdeck.py install-hooks` MUST NOT be a command. `install.sh` MUST NOT install a Copilot hook, and the `agentdeck` launcher MUST NOT record a harness in tmux.
+`factotum.py install-hooks` MUST NOT be a command. `install.sh` MUST NOT install a Copilot hook.
 
 #### Scenario: install-hooks is not a command
 
 - **GIVEN** `COPILOT_HOME` points at an empty temporary folder
-- **WHEN** `agentdeck.py install-hooks` runs
-- **THEN** it exits 1 and prints the help text
+- **WHEN** `factotum.py install-hooks` runs
+- **THEN** it exits 1
 - **AND** stderr has no `Traceback`
 - **AND** the `COPILOT_HOME` folder is still empty.
 
@@ -89,13 +75,6 @@ The head of every client MUST start with the `claude` command. AgentDeck MUST NO
 
 - **WHEN** `install.sh` is read
 - **THEN** it does not contain `install-hooks`, and it runs no `copilot` command.
-
-#### Scenario: The launcher records no harness
-
-- **GIVEN** the stub `tmux` used by the launcher tests, with no session running
-- **WHEN** `bin/agentdeck acme` runs
-- **THEN** the stub log has a `new-session` call
-- **AND** no logged call names `@agentdeck_harness`.
 
 ### Requirement: The old Copilot hook file is removed
 
@@ -131,70 +110,39 @@ The head of every client MUST start with the `claude` command. AgentDeck MUST NO
 - **WHEN** `bash uninstall.sh --prefix <temp bin>` runs
 - **THEN** it exits 0 and the `COPILOT_HOME` folder is still empty.
 
-### Requirement: The launcher removes the old Copilot hook file
-
-Homebrew upgrades never run `install.sh`, so the `agentdeck` launcher MUST run the same guarded removal at startup, before it creates the tmux session. It prints `Removed old Copilot hook: <path>` only when it deletes, and is silent otherwise.
-
-#### Scenario: The launcher removes AgentDeck's Copilot hook file
-
-- **GIVEN** a temporary `COPILOT_HOME/hooks/agentdeck.json` holding an AgentDeck hook command, and another file beside it
-- **WHEN** `agentdeck <client> fresh` runs with a stub `tmux`
-- **THEN** the hook file is gone, stdout names the removed path once, and the other file is unchanged.
-
-#### Scenario: The launcher keeps a foreign or symlinked hook file
-
-- **GIVEN** an `agentdeck.json` that is not AgentDeck's, or a symlink to an AgentDeck hook file
-- **WHEN** the launcher runs
-- **THEN** the file is unchanged and nothing is printed about it.
-
 ### Requirement: Hook payloads are read in Claude Code's shape
 
-The hook MUST read Claude Code's snake_case payload fields (`hook_event_name`, `tool_name`, `tool_input`, `agent_id`, `agent_type`, `session_id`). It MUST NOT translate Copilot envelopes (`toolCalls`, `toolName`, `toolArgs`) or camelCase top-level keys, and MUST NOT map an `agentdeck-<group>` agent name to a group.
+The hook MUST read Claude Code's snake_case payload fields (`hook_event_name`, `tool_name`, `tool_input`, `agent_id`, `agent_type`, `session_id`). It MUST NOT translate Copilot envelopes (`toolCalls`, `toolName`, `toolArgs`) or camelCase top-level keys.
 
 #### Scenario: A Copilot envelope is not translated
 
 - **GIVEN** a client `acme` with an empty event log
-- **WHEN** `agentdeck.py hook acme` reads `{"hookEventName": "preToolUse", "toolName": "bash", "toolArgs": "{\"command\": \"pytest\"}", "sessionId": "s1"}`
+- **WHEN** `factotum.py hook acme` reads `{"hookEventName": "preToolUse", "toolName": "bash", "toolArgs": "{\"command\": \"pytest\"}", "sessionId": "s1"}`
 - **THEN** it exits 0 and prints nothing
 - **AND** the event log is still empty.
 
-#### Scenario: hook-auto ignores a trailing --copilot
-
-- **GIVEN** a client `acme` whose workspace contains the payload's `cwd`, and an empty event log
-- **AND** a Claude head payload: `PreToolUse` for `Agent`, `session_id` `S`, no `agent_id`, `subagent_type` `build` and the prompt `subagent: delta / repo: api / change: c / task 1: a`
-- **WHEN** it is sent through `agentdeck.py hook-auto --copilot`
-- **THEN** the output is the same as through `agentdeck.py hook-auto` with a fresh log
-- **AND** the event log has one `launch` event, and no event has an `agent` or `parent` of the form `copilot-N`.
-
-#### Scenario: An agentdeck-group name is not a role
-
-- **GIVEN** a client `acme`
-- **WHEN** the head sends an `Agent` `PreToolUse` with no `agent_id`, no `subagent_type`, `agent_type` `agentdeck-build`, and the prompt `subagent: delta / repo: api / change: c / task 1: a`
-- **THEN** the hook returns `permissionDecision` `deny`
-- **AND** the reason says to set `subagent_type` to one of the groups, and does not contain `agentdeck-build`.
-
 ### Requirement: Sub-agent identity comes only from Claude's agent ids
 
-A sub-agent MUST be identified only by the `agent_id` in the payload, or by an agent id nested in a tool response (such as the `Agent` tool's `agentId`). AgentDeck MUST NOT derive an agent from a session id or synthesize a `copilot-N` id. A `SubagentStart` or `SubagentStop` with no agent id MUST be ignored.
+A sub-agent MUST be identified only by the `agent_id` in the payload, or by an agent id nested in a tool response (such as the `Agent` tool's `agentId`). Factotum MUST NOT derive an agent from a session id or synthesize a `copilot-N` id. A `SubagentStart` or `SubagentStop` with no agent id MUST be ignored.
 
 #### Scenario: An identifier-less start is ignored
 
 - **GIVEN** a client `acme` with one `launch` event in its log
-- **WHEN** `agentdeck.py hook acme` reads a `SubagentStart` payload with `hook_event_name`, `session_id` and `agent_type` `build` but no agent id anywhere in it
+- **WHEN** `factotum.py hook acme` reads a `SubagentStart` payload with `hook_event_name`, `session_id` and `agent_type` `build` but no agent id anywhere in it
 - **THEN** it prints nothing
 - **AND** the event log still holds only the `launch` event.
 
 #### Scenario: An identifier-less stop is ignored
 
 - **GIVEN** a client `acme` whose only running sub-agent is `x1` (its `SubagentStart` with `agent_id` `x1` was handled)
-- **WHEN** `agentdeck.py hook acme` reads a `SubagentStop` payload with `hook_event_name`, `session_id` and a `last_assistant_message`, but no agent id anywhere in it
+- **WHEN** `factotum.py hook acme` reads a `SubagentStop` payload with `hook_event_name`, `session_id` and a `last_assistant_message`, but no agent id anywhere in it
 - **THEN** it prints nothing
 - **AND** no `stop` event is appended, and `x1`'s row is still running.
 
 #### Scenario: A nested agent id in the Agent tool response is still read
 
 - **GIVEN** a client `acme` whose head launched `subagent: delta / repo: api / change: c / task 1: a`
-- **WHEN** `agentdeck.py hook acme` reads the head's `PostToolUse` for `Agent`, with no top-level `agent_id` and a `tool_response` holding `{"agentId": "x1"}`
+- **WHEN** `factotum.py hook acme` reads the head's `PostToolUse` for `Agent`, with no top-level `agent_id` and a `tool_response` holding `{"agentId": "x1"}`
 - **THEN** a `bind` event with `agent` `x1` and an empty `parent` is appended.
 
 ### Requirement: Plugins resolve from Claude's plugin folder
@@ -243,8 +191,8 @@ The package version MUST live in a root `VERSION` file: one line, `MAJOR.MINOR.P
 
 #### Scenario: The version prints from VERSION
 
-- **WHEN** `agentdeck.py --version` runs
-- **THEN** it prints `AgentDeck <version>`, where `<version>` is the content of `VERSION` without its newline.
+- **WHEN** `factotum.py --version` runs
+- **THEN** it prints `Factotum <version>`, where `<version>` is the content of `VERSION` without its newline.
 
 #### Scenario: The release tooling uses the three version files
 
@@ -267,4 +215,4 @@ The package version MUST live in a root `VERSION` file: one line, `MAJOR.MINOR.P
 #### Scenario: The release archive carries VERSION
 
 - **WHEN** `scripts/package.py` builds the release archives
-- **THEN** both the tarball and the zip contain `agentdeck-<version>/VERSION`.
+- **THEN** both the tarball and the zip contain `factotum-<version>/VERSION`.

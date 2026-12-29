@@ -30,11 +30,15 @@ determined actor.
 
 Factotum does not replace the harness's own permission prompts. They are your
 second line of defense: they ask before commands run or files change, and you
-can tighten or loosen them per client in the harness's settings. The lead is
-also instructed to stop and ask before anything outside the machine or hard to
-undo: pushing, merging, deploying, migrations, deleting data or touching a real
-external system. That rule is in a prompt, so treat it as a strong default and
-not as a guarantee.
+can tighten or loosen them per client in the harness's settings.
+
+## The outward guard
+
+The lead and the sub-agents are told not to push, deploy, migrate or change a real
+external system without your yes. [The outward guard](concepts/outward-guard.md)
+backs that up in the hook: such a call by a sub-agent is denied, and one by the lead
+makes the harness ask you. It knows common commands and reads connector tool names,
+so treat it as a seatbelt too, not as a boundary.
 
 ## What `client --delete` protects
 

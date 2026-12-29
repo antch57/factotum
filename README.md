@@ -21,7 +21,7 @@ more entry in a lookup, not a rewrite.
 Then install Factotum and run its setup check once:
 
 ```sh
-brew install <owner>/tap/factotum
+brew install antch57/tap/factotum
 factotum setup
 ```
 
@@ -116,7 +116,7 @@ first given.
 ## Learn more
 
 The full docs site is published on GitHub Pages at
-`https://<owner>.github.io/<repo>/`. The pages below are the same files.
+`https://antch57.github.io/factotum/`. The pages below are the same files.
 
 - [Getting started](docs/getting-started.md) and [Install and update](docs/install.md)
 - Concepts: [clients](docs/concepts/clients.md), [the lead and its roles](docs/concepts/lead-and-roles.md),

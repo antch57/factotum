@@ -5,10 +5,13 @@ import json
 import os
 import pty
 import re
+import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -66,6 +69,8 @@ class ClientConfigTests(CoreTestCase):
         self.assertEqual(self.row(result, "status_line").split(), ["status_line", "true", "built-in"])
         for key in ("plugins.superpowers@claude-plugins-official", "plugins.sharp-edges@trailofbits"):
             self.assertEqual(self.row(result, key).split(), [key, "false", "built-in"])
+        key = "plugins.cc-plugin-you-should-know@builtin"
+        self.assertEqual(self.row(result, key).split(), [key, "true", "built-in"])
 
     def test_config_shows_status_line_from_client(self):
         self.write_client("acme", {"status_line": False})
@@ -194,6 +199,18 @@ class AgentsJsonTests(CoreTestCase):
     def test_built_in_roles(self):
         self.assertEqual(sorted(self.agents()),
                          ["build", "design", "docs", "research", "review", "security", "triage"])
+
+    def test_prompts_carry_the_trailer_line_and_no_unfilled_placeholder(self):
+        spec = importlib.util.spec_from_file_location("factotum_prompts", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            prompts = {role: agent["prompt"] for role, agent in json.loads(module.agents_json("acme")).items()}
+            prompts["lead"] = module.lead_prompt("acme")
+        for role, prompt in prompts.items():
+            with self.subTest(role=role):
+                self.assertIn("Keep any co-author trailer the harness adds.", prompt)
+                self.assertNotRegex(prompt, r"\{(coauthor|client|skill:)")
 
     def test_client_role_override_with_model_setting(self):
         roles = self.home / ".factotum" / "clients" / "acme" / "roles"
@@ -567,10 +584,114 @@ class GuardHardeningTests(CoreTestCase):
             self.assertEqual(result.stdout, "", text)
 
 
+class OutwardGuardTests(CoreTestCase):
+    """Sub-agents are refused outward or hard-to-undo calls; the lead gets a prompt the user must answer."""
+
+    def decide(self, tool, tool_input=None, sub=True, command=("hook", "acme")):
+        payload = {"tool_name": tool, "tool_input": tool_input or {}, "cwd": str(self.home)}
+        if sub:
+            payload["agent_id"] = "agent-1"
+        env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
+        done = subprocess.run([sys.executable, str(SCRIPT), *command], input=json.dumps(payload),
+                              capture_output=True, text=True, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] if done.stdout else None
+
+    def reason(self, command):
+        spec = importlib.util.spec_from_file_location("factotum_guard", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.shell_reason(command)
+
+    def test_sub_agent_is_denied_and_the_lead_must_ask(self):
+        for tool, tool_input in (("Bash", {"command": "git push origin feat/x"}),
+                                 ("mcp__jira__createJiraIssue", {}),
+                                 ("mcp__slack__slack_send_message", {}),
+                                 ("Bash", {"command": "aws s3 rm s3://bucket/key"})):
+            with self.subTest(tool=tool, tool_input=tool_input):
+                self.assertEqual(self.decide(tool, tool_input), "deny")
+                self.assertEqual(self.decide(tool, tool_input, sub=False), "ask")
+
+    def test_a_blocked_owner_is_denied_for_the_lead_too(self):
+        self.write_client("acme", {"blocked_owners": ["blockedco"]})
+        push = {"command": "git push git@github.com:blockedco/x.git"}
+        self.assertEqual(self.decide("Bash", push, sub=False), "deny")
+
+    def test_connector_reads_pass_and_unclear_names_do_not(self):
+        for tool in ("mcp__jira__getJiraIssue", "mcp__slack__slack_read_channel", "mcp__db__list_tables",
+                     "mcp__jira__executeRead", "Read"):
+            with self.subTest(tool=tool):
+                self.assertIsNone(self.decide(tool))
+        for tool in ("mcp__x__frobnicate", "mcp__db__execute_sql", "mcp__x__get_or_create_user"):
+            with self.subTest(tool=tool):
+                self.assertEqual(self.decide(tool), "deny")
+
+    def test_guard_allow_lets_named_connector_tools_through(self):
+        self.write_global({"guard_allow": "mcp__memory__save"})
+        self.write_client("acme", {"guard_allow": ["mcp__notes__*"]})
+        for tool in ("mcp__memory__save", "mcp__notes__create_note"):
+            self.assertIsNone(self.decide(tool, sub=False))
+        self.assertEqual(self.decide("mcp__memory__delete", sub=False), "ask")
+        line = self.row(self.run_core("config", "acme"), "guard_allow")
+        self.assertIn("mcp__memory__save, mcp__notes__*", line)
+
+    def test_guard_allow_takes_connector_tools_only(self):
+        for bad in (["Bash"], ["*"], {"a": 1}):
+            with self.subTest(bad=bad):
+                self.write_client("acme", {"guard_allow": bad})
+                self.assertEqual(self.run_core("config", "acme").returncode, 1)
+                self.assertEqual(self.decide("Read", sub=False), "deny")
+
+    def test_the_plugin_hook_checks_blocked_owners_only(self):
+        self.assertIsNone(self.decide("Bash", {"command": "git push"}, command=("hook-auto",)))
+
+    def test_outward_shell_commands_are_caught(self):
+        for command in (
+                "git push", "git -C '/a b/c' push origin x", "git -c a.b=c --git-dir=/x push", "git lfs push origin",
+                "cd /x && git push", "git status;git push", "true\ngit push", "FOO=1 git push", "/usr/bin/git push",
+                "env A=1 git push", "sudo -u me git push", "timeout 5 git push", "echo x | xargs -n 1 git push",
+                "bash -lc 'git push'", "eval \"git push\"", "echo \"$(git push)\"", "echo `git push`", "(git push)",
+                "for r in a b; do git push; done", "if true; then git push; fi", "git push # it's fine",
+                "bash <<'EOF'\ngit push\nEOF", "git \\\n push",
+                "gh pr create --fill", "gh pr merge 3", "gh -R a/b pr comment 3", "gh api repos/a/b -X POST",
+                "gh api repos/a/b -XPATCH", "gh api repos/a/b -f title=x", "gh api repos/a/b --method=DELETE",
+                "glab mr create", "aws --profile p s3 cp a s3://b/c", "aws ec2 terminate-instances",
+                "curl -X POST https://x.io", "curl -sXDELETE https://x.io", "curl -d a=b https://x.io",
+                "curl --json '{}' https://x.io", "curl -T f https://x.io", "wget --post-data=a https://x.io",
+                "curl -d a http://localhost:1 https://x.io",
+                "docker exec app npm install", "docker compose exec app php artisan migrate", "yarn --frozen-lockfile",
+                "npm install", "npm ci", "yarn", "pnpm add x", "pip3 install x", "python3 -m pip install x",
+                "uv pip install x", "brew upgrade", "npm publish", "docker push x", "kubectl -n a apply -f x",
+                "terraform -chdir=x apply", "helm upgrade a b", "npx prisma migrate deploy", "php artisan migrate",
+                "python manage.py migrate", "bin/rails db:migrate", "alembic upgrade head",
+                "git branch -D x", "git worktree remove x", "git reset --hard HEAD~1", "git clean -fd"):
+            with self.subTest(command=command):
+                self.assertIsNotNone(self.reason(command))
+
+    def test_local_and_read_only_shell_commands_pass(self):
+        for command in (
+                "ls -la", "git status", "git commit -m 'fix: retry the push'", "git stash push", "git log --grep push",
+                "git fetch && git rebase origin/main", "git worktree add -b x y", "git branch --list", "git reset x",
+                "git clean -n", "grep -rn 'git push' docs", "echo git push",
+                "cat > notes.md <<'EOF'\ngit push\nit's done\nEOF",
+                "git commit -m \"$(cat <<'EOF'\nfix: x\n\ngit push isn't run here\nEOF\n)\"",
+                "gh pr view 3", "gh pr -R a/b checks 3", "gh run view 1 --log", "gh api repos/a/b", "gh auth status",
+                "gh api -X GET search/issues -f q=x", "gh search prs x", "glab mr list", "gh --version",
+                "aws --profile p --region us-east-1 s3 ls", "aws ec2 describe-instances", "aws sts get-caller-identity",
+                "aws logs filter-log-events", "aws sso login",
+                "curl https://x.io", "curl -sSL -H 'X-Post: 1' https://x.io", "curl -G -d q=a https://x.io",
+                "curl -X POST -d a=b http://localhost:8080/x", "curl -d a=b 127.0.0.1:80",
+                "npm test", "npm run build", "pip list", "brew list", "kubectl get pods", "terraform plan",
+                "docker build .", "docker compose up -d", "command -v yarn", "yarn --version", "yarn test",
+                "python3 manage.py test", "vim migrate.md", "# don't\nls"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.reason(command))
+
+
 class WrongTypeTests(CoreTestCase):
     def test_wrong_typed_settings_give_one_line_errors(self):
         for data in ({"harness": 5}, {"workspace": ["x"]}, {"blocked_owners": {"a": 1}}, {"model": 3},
-                     {"status_line": "no"}, {"status_line": 0}, {"bar": "no"}):
+                     {"status_line": "no"}, {"status_line": 0}):
             self.write_client("acme", data)
             result = self.run_core("config", "acme")
             self.assertEqual(result.returncode, 1, data)
@@ -578,16 +699,22 @@ class WrongTypeTests(CoreTestCase):
             self.assertEqual(len(result.stderr.strip().splitlines()), 1, result.stderr)
 
     def test_wrong_typed_status_line_says_true_or_false(self):
-        for key in ("status_line", "bar"):
-            self.write_client("acme", {key: "no"})
-            result = self.run_core("config", "acme")
-            self.assertEqual(result.returncode, 1)
-            self.assertTrue(result.stderr.strip().endswith("%s must be true or false" % key), result.stderr)
+        self.write_client("acme", {"status_line": "no"})
+        result = self.run_core("config", "acme")
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stderr.strip().endswith("status_line must be true or false"), result.stderr)
 
     def test_unknown_key_warns_once(self):
         self.write_client("acme", {"autopilot": True})
         result = self.run_core("config", "acme")
         self.assertEqual(result.stderr.count("autopilot"), 1, result.stderr)
+        with self.subTest("bar"):
+            self.write_client("acme", {"bar": False})
+            result = self.run_core("config", "acme")
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(len(result.stderr.strip().splitlines()), 1, result.stderr)
+            self.assertTrue(result.stderr.strip().endswith("ignoring unknown key bar"), result.stderr)
+            self.assertFalse([l for l in result.stdout.splitlines() if l.startswith("bar ")])
 
     def test_config_and_hook_check_the_client_name(self):
         result = self.run_core("config", "../evil")
@@ -823,6 +950,26 @@ class LaunchTests(CoreTestCase):
         data, _, _ = self.launch_settings(claude={"enabledPlugins": {"superpowers@claude-plugins-official": True}})
         self.assertIs(data["enabledPlugins"]["superpowers@claude-plugins-official"], True)
         self.assertIs(data["enabledPlugins"]["sharp-edges@trailofbits"], False)
+        key = "cc-plugin-you-should-know@builtin"
+        self.write_global({})
+        data, _, _ = self.launch_settings(claude={"theme": "dark"}, user={"theme": "dark"})
+        self.assertIs(data["enabledPlugins"][key], True)
+        for path in (self.home / ".factotum" / "clients" / "acme" / ".claude" / "settings.json",
+                     self.home / ".claude" / "settings.json"):
+            self.assertEqual(json.loads(path.read_text()), {"theme": "dark"})
+        self.write_global({"plugins": {"*": False}})
+        data, _, _ = self.launch_settings()
+        self.assertIs(data["enabledPlugins"][key], True)
+        self.write_global({})
+        data, _, _ = self.launch_settings(claude={"enabledPlugins": {key: False}})
+        self.assertIs(data["enabledPlugins"][key], False)
+        self.write_global({"plugins": {key: True}})
+        data, _, _ = self.launch_settings()
+        self.assertIs(data["enabledPlugins"][key], True)
+        self.write_global({})
+        self.make_client("acme", {"plugins": {key: False}})
+        data, _, _ = self.launch_settings(claude={})
+        self.assertIs(data["enabledPlugins"][key], False)
 
     def launch_settings(self, client="acme", user=None, claude=None):
         """Write launch settings with a temp HOME; return (data, stderr text, module)."""
@@ -851,6 +998,7 @@ class LaunchTests(CoreTestCase):
         self.make_client("acme")
         data, _, _ = self.launch_settings()
         self.assertEqual(data["statusLine"]["type"], "command")
+        self.assertEqual(data["statusLine"]["refreshInterval"], 10)
         done = self.run_status(data, '{"model": {"display_name": "Opus"}}')
         self.assertEqual((done.stdout, done.returncode), ("factotum: acme\n", 0))
 
@@ -863,7 +1011,10 @@ class LaunchTests(CoreTestCase):
     def test_status_line_command_needs_nothing_from_factotum(self):
         self.make_client("acme")
         data, _, _ = self.launch_settings()
-        done = self.run_status(data, env={"PATH": "/usr/bin:/bin", "HOME": ""})
+        command = data["statusLine"]["command"].replace(shlex.quote(sys.executable), "/nowhere/python")
+        self.assertIn("/nowhere/python", command)
+        done = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True,
+                              env={"PATH": "/nowhere", "HOME": ""})
         self.assertEqual((done.stdout, done.returncode), ("factotum: acme\n", 0))
 
     def test_unreadable_user_settings_do_not_stop_the_launch(self):
@@ -1034,6 +1185,12 @@ for line in sys.stdin:
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out), {"jira": "ok", "datadog": "reauth", "github": "not connected"})
         self.assertNotIn("s3cret", out)
+        cache = client / "state" / "connectors.json"
+        self.assertEqual(stat.S_IMODE(cache.stat().st_mode), 0o600)
+        saved = json.loads(cache.read_text())
+        self.assertEqual(saved["states"], json.loads(out))
+        self.assertLess(abs(saved["checked"] - time.time()), 5)
+        self.assertNotIn("s3cret", cache.read_text())
 
     def test_the_check_is_quiet(self):
         client = self.make_client("acme")
@@ -1057,6 +1214,7 @@ for line in sys.stdin:
         pid = int((stub / "pid").read_text())
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
+        self.assertEqual(json.loads((client / "state" / "connectors.json").read_text())["states"], {})
         with self.subTest("missing claude"):
             (stub / "claude").unlink()
             self.assertEqual(self.state(stub), (0, "{}\n"))
@@ -1067,18 +1225,96 @@ for line in sys.stdin:
         self.assertEqual(self.state(stub), (0, "{}\n"))
         self.assertFalse((stub / "argv.json").exists())
 
+    def test_bar_lines_format_the_rows(self):
+        module = self.load()
+        many = ["a", "b", "c", "d", "e", "f"]
+        rows = [
+            ("states", ["jira", "datadog", "github"], {"jira": "ok", "datadog": "reauth", "github": "not connected"},
+             None, "factotum: acme\nconnectors: jira ok · datadog reauth · github not connected"),
+            ("more than four", many, {}, None, "factotum: acme\nconnectors: a · b · c · d +2 more"),
+            ("unknown state", ["jira", "slack"], {"jira": "ok", "slack": "exploded"}, None,
+             "factotum: acme\nconnectors: jira ok · slack"),
+            ("no connectors", [], {"jira": "ok"}, "80", "factotum: acme"),
+            ("odd cached name", ["jira"], {"jira": "ok", "PWNED": "ok"}, None, "factotum: acme\nconnectors: jira ok"),
+            ("right-aligned", ["jira"], {"jira": "ok"}, "80",
+             "factotum: acme\n" + "connectors: jira ok".rjust(76)),
+            ("too narrow", ["jira"], {"jira": "ok"}, "20", "factotum: acme\nconnectors: jira ok"),
+            ("bad width", ["jira"], {"jira": "ok"}, "wide", "factotum: acme\nconnectors: jira ok"),
+        ]
+        for label, names, states, columns, want in rows:
+            with self.subTest(label):
+                self.assertEqual(module.bar_lines("acme", names, states, columns), want)
+
+    def test_status_line_reads_the_cache_and_refreshes_when_stale(self):
+        client = self.make_client("acme")
+        module = self.load()
+        self.mcp(client, {"jira": {"url": "https://x/?t=s3cret", "headers": {"A": "s3cret"}, "env": {"K": "s3cret"}}})
+        folder = client / "state"
+        folder.mkdir(exist_ok=True)
+        cache, lock = folder / "connectors.json", folder / "connectors.lock"
+        both, names = "factotum: acme\nconnectors: jira ok\n", "factotum: acme\nconnectors: jira\n"
+        good = {"jira": "ok"}
+        rows = [
+            ("fresh", {"checked": -10, "states": good}, False, both, 0),
+            ("stale", {"checked": -60, "states": good}, False, both, 1),
+            ("too old", {"checked": -200, "states": good}, False, names, 1),
+            ("missing", None, False, names, 1),
+            ("not json", "not json", False, names, 1),
+            ("wrong types", '{"checked": "soon", "states": []}', False, names, 1),
+            ("check running", {"checked": -60, "states": good}, True, both, 0),
+        ]
+        for label, saved, locked, want, spawns in rows:
+            with self.subTest(label):
+                cache.unlink(missing_ok=True)
+                lock.unlink(missing_ok=True)
+                if isinstance(saved, dict):
+                    saved = json.dumps(dict(saved, checked=time.time() + saved["checked"]))
+                if saved is not None:
+                    cache.write_text(saved)
+                if locked:
+                    lock.write_text("")
+                out = io.StringIO()
+                with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                        mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
+                    code = module.main(["status-line", "acme"])
+                self.assertEqual((code, out.getvalue()), (0, want))
+                self.assertNotIn("s3cret", out.getvalue())
+                self.assertEqual(popen.call_count, spawns)
+                if spawns:
+                    argv, kwargs = popen.call_args[0][0], popen.call_args[1]
+                    self.assertEqual(argv[-2:], ["connector-state", "acme"])
+                    self.assertIs(kwargs["start_new_session"], True)
+        with self.subTest("no connectors"):
+            (client / (".mcp" + ".json")).unlink()
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                    mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
+                module.main(["status-line", "acme"])
+            self.assertEqual((out.getvalue(), popen.call_count), ("factotum: acme\n", 0))
+
+    def test_one_check_at_a_time(self):
+        client = self.make_client("acme")
+        self.mcp(client, {"jira": {}})
+        stub = self.claude_stub([{"name": "jira", "status": "connected"}])
+        folder = client / "state"
+        folder.mkdir(exist_ok=True)
+        cache, lock = folder / "connectors.json", folder / "connectors.lock"
+        old = json.dumps({"checked": 1.0, "states": {"jira": "reauth"}})
+        cache.write_text(old)
+        lock.write_text("")
+        self.assertEqual(self.state(stub, PROBE_WAIT=0.6, PROBE_POLL=0.2), (0, "{}\n"))
+        self.assertEqual(cache.read_text(), old)
+        self.assertFalse((stub / "argv.json").exists())
+        with self.subTest("abandoned"):
+            os.utime(lock, (time.time() - 60, time.time() - 60))
+            code, out = self.state(stub, PROBE_WAIT=0.6, PROBE_POLL=0.2)
+            self.assertEqual((code, json.loads(out)), (0, {"jira": "ok"}))
+            self.assertEqual(json.loads(cache.read_text())["states"], {"jira": "ok"})
+            self.assertFalse(lock.exists())
+
     def launched(self, settings=None):
-        """Run launch() from a copy of the install that has the mod folder; return (argv, env, script path)."""
-        install = self.home / "install"
-        install.mkdir()
-        for entry in ROOT.iterdir():
-            if entry.name not in (".git", "mods", "factotum.py", "__pycache__"):
-                (install / entry.name).symlink_to(entry)
-        (install / "mods" / "factotum-bar").mkdir(parents=True)
-        shutil.copy(SCRIPT, install / "factotum.py")
-        spec = importlib.util.spec_from_file_location("factotum_bar_install", install / "factotum.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        """Run launch() in-process with a stub claude; return (argv, env)."""
+        module = self.load()
         client = self.make_client("acme", settings)
         self.mcp(client, {"jira": {"url": "https://x.example/mcp?token=s3cret",
                                    "headers": {"Authorization": "Bearer s3cret"}, "env": {"JIRA_TOKEN": "s3cret"}}})
@@ -1089,25 +1325,12 @@ for line in sys.stdin:
                 mock.patch.object(os, "execv", lambda path, argv: seen.update(argv=argv, env=dict(os.environ))):
             os.environ.pop("FACTOTUM_BAR", None)
             module.launch("acme")
-        return seen["argv"], seen["env"], (install / "factotum.py").resolve()
+        return seen["argv"], seen["env"]
 
-    def test_launch_loads_the_bar_without_secrets(self):
-        argv, env, script = self.launched()
-        self.assertEqual(argv[argv.index("--plugin-dir") + 1], str(script.parent / "mods" / "factotum-bar"))
-        self.assertEqual(json.loads(env["FACTOTUM_BAR"]), {
-            "client": "acme", "connectors": ["jira"],
-            "check": [sys.executable, str(script), "connector-state", "acme"]})
-        self.assertNotIn("s3cret", env["FACTOTUM_BAR"])
-
-    def test_bar_off_adds_neither_flag_nor_variable(self):
-        argv, env, _ = self.launched({"bar": False})
+    def test_launch_loads_no_mod(self):
+        argv, env = self.launched()
         self.assertNotIn("--plugin-dir", argv)
         self.assertNotIn("FACTOTUM_BAR", env)
-
-    def test_config_shows_bar_default(self):
-        self.write_client("acme", {})
-        result = self.run_core("config", "acme")
-        self.assertEqual(self.row(result, "bar").split(), ["bar", "true", "built-in"])
 
 
 class PluginHookTests(unittest.TestCase):
