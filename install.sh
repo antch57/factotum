@@ -100,6 +100,13 @@ else
   say "claude: not installed (required)"
 fi
 
+# OpenSpec drives the planning flow. It is reported, never installed.
+if have openspec; then
+  say "openspec: $(command -v openspec)"
+else
+  optional_missing+=("openspec (npm install -g @fission-ai/openspec@latest)")
+fi
+
 if [ "$check_only" -eq 1 ]; then
   if [ -L "$link" ] && [ "$(readlink "$link")" = "$launcher" ]; then
     say "launcher: $link -> $launcher"
@@ -143,4 +150,17 @@ else
   echo "     factotum <client>     # open a client workspace"
   echo "If 'factotum' is not found, add $prefix to PATH:"
   echo "  export PATH=\"$prefix:\$PATH\""
+
+  # Offer the plugin setup on a terminal; otherwise just point at it.
+  if have claude && [ -t 0 ]; then
+    printf "Set up the plugins Factotum's groups use now (runs factotum setup)? [y/N] "
+    answer=""
+    read -r answer || true
+    case "$answer" in
+      y|Y|yes|YES|Yes) "$launcher" setup ;;
+      *) echo "Next: factotum setup   # checks and installs the plugins the groups use (asks first)" ;;
+    esac
+  else
+    echo "Next: factotum setup   # checks and installs the plugins the groups use (asks first)"
+  fi
 fi

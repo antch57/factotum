@@ -174,6 +174,13 @@ class LeadPromptTests(CoreTestCase):
         self.assertIn("threads.md", lead)
         self.assertRegex(lead, r"(?s)Push.*PR.*merge|pushes?, pull\s+requests?.*merge|push.*yes")
 
+    def test_design_role_stops_when_openspec_is_missing(self):
+        text = (ROOT / "sub_agents" / "design.md").read_text()
+        self.assertRegex(text, r"(?i)not on `?PATH`?")
+        self.assertIn("npm install -g @fission-ai/openspec@latest", text)
+        self.assertIn("factotum setup", text)
+        self.assertRegex(text, r"(?i)(not|never|no).{0,40}by hand")
+
     def test_rules_kept_cut_features_gone(self):
         rules = (ROOT / "sub_agents" / "RULES.md").read_text()
         lead = (ROOT / "lead.md").read_text()
