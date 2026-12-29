@@ -45,9 +45,8 @@ CONNECTORS_SHOWN = 4
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
 RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-BAR_MOD = Path(__file__).resolve().parent / "mods" / "factotum-bar"
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
-        "status_line", "bar")
+        "status_line")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
 MODEL_NAME = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 PROTECTED = "Factotum settings are changed by the user in their own terminal (factotum client --edit), not by the agent"
@@ -126,9 +125,8 @@ def load_settings(path, scope):
     for key in STRING_KEYS:
         if key in data and not isinstance(data[key], str):
             raise SettingsError("%s: %s must be a string" % (path, key))
-    for key in ("status_line", "bar"):
-        if key in data and not isinstance(data[key], bool):
-            raise SettingsError("%s: %s must be true or false" % (path, key))
+    if "status_line" in data and not isinstance(data["status_line"], bool):
+        raise SettingsError("%s: status_line must be true or false" % path)
     owners = data.get("blocked_owners", [])
     if not isinstance(owners, str) and not (isinstance(owners, list) and all(isinstance(o, str) for o in owners)):
         raise SettingsError("%s: blocked_owners must be a string or a list of strings" % path)
@@ -164,7 +162,6 @@ def resolve(client, harness_flag=None):
     rows.append(("workspace",) + nearest("workspace", default))
     rows.append(("model",) + nearest("model", "sonnet"))
     rows.append(("status_line",) + nearest("status_line", True))
-    rows.append(("bar",) + nearest("bar", True))
     plugin_defaults = dict({"*": False}, **{key: False for key in RELIED_PLUGINS},
                           **{key: True for key in DEFAULT_ON_PLUGINS})
     for key, builtin in (("models", DEFAULT_MODELS), ("plugins", plugin_defaults)):
@@ -663,8 +660,6 @@ def claude_launch(client, fresh=False):
     mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]
-    if settings.get("bar") is True and BAR_MOD.is_dir():
-        argv += ["--plugin-dir", str(BAR_MOD)]
     argv += ["--append-system-prompt", lead_prompt(client)]
     return argv, str(workspace)
 
@@ -904,10 +899,6 @@ def launch(client, fresh=False, harness=None):
         print(err, file=sys.stderr)
         return 1
     argv[0] = os.path.abspath(found)
-    if "--plugin-dir" in argv and str(BAR_MOD) in argv:
-        os.environ["FACTOTUM_BAR"] = json.dumps({
-            "client": client, "connectors": bar_names(client),
-            "check": [sys.executable, str(Path(__file__).resolve()), "connector-state", client]})
     os.chdir(workspace)
     os.execv(argv[0], argv)
 
