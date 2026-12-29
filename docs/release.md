@@ -55,9 +55,10 @@ Every push to `main` or `beta` runs `.github/workflows/release.yml`:
    On `beta` the workflow first rewrites `.releaserc.json` with
    `python3 scripts/release_config.py --branch beta --output .releaserc.json`
    so the changelog and git-commit plugins are left out: a beta release only
-   tags, builds the archives and publishes a prerelease. The rest of this step
-   describes `main`. When something is release-worthy it writes the new version into `VERSION`,
-   `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` (through
+   tags, builds the archives and publishes a prerelease.
+
+   On `main`, when something is release-worthy, it writes the new version into
+   `VERSION`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` (through
    `python3 scripts/release_version.py --set <version>`; the three must stay at
    the same `MAJOR.MINOR.PATCH`), builds the `.tar.gz` and `.zip` archives,
    updates `CHANGELOG.md`, commits those files as
@@ -74,15 +75,20 @@ Every push to `main` or `beta` runs `.github/workflows/release.yml`:
    that repository; no token is stored in the repository. Once the tap pull
    request is merged, `brew upgrade factotum` picks the release up.
 
-The tap job runs once per release: from the release event when `RELEASE_TOKEN`
-made the release, otherwise from the push run.
+The tap job runs once per release: from the release event when the optional
+`RELEASE_TOKEN` made the release, otherwise from the push run (the default
+`GITHUB_TOKEN` is enough for releases).
 
 ## Keeping `beta` in sync
 
-After each successful push-triggered `Release` run on `main`,
-`.github/workflows/sync-beta.yml` runs `scripts/sync_beta.sh`; you can also run
-it by hand with **Run workflow**. It compares `beta` with `main` and never
-forces anything:
+After each push-triggered `Release` run on `main` that was not cancelled,
+`.github/workflows/sync-beta.yml` runs `scripts/sync_beta.sh`. For recovery you
+can also start it by hand (`workflow_dispatch`, **Run workflow**). It works with
+the default `GITHUB_TOKEN`; a sync pull request opened with that token
+does not trigger CI, so close and reopen it, or push to it, if checks are
+needed.
+
+The script compares `beta` with `main` and never forces anything:
 
 - `beta` missing, or already equal to `main`: nothing to do.
 - `beta` behind `main` (the usual case after a promotion or a hotfix): a plain
@@ -93,22 +99,30 @@ forces anything:
   `chore(beta): sync main into beta`, or reuses the one already open. Merge it
   with a **merge commit**; the next run finds `beta` ahead or equal.
 
-## Branch rulesets and `RELEASE_TOKEN`
+## Branch protection (optional)
 
-The maintainer applies two branch rulesets with
-`bash openspec/changes/beta-release-channel/branch-protection.sh <owner>/<repo>`
-(never run by the build or by CI), after the remote `beta` branch exists.
-Both forbid deleting the branch and force pushes, and require a pull request
-and the `validate` status check. `main` allows only merge commits; `beta`
-allows squash and merge commits (merge commits are for the sync pull request).
-The Repository admin role bypasses both rulesets.
+Branch protection is optional and off by default; with a single contributor it
+is not needed, and releases and the sync workflow work with the default
+`GITHUB_TOKEN`. If you want it, the repository carries
+`scripts/branch-protection.sh`, which is never run automatically (not by the
+build, CI or any workflow). Run it only with the maintainer's own go and
+repository admin rights, after the remote `beta` branch exists:
 
-Once the rulesets are on, the `RELEASE_TOKEN` secret is required. It must be
-the owner's fine-grained token with Contents and Pull requests read/write on
-this repository, so that the release commit on `main` and the fast-forward of
-`beta` can bypass the rules. `release.yml` and `sync-beta.yml` use it in place
-of `GITHUB_TOKEN` when it is set; before the rulesets exist, the default token
-is enough. Tags are not covered by these rulesets.
+```sh
+bash scripts/branch-protection.sh <owner>/<repo>
+```
+
+It applies two rulesets. Both forbid deleting the branch and force pushes, and
+require a pull request and the `validate` status check. `main` allows only
+merge commits; `beta` allows squash and merge commits (merge commits are for
+the sync pull request). The Repository admin role bypasses both rulesets, and
+the script prints the resulting bypass actors so you can verify them.
+
+`RELEASE_TOKEN` is only needed once rulesets are on. It is the owner's
+fine-grained token with Contents and Pull requests read/write on this
+repository, so that the release commit on `main` and the fast-forward of `beta`
+can bypass the rules. `release.yml` and `sync-beta.yml` use it in place of
+`GITHUB_TOKEN` when it is set. Tags are not covered by these rulesets.
 
 Run the packaging checks locally (never run semantic-release by hand):
 
@@ -139,7 +153,10 @@ Releases route by channel (`scripts/update_homebrew_formula.py --targets`):
 | Release | Formulas updated in the tap pull request |
 |---|---|
 | Beta `X.Y.Z-beta.N` | `factotum@beta.rb` only |
-| Stable `X.Y.Z` | `factotum.rb` and `factotum@beta.rb` (so a beta user is never behind stable) |
+| Stable `X.Y.Z` | `factotum.rb`, and `factotum@beta.rb` only when the stable version is newer than the version in the beta formula |
+
+So a beta user is never behind stable, and a hotfix older than the current
+beta cannot roll `factotum@beta` back.
 
 The two formulas declare `conflicts_with` each other, because both install
 `factotum` and `fct`; see [Install and update](install.md) for switching. The

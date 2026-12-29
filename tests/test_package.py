@@ -923,7 +923,19 @@ class BetaChannelDocsTest(unittest.TestCase):
             "branch-protection.sh",
         ):
             self.assertIn(needle, text)
-        self.assertRegex(text, r"RELEASE_TOKEN[^\n]*(required|must)|(required|must)[^\n]*RELEASE_TOKEN")
+
+    def test_release_docs_make_branch_protection_optional(self):
+        text = self.doc("docs", "release.md")
+        self.assertIn("scripts/branch-protection.sh <owner>/<repo>", text)
+        self.assertNotIn("openspec/changes", text)
+        self.assertIn("optional", text)
+        self.assertIn("never run automatically", text)
+        self.assertIn("bypass actors", text)
+        self.assertIn("workflow_dispatch", text)
+        self.assertIn("does not trigger CI", text)
+        self.assertIn("newer than", text)
+        self.assertNotIn("The rest of this step", text)
+        self.assertNotRegex(text, r"RELEASE_TOKEN[^\n]*(is required|must)")
 
     def test_the_tag_check_example_follows_version(self):
         text = self.doc("docs", "release.md")

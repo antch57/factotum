@@ -46,8 +46,9 @@ brew unlink factotum@beta && brew link factotum     # beta -> stable
 
 Each formula links `factotum` and `fct` to the same launcher, so `fct --version`
 always prints what `factotum --version` prints, and the formula's own test checks
-it. Every stable release also updates `factotum@beta`, so the beta formula is
-never older than stable. `brew install fct` always installs the stable formula.
+it. A stable release also updates `factotum@beta` when it is newer than the beta
+formula's version, so the beta formula is never older than stable (and a
+hotfix cannot roll it back). `brew install fct` always installs the stable formula.
 
 ## Source clone
 
