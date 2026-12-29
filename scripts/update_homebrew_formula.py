@@ -8,7 +8,16 @@ import re
 from pathlib import Path
 
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
-SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\Z")
+SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z")
+
+
+def formula_targets(version: str) -> list[str]:
+    """Formula files a release version updates: beta only, or stable plus beta."""
+    if not SEMVER.fullmatch(version):
+        raise ValueError(f"invalid semantic version: {version}")
+    if "-beta." in version:
+        return ["factotum@beta.rb"]
+    return ["factotum.rb", "factotum@beta.rb"]
 
 
 def update_formula_text(text: str, version: str, sha256: str, repository: str) -> str:
@@ -27,11 +36,21 @@ def update_formula_text(text: str, version: str, sha256: str, repository: str) -
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--formula", type=Path, required=True)
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--sha256", required=True)
-    parser.add_argument("--repository", required=True, help="<owner>/<repo> of the release")
+    parser.add_argument("--targets", metavar="VERSION", help="print the formula files to update for VERSION")
+    parser.add_argument("--formula", type=Path)
+    parser.add_argument("--version")
+    parser.add_argument("--sha256")
+    parser.add_argument("--repository", help="<owner>/<repo> of the release")
     args = parser.parse_args()
+    if args.targets is not None:
+        try:
+            print("\n".join(formula_targets(args.targets)))
+        except ValueError as error:
+            parser.error(str(error))
+        return 0
+    for name in ("formula", "version", "sha256", "repository"):
+        if getattr(args, name) is None:
+            parser.error(f"--{name} is required unless --targets is given")
     formula = args.formula
     formula.write_text(update_formula_text(formula.read_text(), args.version, args.sha256, args.repository))
     print(formula)

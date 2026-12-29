@@ -292,6 +292,38 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn("OWNER", updated)
         self.assertIn(f'sha256 "{"a" * 64}"', updated)
 
+    def test_formula_targets_route_by_channel(self):
+        self.assertEqual(update_homebrew_formula.formula_targets("0.2.0-beta.1"), ["factotum@beta.rb"])
+        self.assertEqual(update_homebrew_formula.formula_targets("0.2.0"), ["factotum.rb", "factotum@beta.rb"])
+        with self.assertRaises(ValueError):
+            update_homebrew_formula.formula_targets("0.2.0-rc.1")
+
+    def test_formula_targets_cli_prints_one_target_per_line(self):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        for version, expected in (
+            ("0.2.0-beta.1", "factotum@beta.rb\n"),
+            ("0.2.0", "factotum.rb\nfactotum@beta.rb\n"),
+        ):
+            result = subprocess.run(
+                [sys.executable, str(script), "--targets", version], capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, expected)
+        bad = subprocess.run([sys.executable, str(script), "--targets", "0.2.0-rc.1"], capture_output=True, text=True)
+        self.assertNotEqual(bad.returncode, 0)
+
+    def test_homebrew_formula_update_accepts_beta_versions(self):
+        updated = update_homebrew_formula.update_formula_text(
+            (ROOT / "factotum@beta.rb").read_text(), "0.2.0-beta.1", "b" * 64, "acme/factotum"
+        )
+        self.assertIn(
+            "https://github.com/acme/factotum/releases/download/v0.2.0-beta.1/factotum-0.2.0-beta.1.tar.gz",
+            updated,
+        )
+        for bad in ("0.2.0-rc.1", "0.2.0-beta", "0.2.0-beta.01", "0.2.0-alpha.1"):
+            with self.assertRaises(ValueError):
+                update_homebrew_formula.update_formula_text(updated, bad, "b" * 64, "acme/factotum")
+
     def test_release_workflow_taps_homebrew_with_bounded_backoff(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("release:\n    types: [published]", workflow)
