@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - beta
   workflow_dispatch:
 
 permissions:
@@ -23,20 +24,43 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/configure-pages@v5
-      - uses: actions/checkout@v4
+      - name: Check out the triggering ref for the docs helper
+        uses: actions/checkout@v4
+        with:
+          path: tools
+      - name: Check out main for the stable docs
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: stable-src
+      - name: Check out beta for the beta docs
+        uses: actions/checkout@v4
+        with:
+          ref: beta
+          path: beta-src
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Fill the owner and repository placeholders in zensical.toml
+      - name: Install the pinned Zensical
+        run: pip install "zensical==0.1.8"
+      - name: Prepare both channels
         env:
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
         run: |
-          sed -i "s#OWNER#${OWNER}#g; s#REPO#${REPO}#g" zensical.toml
-      - name: Install the pinned Zensical
-        run: pip install "zensical==0.1.8"
-      - name: Build
+          python3 tools/scripts/docs_site.py --channel stable --tree stable-src --owner "$OWNER" --repo "$REPO"
+          python3 tools/scripts/docs_site.py --channel beta --tree beta-src --owner "$OWNER" --repo "$REPO"
+      - name: Build the stable docs
+        working-directory: stable-src
         run: zensical build --clean --strict
+      - name: Build the beta docs
+        working-directory: beta-src
+        run: zensical build --clean --strict
+      - name: Combine the channels into one site
+        run: |
+          mkdir site
+          cp -R stable-src/site/. site/
+          cp -R beta-src/site site/beta
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
