@@ -2,15 +2,15 @@
 
 ## Purpose
 
-How AgentDeck measures each subagent's token usage from its transcript and reports usage per group.
+How Factotum measures each subagent's token usage from its transcript and reports usage per group.
 
 ## Requirements
 
 ### Requirement: Record each subagent's transcript location
 
-When a subagent stops, AgentDeck MUST store the transcript path supplied by
+When a subagent stops, Factotum MUST store the transcript path supplied by
 the harness (`agent_transcript_path`) with that subagent's stop event. When no
-path was recorded, AgentDeck MUST look for the transcript at
+path was recorded, Factotum MUST look for the transcript at
 `<claude config dir>/projects/*/<session_id>/subagents/agent-<agent_id>.jsonl`,
 where the claude config dir is `$CLAUDE_CONFIG_DIR` or `~/.claude`.
 
@@ -29,7 +29,7 @@ where the claude config dir is `$CLAUDE_CONFIG_DIR` or `~/.claude`.
 
 ### Requirement: Count a subagent's tokens and models from its transcript
 
-For each subagent transcript, AgentDeck MUST total `input_tokens`,
+For each subagent transcript, Factotum MUST total `input_tokens`,
 `cache_creation_input_tokens`, `cache_read_input_tokens` and `output_tokens`
 from assistant messages, counting each message id once even when the
 transcript repeats it across several lines, and MUST record tokens per model
@@ -103,24 +103,24 @@ non-zero with a usage message.
 #### Scenario: Old runs fall outside the default window
 
 - **GIVEN** a `build` run started 40 days ago and a `build` run started today
-- **WHEN** `agentdeck.py usage acme --once` runs
+- **WHEN** `factotum.py usage acme --once` runs
 - **THEN** `build` shows 1 run
 - **AND** with `--days 0` the header reads `all time` and `build` shows 2 runs.
 
 #### Scenario: Equals form of the window
 
 - **GIVEN** a `build` run started 10 days ago and a `build` run started today
-- **WHEN** `agentdeck.py usage acme --once --days=7` runs
+- **WHEN** `factotum.py usage acme --once --days=7` runs
 - **THEN** the header reads `last 7 days` and `build` shows 1 run.
 
 #### Scenario: Bad window value is rejected
 
-- **WHEN** `agentdeck.py usage acme --once --days soon` runs
+- **WHEN** `factotum.py usage acme --once --days soon` runs
 - **THEN** it exits non-zero and prints the usage line.
 
 ### Requirement: Group-prefixed dashboard rows
 
-`agentdeck.py usage <client>` MUST render one row per configured group, in
+`factotum.py usage <client>` MUST render one row per configured group, in
 the configured team order, plus `other` only when it has runs. Every row MUST
 begin with the group name, followed by the model, the percentage, a share
 bar, the compact token total (`n/a` when unknown) and the run count,
@@ -130,7 +130,7 @@ without it the pane MUST refresh like the board.
 #### Scenario: Row format
 
 - **GIVEN** the `models` setting maps `build` to `sonnet`, and `build` has 1,200,000 tokens in 5 runs that used `claude-sonnet-4-5`, and 34% of the total
-- **WHEN** `agentdeck.py usage acme --once` runs
+- **WHEN** `factotum.py usage acme --once` runs
 - **THEN** the `build` row starts with `build · sonnet · 34%` and contains `1.2M tokens` and `5 runs`.
 
 #### Scenario: Unknown tokens
@@ -181,7 +181,7 @@ window mostly used a different model family, the row MUST add
 
 ### Requirement: Usage cache
 
-AgentDeck MUST cache each transcript's totals in the client's state folder,
+Factotum MUST cache each transcript's totals in the client's state folder,
 keyed by transcript path with its size and modification time, and MUST
 re-read a transcript only when either changes. Deleting the cache MUST only
 cost a re-read.
@@ -201,14 +201,14 @@ cost a re-read.
 ### Requirement: Usage pane in the client window
 
 The client window MUST open the usage dashboard as its own pane titled
-`Usage`, and `agentdeck update` MUST reload that pane like the other
+`Usage`, and `factotum update` MUST reload that pane like the other
 right-hand panes.
 
 #### Scenario: Launcher opens the pane
 
 - **WHEN** the launcher script is read
-- **THEN** it starts `agentdeck.py usage <client>` in a pane titled `Usage`
-- **AND** `bash -n bin/agentdeck bin/update` passes.
+- **THEN** it starts `factotum.py usage <client>` in a pane titled `Usage`
+- **AND** `bash -n bin/factotum bin/update` passes.
 
 #### Scenario: Update reloads exactly the launcher's panes
 
@@ -219,5 +219,5 @@ right-hand panes.
 #### Scenario: Update adds the Usage pane to an older window
 
 - **GIVEN** an open window without pane 1.5 (opened before this change)
-- **WHEN** `agentdeck update` reloads the panes
-- **THEN** it splits pane 1.4 to start `agentdeck.py usage <client>` and titles it `Usage`, as the launcher does, instead of respawning a missing pane.
+- **WHEN** `factotum update` reloads the panes
+- **THEN** it splits pane 1.4 to start `factotum.py usage <client>` and titles it `Usage`, as the launcher does, instead of respawning a missing pane.

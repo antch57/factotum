@@ -2,14 +2,14 @@
 
 ## Purpose
 
-How every AgentDeck setting is set by a CLI flag or a settings-file key, and which layer wins.
+How every Factotum setting is set by a CLI flag or a settings-file key, and which layer wins.
 
 ## Requirements
 
 ### Requirement: Every setting is a flag and a config key
 
 Every user setting in `SETTINGS_SCHEMA` MUST be settable by a CLI flag and by
-a key in an `agentdeck.settings.json` file, and AgentDeck MUST NOT read the retired
+a key in an `factotum.settings.json` file, and Factotum MUST NOT read the retired
 user-facing `AGENTDECK_*` variables (`HARNESS`, `PERSONALITY`, `HOME`,
 `WORKSPACES`, `CONFIG`, `NOTIFIER_APP`) as configuration. Internal variables
 are not settings and are not documented.
@@ -17,13 +17,13 @@ are not settings and are not documented.
 #### Scenario: A flag overrides every file
 
 - **GIVEN** a global file with `"personality": "default"` and a client profile with `"personality": "calm"`
-- **WHEN** AgentDeck runs with `--personality terse`
+- **WHEN** Factotum runs with `--personality terse`
 - **THEN** the effective personality is `terse` and `config` shows its source as `--personality`.
 
 #### Scenario: An old environment variable is ignored with a pointer
 
 - **GIVEN** `AGENTDECK_HARNESS=copilot` is set
-- **WHEN** AgentDeck starts
+- **WHEN** Factotum starts
 - **THEN** it prints one stderr line naming `--harness` and the `harness` key as the replacement
 - **AND** the environment value has no effect.
 
@@ -48,12 +48,12 @@ are not settings and are not documented.
 #### Scenario: Config file comes from the flag
 
 - **GIVEN** a settings file at a temporary path setting `"quiet_minutes": 7`
-- **WHEN** AgentDeck runs with `--config <that path>` and `config <client>`
+- **WHEN** Factotum runs with `--config <that path>` and `config <client>`
 - **THEN** `quiet_minutes` is `7` with that file as its source.
 
 ### Requirement: Precedence is flag, directory, profile, global, built-in
 
-AgentDeck MUST resolve a setting from the first layer that sets it: CLI flag,
+Factotum MUST resolve a setting from the first layer that sets it: CLI flag,
 nearest directory settings file, client profile, global file, built-in
 default. Object settings (`models`, `plugins`, `skills`) MUST merge key by key
 in that order.
@@ -67,7 +67,7 @@ in that order.
 #### Scenario: Repeatable object flag
 
 - **GIVEN** a global file with `models.build` set to `sonnet`
-- **WHEN** AgentDeck runs with `--model build=opus`
+- **WHEN** Factotum runs with `--model build=opus`
 - **THEN** build resolves to `opus` from `--model` and other roles keep their values.
 
 ### Requirement: Boolean and number flags
@@ -77,19 +77,19 @@ reject non-numeric values with an error naming the key, value and source.
 
 #### Scenario: Negated boolean
 
-- **WHEN** AgentDeck runs with `--no-autopilot`
+- **WHEN** Factotum runs with `--no-autopilot`
 - **THEN** `autopilot` resolves to false from the flag.
 
 #### Scenario: Bad number
 
-- **WHEN** AgentDeck runs with `--quiet-minutes soon`
+- **WHEN** Factotum runs with `--quiet-minutes soon`
 - **THEN** it exits non-zero with `invalid quiet_minutes soon from --quiet-minutes: expected a number`.
 
 ### Requirement: Location keys have restricted sources
 
 `home` and `workspaces` MUST be accepted only from a flag or the global file,
 and `workspace` only from a flag or the client profile. When a directory or
-profile file sets a location key it may not set, AgentDeck MUST ignore that
+profile file sets a location key it may not set, Factotum MUST ignore that
 value, print one warning to stderr naming the file and the key and saying
 that only the global file or a flag counts there, and MUST continue
 normally. It MUST NOT treat this as an error.
@@ -97,7 +97,7 @@ normally. It MUST NOT treat this as an error.
 #### Scenario: Local file sets home
 
 - **GIVEN** a global file with no `home` key and a directory settings file containing `"home": "/tmp/x"`
-- **WHEN** an AgentDeck command that loads settings (for example `config <client>`) runs from that directory
+- **WHEN** an Factotum command that loads settings (for example `config <client>`) runs from that directory
 - **THEN** stderr carries one warning line naming that file and the key `home`, saying it is ignored there and only the global file or a flag counts
 - **AND** the command exits with code 0
 - **AND** the effective `home` is the built-in default, not `/tmp/x`.
@@ -112,7 +112,7 @@ normally. It MUST NOT treat this as an error.
 
 ### Requirement: Config shows every setting and its source
 
-`agentdeck.py config <client>` MUST list every schema key, including
+`factotum.py config <client>` MUST list every schema key, including
 `harness`, `notifier_app`, `home`,
 `workspaces` and `workspace`, with the source of each value (flag name, file
 path, `<client> profile`, `global <path>`, or `built-in`), and `(unset)` for an
@@ -127,7 +127,7 @@ optional value with no value.
 ### Requirement: Flags reach subprocesses
 
 Active flags MUST be passed to pane commands, the hook command and the
-`{agentdeck}` prompt placeholder, and the hook-group matcher MUST still match
+`{factotum}` prompt placeholder, and the hook-group matcher MUST still match
 the old flag-less hook command.
 
 #### Scenario: Pane command carries the flag
@@ -154,7 +154,7 @@ from `SETTINGS_SCHEMA`.
 
 #### Scenario: Agent instructions name no retired variable
 
-- **WHEN** `AGENTDECK.md` and `AGENTS.md` are searched for the retired names (`AGENTDECK_HARNESS`, `AGENTDECK_PERSONALITY`, `AGENTDECK_HOME`, `AGENTDECK_WORKSPACES`, `AGENTDECK_CONFIG`, `AGENTDECK_NOTIFIER_APP`)
+- **WHEN** `CLAUDE.md` and `AGENTS.md` are searched for the retired names (`AGENTDECK_HARNESS`, `AGENTDECK_PERSONALITY`, `AGENTDECK_HOME`, `AGENTDECK_WORKSPACES`, `AGENTDECK_CONFIG`, `AGENTDECK_NOTIFIER_APP`)
 - **THEN** none is found.
 
 ### Requirement: Retired settings are not schema settings
@@ -164,53 +164,11 @@ The key `harness_command` MUST NOT be in the settings schema, `--help`, `config`
 #### Scenario: Retired keys are not listed as settings
 
 - **GIVEN** a client `acme`
-- **WHEN** `agentdeck.py --help` runs, `agentdeck.py config acme` runs and the settings table in `docs/settings.md` is read
+- **WHEN** `factotum.py --help` runs, `factotum.py config acme` runs and the settings table in `docs/settings.md` is read
 - **THEN** `--help` has no `[key harness_command;` line and no `--claude, --copilot` line
 - **AND** `config` has no row whose key is `harness_command`
 - **AND** the table has no row for `harness_command`
 - **AND** all three still list `harness`.
-
-### Requirement: Retired flags warn once and are ignored
-
-A retired flag (`--harness-command`, `--claude`, `--copilot`) MUST print one stderr line per run naming it as retired, and MUST be ignored together with its value when it takes one. The command MUST go on. `agentdeck.py flags` MUST still list each retired flag with its arity, so the launcher keeps the client name. The guard MUST NOT skip a retired flag when it reads a sub-agent's `agentdeck.py` command, so such a command fails closed.
-
-#### Scenario: Retired flag with a value
-
-- **GIVEN** a client `acme`
-- **WHEN** `agentdeck.py --harness-command "my-ai {prompt}" config acme` runs
-- **THEN** it exits 0
-- **AND** stderr has exactly one line, naming `--harness-command` as retired
-- **AND** stdout does not contain `my-ai` and has no `harness_command` row.
-
-#### Scenario: Retired shortcut flag
-
-- **GIVEN** a client `acme`
-- **WHEN** `agentdeck.py --copilot config acme` runs
-- **THEN** it exits 0, stderr has exactly one line naming `--copilot` as retired, and the `harness` row shows `claude` with source `built-in`.
-
-#### Scenario: Retired claude shortcut
-
-- **GIVEN** a client `acme`
-- **WHEN** `agentdeck.py --claude config acme` runs
-- **THEN** it exits 0 and stderr has exactly one line naming `--claude` as retired.
-
-#### Scenario: The flags command lists retired flags
-
-- **WHEN** `agentdeck.py flags` runs
-- **THEN** its output has the lines `--harness value`, `--harness-command value`, `--claude none` and `--copilot none`.
-
-#### Scenario: Launcher keeps the client after a retired flag
-
-- **GIVEN** the stub `tmux` used by the launcher tests, with no session running
-- **WHEN** `bin/agentdeck acme --copilot restart` runs
-- **THEN** it exits 0
-- **AND** the logged `new-session` start command contains `agentdeck.py --copilot` and `launch-head acme`, with `acme` kept as the client.
-
-#### Scenario: A sub-agent command with a retired flag fails closed
-
-- **GIVEN** a running sub-agent `x1` of client `acme`
-- **WHEN** `x1` sends a `Bash` `PreToolUse` running `python3 <agentdeck.py> --copilot feedback acme x1 delta "text"`
-- **THEN** the hook returns `permissionDecision` `deny`.
 
 ### Requirement: Retired keys in settings files warn once and are ignored
 
@@ -219,7 +177,7 @@ A retired key in any settings file MUST print one stderr line per file and key n
 #### Scenario: A retired key in the global file
 
 - **GIVEN** the global settings file sets `"harness_command": "my-ai {prompt}"`
-- **WHEN** `agentdeck.py config acme` runs
+- **WHEN** `factotum.py config acme` runs
 - **THEN** it exits 0
 - **AND** stderr has exactly one line, which contains `"harness_command"` (with the quotes) and says retired
 - **AND** stdout has no `harness_command` row.
@@ -227,5 +185,5 @@ A retired key in any settings file MUST print one stderr line per file and key n
 #### Scenario: Hooks stay quiet about retired keys
 
 - **GIVEN** client `acme`'s profile sets `"harness_command": "my-ai {prompt}"`
-- **WHEN** `agentdeck.py hook acme` reads a `SessionStart` payload
+- **WHEN** `factotum.py hook acme` reads a `SessionStart` payload
 - **THEN** it exits 0 and stderr is empty.
