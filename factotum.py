@@ -299,12 +299,12 @@ def agents_json(client):
 
 
 def factotum_script(path=None):
-    """The factotum.py path to write into hooks: Homebrew's stable opt path when it resolves to the same file."""
+    """The factotum.py path to write into hooks: Homebrew's version-free opt path (any formula) when it resolves to the same file."""
     resolved = Path(path or __file__).resolve()
     parts = resolved.parts
     for i in range(len(parts) - 3):
-        if parts[i] == "Cellar" and parts[i + 1] == NAME:
-            stable = Path(*parts[:i]) / "opt" / NAME / Path(*parts[i + 3:])
+        if parts[i] == "Cellar":
+            stable = Path(*parts[:i]) / "opt" / parts[i + 1] / Path(*parts[i + 3:])
             try:
                 if stable.resolve() == resolved and stable.exists():
                     return stable
