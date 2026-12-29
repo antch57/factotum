@@ -460,6 +460,26 @@ class SetupTests(CoreTestCase):
         self.assertEqual(code, 3)
         self.assertIn("claude plugin install %s" % self.SUPER, out.getvalue())
 
+    def test_a_missing_claude_stops_setup_with_exit_1(self):
+        self.install(markets=("claude-plugins-official", "trailofbits"))
+        module = self.load()
+
+        def gone(argv, *args, **kwargs):
+            if argv[0] == "openspec":
+                return subprocess.CompletedProcess(argv, 0, stdout="2.4.1\n", stderr="")
+            raise FileNotFoundError(2, "No such file", "claude")
+
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                mock.patch.object(module.subprocess, "run", side_effect=gone), \
+                mock.patch.object(module, "builtin_pins", return_value={}), \
+                mock.patch("sys.stdin") as stdin, mock.patch("builtins.input", return_value="y"), \
+                contextlib.redirect_stdout(out):
+            stdin.isatty.return_value = True
+            code = module.setup_command()
+        self.assertEqual(code, 1)
+        self.assertIn("claude plugin install %s could not run" % self.SUPER, out.getvalue())
+
     def test_ctrl_d_at_the_prompt_is_a_no_and_a_malformed_plugins_entry_is_missing(self):
         root = self.home / ".claude" / "plugins"
         root.mkdir(parents=True)
@@ -483,6 +503,7 @@ class SetupTests(CoreTestCase):
         code, out, _, _ = self.run_setup(pins={("sharp-edges", "sharp-edges"): self.PIN})
         self.assertEqual(code, 1)
         self.assertIn("not the reviewed version", out)
+        self.assertIn("claude plugin uninstall sharp-edges@trailofbits", out)
         self.assertNotIn("sharp-edges: verified", out)
 
     def test_setup_command_line_routes_and_help_lists_it(self):
@@ -796,6 +817,8 @@ class LaunchTests(CoreTestCase):
         self.install_relied_plugins()
         self.write_global({"plugins": {"*": True}})
         self.make_client("acme")
+        data, _, _ = self.launch_settings(claude={"enabledPlugins": ["junk"]})
+        self.assertIs(data["enabledPlugins"]["sharp-edges@trailofbits"], False)
         data, _, _ = self.launch_settings(claude={"enabledPlugins": {"superpowers@claude-plugins-official": True}})
         self.assertIs(data["enabledPlugins"]["superpowers@claude-plugins-official"], True)
         self.assertIs(data["enabledPlugins"]["sharp-edges@trailofbits"], False)
