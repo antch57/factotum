@@ -89,6 +89,8 @@ def set_value(config, key, value):
 
 def prepare(channel, tree, owner, repo):
     info = CHANNELS[channel]
+    if not (re.fullmatch(r"[A-Za-z0-9._-]+", owner) and re.fullmatch(r"[A-Za-z0-9._-]+", repo)):
+        raise ValueError("owner and repo may only use letters, digits, dots, hyphens and underscores")
     config_path = tree / "zensical.toml"
     config = config_path.read_text()
     if re.search(r"(?m)^\s*custom_dir\s*=", config):
@@ -97,7 +99,8 @@ def prepare(channel, tree, owner, repo):
         raise ValueError("docs/beta exists and would collide with the beta docs path")
     stable_home = f"https://{owner}.github.io/{repo}/"
     beta_home = stable_home + "beta/"
-    config = config.replace("OWNER", owner).replace("REPO", repo)
+    names = {"OWNER": owner, "REPO": repo}
+    config = re.sub(r"OWNER|REPO", lambda match: names[match.group()], config)
     config = set_value(config, "site_name", info["name"])
     config = set_value(config, "site_url", beta_home if channel == "beta" else stable_home)
     config = set_value(config, "edit_uri", f"edit/{info['branch']}/docs/")

@@ -28,16 +28,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: tools
+          persist-credentials: false
       - name: Check out main for the stable docs
         uses: actions/checkout@v4
         with:
           ref: main
           path: stable-src
+          persist-credentials: false
       - name: Check out beta for the beta docs
         uses: actions/checkout@v4
         with:
           ref: beta
           path: beta-src
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"

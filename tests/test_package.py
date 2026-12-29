@@ -1270,15 +1270,31 @@ class DocsWorkflowTest(unittest.TestCase):
             "workflow_dispatch:",
             "ref: main",
             "ref: beta",
-            "scripts/docs_site.py --channel stable",
-            "scripts/docs_site.py --channel beta",
+            "path: tools",
+            "tools/scripts/docs_site.py --channel stable",
+            "tools/scripts/docs_site.py --channel beta",
             "site/beta",
             "name: docs",
             "cancel-in-progress: false",
+            "pages: write",
+            "id-token: write",
         ):
             self.assertIn(line, workflow)
         self.assertEqual(workflow.count("actions/upload-pages-artifact"), 1)
         self.assertEqual(workflow.count("zensical build --clean --strict"), 2)
+        self.assertEqual(workflow.count("persist-credentials: false"), 3)
+        order = [
+            "path: tools",
+            "ref: main",
+            "ref: beta",
+            "tools/scripts/docs_site.py --channel stable",
+            "tools/scripts/docs_site.py --channel beta",
+            "zensical build --clean --strict",
+            "actions/upload-pages-artifact",
+        ]
+        positions = [workflow.index(item) for item in order]
+        self.assertEqual(positions, sorted(positions))
+        self.assertLess(workflow.rindex("zensical build --clean --strict"), positions[-1])
         for gone in ("github.sha", "github-pages", "sed -i"):
             self.assertNotIn(gone, workflow)
 
@@ -1290,9 +1306,9 @@ class DocsWorkflowTest(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
-    def prepare(self, channel, tree):
+    def prepare(self, channel, tree, owner="o", repo="r"):
         docs_site = self.load_docs_site()
-        argv = ["--channel", channel, "--tree", str(tree), "--owner", "o", "--repo", "r"]
+        argv = ["--channel", channel, "--tree", str(tree), "--owner", owner, "--repo", repo]
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
             code = docs_site.main(argv)
@@ -1366,6 +1382,40 @@ class DocsWorkflowTest(unittest.TestCase):
             self.assertIn(needle, script)
         self.assertLess(script.index("e.ctrlKey"), script.index("e.preventDefault()"))
         self.assertLess(script.index("e.preventDefault()"), script.index("fetch("))
+
+    def test_docs_site_refuses_unusable_configs(self):
+        config_for = lambda tree: tree / "zensical.toml"
+        cases = {
+            "no site_name line": (lambda c: re.sub(r"(?m)^site_name.*\n", "", c), "site_name"),
+            "no theme section": (lambda c: c.replace("[project.theme]\n", "[project.other]\n"), "project.theme"),
+            "invalid toml": (lambda c: c + "\n[[broken\n", ""),
+        }
+        for label, (change, message) in cases.items():
+            with self.subTest(case=label):
+                tree = self.make_tree()
+                config = config_for(tree)
+                config.write_text(change(config.read_text()))
+                code, err = self.prepare("stable", tree)
+                self.assertNotEqual(code, 0)
+                self.assertIn(message, err)
+
+    def test_docs_site_substitutes_owner_and_repo_in_one_pass(self):
+        tree = self.make_tree()
+        code, err = self.prepare("stable", tree, owner="myREPOs", repo="OWNER-docs")
+        self.assertEqual(code, 0, err)
+        project = tomllib.loads((tree / "zensical.toml").read_text())["project"]
+        self.assertEqual(project["repo_url"], "https://github.com/myREPOs/OWNER-docs")
+        self.assertEqual(project["repo_name"], "myREPOs/OWNER-docs")
+
+    def test_docs_site_refuses_unsafe_owner_or_repo(self):
+        for owner, repo in (('a"b', "r"), ("o", "r/x"), ("o", "r\\1"), ("", "r"), ("o", "a b")):
+            with self.subTest(owner=owner, repo=repo):
+                tree = self.make_tree()
+                before = (tree / "zensical.toml").read_text()
+                code, err = self.prepare("stable", tree, owner=owner, repo=repo)
+                self.assertNotEqual(code, 0)
+                self.assertIn("owner", err)
+                self.assertEqual((tree / "zensical.toml").read_text(), before)
 
 
 
