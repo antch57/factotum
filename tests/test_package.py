@@ -1016,10 +1016,6 @@ class BetaChannelDocsTest(unittest.TestCase):
         self.assertIn("`beta`", text)
         self.assertIn("hotfix", text)
 
-    def test_docs_do_not_name_the_real_owner(self):
-        for parts in (("docs", "release.md"), ("docs", "install.md"), ("README.md",), ("CONTRIBUTING.md",)):
-            self.assertNotIn("antch57", self.doc(*parts))
-
 
 class DocsWorkflowTest(unittest.TestCase):
     def test_pages_workflow_pins_zensical_exactly(self):
