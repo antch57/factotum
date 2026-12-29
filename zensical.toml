@@ -13,6 +13,8 @@ repo_url = "https://github.com/OWNER/REPO"
 repo_name = "OWNER/REPO"
 edit_uri = "edit/main/docs/"
 
+extra_css = ["stylesheets/extra.css"]
+
 nav = [
   { "Home" = "index.md" },
   { "Getting started" = [
@@ -22,27 +24,29 @@ nav = [
   { "Concepts" = [
     "concepts/clients.md",
     "concepts/lead-and-roles.md",
+    "concepts/workflow.md",
     "concepts/notes-and-threads.md",
     "concepts/blocked-owners.md",
     "concepts/outward-guard.md",
-    "concepts/workflow.md",
   ] },
-  { "Switching clients" = "switching.md" },
   { "Guides" = [
+    "switching.md",
     "guides/connectors.md",
     "guides/roles-and-models.md",
     "guides/personality.md",
     "guides/blocked-owners.md",
     "guides/plugin.md",
+    "harness.md",
   ] },
   { "Reference" = [
-    "reference/settings.md",
     "reference/commands.md",
+    "reference/settings.md",
     "reference/files.md",
   ] },
-  { "Harnesses" = "harness.md" },
-  { "Security" = "security.md" },
-  { "FAQ" = "faq.md" },
+  { "Security and help" = [
+    "security.md",
+    "faq.md",
+  ] },
   { "Project" = [
     "development.md",
     "release.md",
@@ -77,11 +81,12 @@ pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
 [project.theme]
 logo = "assets/logo.svg"
 favicon = "assets/logo.svg"
+font.text = "Inter"
+font.code = "JetBrains Mono"
 features = [
   "navigation.instant",
+  "navigation.instant.progress",
   "navigation.tracking",
-  "navigation.tabs",
-  "navigation.sections",
   "navigation.path",
   "navigation.top",
   "navigation.footer",
@@ -95,11 +100,17 @@ features = [
 
 [[project.theme.palette]]
 scheme = "default"
+media = "(prefers-color-scheme: light)"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
 
 [[project.theme.palette]]
 scheme = "slate"
+media = "(prefers-color-scheme: dark)"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to light mode"
 

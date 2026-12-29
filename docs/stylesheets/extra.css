@@ -1,0 +1,35 @@
+/* Edit these four values to restyle the site. Dark overrides are below. */
+:root {
+  --fct-primary: #4f46e5; /* header, links */
+  --fct-accent: #0d9488;  /* hover, highlights */
+  --fct-radius: 0.5rem;   /* code blocks, notes, tables */
+  --fct-width: 72rem;     /* page width */
+}
+
+[data-md-color-scheme="slate"] {
+  --fct-primary: #818cf8;
+  --fct-accent: #2dd4bf;
+  --md-hue: 235; /* tint of the dark background */
+}
+
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--fct-primary);
+  --md-primary-fg-color--light: var(--fct-primary);
+  --md-primary-fg-color--dark: var(--fct-primary);
+  --md-typeset-a-color: var(--fct-primary);
+}
+
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--fct-accent);
+}
+
+.md-typeset pre > code,
+.md-typeset .admonition,
+.md-typeset details,
+.md-typeset table:not([class]) {
+  border-radius: var(--fct-radius);
+}
+
+.md-grid {
+  max-width: var(--fct-width);
+}
