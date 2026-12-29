@@ -85,6 +85,27 @@ def lowercase_line(line: str) -> str:
     return lowercase_inline(body) + ending
 
 
+def lowercase_paragraph_line(line: str, open_run: str | None) -> tuple[str, str | None]:
+    """Lowercase one line, carrying an inline code span that runs over line breaks."""
+    if not line.strip():
+        return line, None
+    head = ""
+    if open_run:
+        close = re.search(rf"(?<!`){open_run}(?!`)", line)
+        if not close:
+            return line, open_run
+        head, line = line[:close.end()], line[close.end():]
+    pos = 0
+    while True:
+        run = re.compile(r"`+").search(line, pos)
+        if not run:
+            return head + lowercase_line(line), None
+        close = re.search(rf"(?<!`){run.group(0)}(?!`)", line[run.end():])
+        if not close:
+            return head + lowercase_line(line[:run.start()]) + line[run.start():], run.group(0)
+        pos = run.end() + close.end()
+
+
 def lowercase_markdown(text: str) -> str:
     lines = text.splitlines(keepends=True)
     out: list[str] = []
@@ -99,6 +120,7 @@ def lowercase_markdown(text: str) -> str:
                 break
     fence: tuple[str, int] | None = None
     raw_close: str | None = None
+    open_run: str | None = None
     while i < len(lines):
         line = lines[i]
         i += 1
@@ -124,7 +146,8 @@ def lowercase_markdown(text: str) -> str:
             start, raw_close = opening
             out.append(lowercase_line(line[:start]) + line[start:])
             continue
-        out.append(lowercase_line(line))
+        converted, open_run = lowercase_paragraph_line(line, open_run)
+        out.append(converted)
     return "".join(out)
 
 
