@@ -78,7 +78,7 @@ without a file, or a page missing from the nav; the unit tests do.
 | `sub_agents/` | `RULES.md` and one markdown file per role |
 | `personalities/`, `styles/` | built-in personalities and technical style |
 | `hooks/`, `skills/`, `.claude-plugin/` | plugin metadata, the hook entry and the skill |
-| `factotum.rb` | the homebrew formula seed (the tap holds the live copy) |
+| `factotum.rb`, `factotum-beta.rb` | the homebrew formula seeds for stable and beta (the tap holds the live copies) |
 | `scripts/` | release and packaging scripts, and `lowercase_docs.py` for the docs prose rule |
 | `.github/workflows/` | CI and release workflows |
 | `openspec/` | factotum's own living specs and openspec changes |
