@@ -23,7 +23,7 @@ PROTECTED = re.compile(
       (?P<code>(`+)(?:(?!\2).)+?\2)
     | (?P<raw><(?P<rawtag>script|style|pre|code|svg)\b.*?</(?P=rawtag)\s*>)
     | (?P<comment><!--.*?-->)
-    | (?P<tag></?[A-Za-z][^>]*>)
+    | (?P<tag></?[A-Za-z](?:"[^"]*"|'[^']*'|[^>"'])*>)
     | (?P<target>\]\([^)]*\))
     | (?P<url>https?://[^\s<>)\]]*[^\s<>)\].,;:!?])
     | (?P<brace>\{[^}]*\})
@@ -120,6 +120,8 @@ def lowercase_markdown(text: str) -> str:
                 break
     fence: tuple[str, int] | None = None
     raw_close: str | None = None
+    in_tag = False
+    tag_quote: str | None = None
     open_run: str | None = None
     while i < len(lines):
         line = lines[i]
@@ -136,6 +138,14 @@ def lowercase_markdown(text: str) -> str:
             if re.search(raw_close, line, re.I):
                 raw_close = None
             continue
+        if in_tag:
+            end, tag_quote = _tag_end(line, tag_quote)
+            if end is None:
+                out.append(line)
+                continue
+            out.append(line[:end])
+            line = line[end:]
+            in_tag = False
         match = FENCE.match(line)
         if match:
             fence = (match.group(1)[0], len(match.group(1)))
@@ -146,9 +156,43 @@ def lowercase_markdown(text: str) -> str:
             start, raw_close = opening
             out.append(lowercase_line(line[:start]) + line[start:])
             continue
+        opening = None if open_run else _open_tag(line)
+        if opening:
+            start, tag_quote = opening
+            in_tag = True
+            out.append(lowercase_line(line[:start]) + line[start:])
+            continue
         converted, open_run = lowercase_paragraph_line(line, open_run)
         out.append(converted)
     return "".join(out)
+
+
+def _tag_end(text: str, quote: str | None) -> tuple[int | None, str | None]:
+    """Find the `>` that closes a tag in text, skipping quoted attribute values.
+
+    Returns (index after the `>`, None), or (None, open quote) when the tag stays open.
+    """
+    for index, char in enumerate(text):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "\"'":
+            quote = char
+        elif char == ">":
+            return index + 1, None
+    return None, quote
+
+
+def _open_tag(line: str):
+    """Return (start, open quote) when an html tag starts outside code and does not close on this line."""
+    spans = [m.span() for m in PROTECTED.finditer(line)]
+    for match in re.finditer(r"</?[A-Za-z]", line):
+        if any(a <= match.start() < b for a, b in spans):
+            continue
+        end, quote = _tag_end(line[match.start():], None)
+        if end is None:
+            return match.start(), quote
+    return None
 
 
 def _open_raw(line: str):
