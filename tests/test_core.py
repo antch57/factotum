@@ -57,6 +57,18 @@ class ClientConfigTests(CoreTestCase):
         self.assertIn("opus", line)
         self.assertTrue(line.endswith("acme"), line)
 
+    def test_config_shows_status_line_default(self):
+        self.write_client("acme", {})
+        result = self.run_core("config", "acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.row(result, "status_line").split(), ["status_line", "true", "built-in"])
+
+    def test_config_shows_status_line_from_client(self):
+        self.write_client("acme", {"status_line": False})
+        result = self.run_core("config", "acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.row(result, "status_line").split(), ["status_line", "false", "acme"])
+
     def test_one_role_overridden(self):
         self.write_client("acme", {"models": {"build": "opus"}})
         result = self.run_core("config", "acme")
@@ -288,12 +300,19 @@ class GuardHardeningTests(CoreTestCase):
 
 class WrongTypeTests(CoreTestCase):
     def test_wrong_typed_settings_give_one_line_errors(self):
-        for data in ({"harness": 5}, {"workspace": ["x"]}, {"blocked_owners": {"a": 1}}, {"model": 3}):
+        for data in ({"harness": 5}, {"workspace": ["x"]}, {"blocked_owners": {"a": 1}}, {"model": 3},
+                     {"status_line": "no"}, {"status_line": 0}):
             self.write_client("acme", data)
             result = self.run_core("config", "acme")
             self.assertEqual(result.returncode, 1, data)
             self.assertNotIn("Traceback", result.stderr)
             self.assertEqual(len(result.stderr.strip().splitlines()), 1, result.stderr)
+
+    def test_wrong_typed_status_line_says_true_or_false(self):
+        self.write_client("acme", {"status_line": "no"})
+        result = self.run_core("config", "acme")
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stderr.strip().endswith("status_line must be true or false"), result.stderr)
 
     def test_unknown_key_warns_once(self):
         self.write_client("acme", {"autopilot": True})
@@ -470,6 +489,114 @@ class LaunchTests(CoreTestCase):
         self.assertIs(data["enabledPlugins"]["superpowers@claude-plugins-official"], False)
         client_file = json.loads((folder / ".claude" / "settings.json").read_text())
         self.assertEqual(client_file["hooks"]["PreToolUse"], [legacy])
+
+    def launch_settings(self, client="acme", user=None, claude=None):
+        """Write launch settings with a temp HOME; return (data, stderr text, module)."""
+        folder = self.home / ".factotum" / "clients" / client
+        if claude is not None:
+            (folder / ".claude").mkdir(exist_ok=True)
+            (folder / ".claude" / "settings.json").write_text(json.dumps(claude))
+        if user is not None:
+            (self.home / ".claude").mkdir(exist_ok=True)
+            (self.home / ".claude" / "settings.json").write_text(user if isinstance(user, str) else json.dumps(user))
+        module = self.load()
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), contextlib.redirect_stderr(err):
+            path = module.write_launch_settings(client)
+        return json.loads(path.read_text()), err.getvalue(), module
+
+    def run_status(self, data, stdin="{}", env=None):
+        env = env or {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
+        return subprocess.run(["/bin/sh", "-c", data["statusLine"]["command"]], input=stdin,
+                              capture_output=True, text=True, env=env)
+
+    GLOBAL_LINE = {"type": "command", "command": "echo global"}
+    NOTE = "note: keeping your Claude Code status line; factotum: acme is not shown\n"
+
+    def test_status_line_names_the_client(self):
+        self.make_client("acme")
+        data, _, _ = self.launch_settings()
+        self.assertEqual(data["statusLine"]["type"], "command")
+        done = self.run_status(data, '{"model": {"display_name": "Opus"}}')
+        self.assertEqual((done.stdout, done.returncode), ("factotum: acme\n", 0))
+
+    def test_each_client_sees_its_own_name(self):
+        for name in ("acme", "beta-2.dev"):
+            self.make_client(name)
+            data, _, _ = self.launch_settings(name)
+            self.assertEqual(self.run_status(data).stdout, "factotum: %s\n" % name)
+
+    def test_status_line_command_needs_nothing_from_factotum(self):
+        self.make_client("acme")
+        data, _, _ = self.launch_settings()
+        done = self.run_status(data, env={"PATH": "/usr/bin:/bin", "HOME": ""})
+        self.assertEqual((done.stdout, done.returncode), ("factotum: acme\n", 0))
+
+    def test_unreadable_user_settings_do_not_stop_the_launch(self):
+        self.make_client("acme")
+        data, _, _ = self.launch_settings(user="not json")
+        self.assertEqual(self.run_status(data).stdout, "factotum: acme\n")
+
+    def test_client_status_line_wins_quietly(self):
+        self.make_client("acme")
+        mine = {"type": "command", "command": "echo mine", "padding": 2}
+        data, err, _ = self.launch_settings(claude={"statusLine": mine}, user={"statusLine": self.GLOBAL_LINE})
+        self.assertEqual(data["statusLine"], mine)
+        self.assertEqual(err, "")
+
+    def test_user_status_line_is_not_overridden(self):
+        self.make_client("acme")
+        data, _, _ = self.launch_settings(user={"statusLine": self.GLOBAL_LINE})
+        self.assertNotIn("statusLine", data)
+
+    def test_stepping_aside_prints_one_note(self):
+        self.make_client("acme")
+        self.launch_settings(user={"statusLine": self.GLOBAL_LINE})
+        module = self.load()
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), contextlib.redirect_stderr(err):
+            module.write_launch_settings("acme")
+            module.write_launch_settings("acme")
+        self.assertEqual(err.getvalue(), self.NOTE)
+
+    def test_status_line_off_in_client_file_adds_nothing(self):
+        self.make_client("acme", {"status_line": False})
+        data, err, _ = self.launch_settings()
+        self.assertNotIn("statusLine", data)
+        self.assertEqual(err, "")
+
+    def test_status_line_off_globally_silences_the_note(self):
+        self.make_client("acme")
+        self.write_global({"status_line": False})
+        data, err, _ = self.launch_settings(user={"statusLine": self.GLOBAL_LINE})
+        self.assertNotIn("statusLine", data)
+        self.assertEqual(err, "")
+
+    def test_client_file_turns_status_line_back_on(self):
+        self.make_client("acme", {"status_line": True})
+        self.write_global({"status_line": False})
+        data, _, _ = self.launch_settings()
+        self.assertEqual(self.run_status(data).stdout, "factotum: acme\n")
+
+    def test_status_line_off_keeps_the_clients_own(self):
+        self.make_client("acme", {"status_line": False})
+        mine = {"type": "command", "command": "echo mine"}
+        data, _, _ = self.launch_settings(claude={"statusLine": mine})
+        self.assertEqual(data["statusLine"], mine)
+
+    def test_clients_claude_file_gains_no_status_line(self):
+        folder = self.make_client("acme")
+        data, _, _ = self.launch_settings(claude={"theme": "dark"})
+        self.assertIn("statusLine", data)
+        self.assertEqual(data["theme"], "dark")
+        self.assertEqual(json.loads((folder / ".claude" / "settings.json").read_text()), {"theme": "dark"})
+
+    def test_second_launch_gives_the_same_status_line(self):
+        self.make_client("acme")
+        first, _, module = self.launch_settings()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            path = module.write_launch_settings("acme")
+        self.assertEqual(json.loads(path.read_text())["statusLine"], first["statusLine"])
 
     def test_cellar_path_maps_to_opt(self):
         module = self.load()
