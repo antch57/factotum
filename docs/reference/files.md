@@ -66,6 +66,16 @@ folder has its own copy. They are read-only for you; copy one to override it.
 | `sub_agents/<role>.md` | The seven role files: `design`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
 | `personalities/default.md`, `focused.md`, `playful.md` | The built-in voices. |
 | `styles/conventional.md` | The built-in technical style. |
+| `mods/factotum-bar/` | The Claude Code mod that draws the [Factotum bar](../harness.md). A Factotum launch loads it with `--plugin-dir` when `bar` is on. Other Claude Code sessions do not load it. |
+
+The bar's folder is not an override: copy nothing into it. It is loaded only
+by a Factotum launch.
+
+The bar also uses one environment variable, `FACTOTUM_BAR`, which Factotum sets
+for the session when the bar is on. It is a JSON object with the client name,
+the cleaned connector names and the command that checks their state. It holds
+no URL, header, environment value or token from a connector entry. Factotum
+does not write it to any file.
 
 On Homebrew the install is under `$(brew --prefix factotum)/libexec`; on a
 source clone it is the checkout.

@@ -12,7 +12,7 @@ A missing file counts as `{}`. For a plain value the client file wins over the
 global file, which wins over the built-in default. There is no `home` key:
 client folders always live in `~/.factotum/clients/`.
 
-## The eight keys
+## The nine keys
 
 "Global" means only the global file may set the key; "client" means only the
 client file; "both" means either, with the client overriding the global.
@@ -26,6 +26,7 @@ client file; "both" means either, with the client overriding the global.
 | `models` | both, merged per role | see below | Model per role group. | `{"security": "opus"}` |
 | `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false}` | Which installed plugins are on or off in the lead's session. The two plugins the groups rely on are off by default. | `{"some-plugin@market": true}` |
 | `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns off Factotum's line and its note; a client's own `statusLine` is still passed through. | `false` |
+| `bar` | both | `true` | Show the Factotum bar, a row above the prompt in Claude Code with `factotum: <client>` at the left and the connectors with their state (`ok`, `reauth`, `not connected`) at the right. `false` loads neither the bar nor its `FACTOTUM_BAR` variable. | `false` |
 | `blocked_owners` | both, union | `[]` | GitHub owners nobody may touch. | `["blockedco"]` |
 
 Built-in role models: `design` `opus`; `build`, `review`, `security` and
@@ -49,9 +50,20 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
     `statusLine` in the client's own Claude settings instead, or set
     `status_line: false`.
 
+    `bar` adds `--plugin-dir` for the bar's mod and sets `FACTOTUM_BAR` for the
+    session. The bar needs Claude Code mods (2.1.287 or later; Factotum already
+    requires 2.1.295). Claude Code's own switches that turn off hooks or mods,
+    such as `disableAllHooks` or a managed policy that allows only managed mods,
+    also stop the bar. The status line still names the client. See
+    [Harnesses](../harness.md).
+
+    To turn the bar off for one client, set `bar` to `false` in that client's
+    settings; to turn it off everywhere, set it in the global settings. The bar
+    is gone at the next launch.
+
 ## How values merge
 
-- `harness`, `workspaces`, `workspace`, `model` and `status_line` take the nearest value.
+- `harness`, `workspaces`, `workspace`, `model`, `status_line` and `bar` take the nearest value.
 - `models` and `plugins` merge entry by entry, the nearest value winning per
   entry.
 - `blocked_owners` is the union of both lists. A client file can add names but
@@ -62,11 +74,12 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
 | Mistake | Result |
 |---|---|
 | A key in the wrong file (`workspaces` in a client file, `workspace` in the global file) | Ignored, with one warning on stderr. |
-| A key outside the eight | Ignored, with one warning on stderr. |
+| A key outside the nine | Ignored, with one warning on stderr. |
 | A file that is not valid JSON, or not a JSON object | The command stops with exit 1 and a line naming the file. |
 | `models` or `plugins` that is not an object | The command stops with exit 1. |
 | `--harness <name>` or `harness` other than `claude` | Stops with `invalid harness <value> from <source>: expected claude`. |
 | `status_line` that is not `true` or `false` | The command stops with exit 1. |
+| `bar` that is not `true` or `false` | The command stops with exit 1 and one line ending `bar must be true or false`. |
 | `blocked_owners` that is not a string or a list of strings | The deny hook denies every call and says why; fix the file. |
 
 ## Example files
@@ -107,6 +120,7 @@ workspaces                       ~/code/clients           global
 workspace                        ~/code/acme              acme
 model                            sonnet                   global
 status_line                      true                     built-in
+bar                              true                     built-in
 models.design                    opus                     built-in
 models.build                     sonnet                   built-in
 models.review                    sonnet                   built-in
