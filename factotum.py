@@ -374,7 +374,8 @@ def write_launch_settings(client):
     hooks["PreToolUse"] = hooks.get("PreToolUse", []) + [{"matcher": "*", "hooks": [
         {"type": "command", "command": command, "timeout": 5, "onFailure": "block"}]}]
     data["hooks"] = {event: groups for event, groups in hooks.items() if groups}
-    own = data.get("enabledPlugins") or {}
+    own = data.get("enabledPlugins")
+    own = own if isinstance(own, dict) else {}
     plugins = {key[len("plugins."):]: value for key, value, source in resolve(client)
                if key.startswith("plugins.") and not (source == "built-in" and key[len("plugins."):] in own)}
     star = plugins.pop("*", None)
@@ -617,7 +618,11 @@ def setup_command():
             print("Nothing was installed.")
             return 0
         for command in commands:
-            done = subprocess.run(command)
+            try:
+                done = subprocess.run(command)
+            except OSError as err:
+                print("%s could not run: %s (is claude on your PATH?)" % (" ".join(command), err))
+                return 1
             if done.returncode != 0:
                 print("%s failed with exit code %d." % (" ".join(command), done.returncode))
                 return done.returncode
@@ -631,7 +636,8 @@ def setup_command():
             print("%s: verified (sha256 %s)" % (plugin, pin[:12]))
         else:
             print("%s: installed copy is not the reviewed version. It is installed but Factotum will not use it; "
-                  "remove it with: claude plugin uninstall %s@trailofbits" % (plugin, plugin))
+                  "remove it with: claude plugin uninstall %s"
+                  % (plugin, next((k for k in RELIED_PLUGINS if k.partition("@")[0] == plugin), plugin)))
             code = 1
     return code
 
