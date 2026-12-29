@@ -15,7 +15,7 @@ background process.
 - One command, one terminal. The lead is a normal Claude Code session.
 - A client is a folder, and only what differs from the global defaults lives
   there. Every file is optional.
-- Settings are plain JSON with seven keys; unknown keys warn and are ignored.
+- Settings are plain JSON with eight keys; unknown keys warn and are ignored.
 - The guard is a hook that denies tool calls reaching an owner on the
   `blocked_owners` list. It is a seatbelt for mistakes, not a security
   boundary.
@@ -65,7 +65,8 @@ built-in one. The global and client `.mcp.json` files both load.
 3. Build the system prompt from the lead, personality, style, rules, the
    client's `notes.md` and `threads.md`, and the role files.
 4. Write the client's Claude settings to `state/claude-settings.json` (the
-   guard hook plus the plugins the client enables).
+   guard hook, the plugins the client enables and a status line naming the
+   client).
 5. Start `claude` in the client's workspace with those files. `factotum
    <client> fresh` starts a new chat; otherwise the last chat continues.
 

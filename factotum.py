@@ -29,7 +29,7 @@ NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
 RESERVED = {"client", "config", "fresh", "hook", "hook-auto", "help", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners")
+KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "status_line")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
 MODEL_NAME = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 PROTECTED = "Factotum settings are changed by the user in their own terminal (factotum client --edit), not by the agent"
@@ -102,6 +102,8 @@ def load_settings(path, scope):
     for key in STRING_KEYS:
         if key in data and not isinstance(data[key], str):
             raise SettingsError("%s: %s must be a string" % (path, key))
+    if "status_line" in data and not isinstance(data["status_line"], bool):
+        raise SettingsError("%s: status_line must be true or false" % path)
     owners = data.get("blocked_owners", [])
     if not isinstance(owners, str) and not (isinstance(owners, list) and all(isinstance(o, str) for o in owners)):
         raise SettingsError("%s: blocked_owners must be a string or a list of strings" % path)
@@ -132,6 +134,7 @@ def resolve(client, harness_flag=None):
     default = str(Path(workspaces) / client)
     rows.append(("workspace",) + nearest("workspace", default))
     rows.append(("model",) + nearest("model", "sonnet"))
+    rows.append(("status_line",) + nearest("status_line", True))
     for key, builtin in (("models", DEFAULT_MODELS), ("plugins", {"*": False})):
         merged = {name: (value, "built-in") for name, value in builtin.items()}
         for name, data in layers:
@@ -283,6 +286,15 @@ def installed_plugins():
     return keys
 
 
+def user_status_line():
+    """Does the user's own Claude settings file set a statusLine object?"""
+    try:
+        data = json.loads((Path.home() / ".claude" / "settings.json").read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and isinstance(data.get("statusLine"), dict)
+
+
 def chat_dir_name(path):
     """How Claude Code names a folder's chat history: every non-alphanumeric becomes '-'."""
     return re.sub(r"[^A-Za-z0-9]", "-", str(path))
@@ -302,7 +314,7 @@ def is_factotum_hook_group(group):
 
 
 def write_launch_settings(client):
-    """Write state/claude-settings.json: the client's Claude settings plus Factotum's one hook and plugins."""
+    """Write state/claude-settings.json: the client's Claude settings plus Factotum's hook, plugins and status line."""
     folder = home_dir() / "clients" / client
     base = folder / ".claude" / "settings.json"
     try:
@@ -327,6 +339,11 @@ def write_launch_settings(client):
     if enabled:
         data["enabledPlugins"] = dict(sorted(enabled.items()))
     data.pop("disableAllHooks", None)
+    if not isinstance(data.get("statusLine"), dict) and next(v for k, v, _ in resolve(client) if k == "status_line"):
+        if user_status_line():
+            warn_once("note: keeping your Claude Code status line; factotum: %s is not shown" % client)
+        else:
+            data["statusLine"] = {"type": "command", "command": "printf '%s\\n' " + shlex.quote("factotum: " + client)}
     permissions = data.get("permissions") or {}
     if not isinstance(permissions, dict) or not isinstance(permissions.get("deny") or [], list):
         raise SettingsError("%s: permissions must be an object with a deny list" % base)

@@ -12,7 +12,7 @@ A missing file counts as `{}`. For a plain value the client file wins over the
 global file, which wins over the built-in default. There is no `home` key:
 client folders always live in `~/.factotum/clients/`.
 
-## The seven keys
+## The eight keys
 
 "Global" means only the global file may set the key; "client" means only the
 client file; "both" means either, with the client overriding the global.
@@ -25,6 +25,7 @@ client file; "both" means either, with the client overriding the global.
 | `model` | both | `sonnet` | The lead's model. | `"opus"` |
 | `models` | both, merged per role | see below | Model per role group. | `{"security": "opus"}` |
 | `plugins` | both, merged per plugin | `{"*": false}` | Which installed plugins are on or off in the lead's session. | `{"some-plugin@market": true}` |
+| `status_line` | both | `true` | Show `factotum: <client>` in the Claude Code status line; `false` turns off Factotum's line and its note; a client's own `statusLine` is still passed through. | `false` |
 | `blocked_owners` | both, union | `[]` | GitHub owners nobody may touch. | `["blockedco"]` |
 
 Built-in role models: `design` `opus`; `build`, `review`, `security` and
@@ -36,9 +37,17 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
     such as `name@marketplace` to `true` or `false`. The built-in `"*": false`
     turns every installed plugin off in the lead's session unless you name it.
 
+    `status_line` sets a status line only when neither the client's own Claude
+    settings nor your own (`~/.claude/settings.json`) have a `statusLine`
+    object; a `null` or other non-object value in either file is ignored. A
+    `statusLine` in the workspace's own `.claude/settings*.json` is hidden by
+    Factotum's line, because `--settings` outranks project settings. Set
+    `statusLine` in the client's own Claude settings instead, or set
+    `status_line: false`.
+
 ## How values merge
 
-- `harness`, `workspaces`, `workspace` and `model` take the nearest value.
+- `harness`, `workspaces`, `workspace`, `model` and `status_line` take the nearest value.
 - `models` and `plugins` merge entry by entry, the nearest value winning per
   entry.
 - `blocked_owners` is the union of both lists. A client file can add names but
@@ -49,10 +58,11 @@ Built-in role models: `design` `opus`; `build`, `review`, `security` and
 | Mistake | Result |
 |---|---|
 | A key in the wrong file (`workspaces` in a client file, `workspace` in the global file) | Ignored, with one warning on stderr. |
-| A key outside the seven | Ignored, with one warning on stderr. |
+| A key outside the eight | Ignored, with one warning on stderr. |
 | A file that is not valid JSON, or not a JSON object | The command stops with exit 1 and a line naming the file. |
 | `models` or `plugins` that is not an object | The command stops with exit 1. |
 | `--harness <name>` or `harness` other than `claude` | Stops with `invalid harness <value> from <source>: expected claude`. |
+| `status_line` that is not `true` or `false` | The command stops with exit 1. |
 | `blocked_owners` that is not a string or a list of strings | The deny hook denies every call and says why; fix the file. |
 
 ## Example files
@@ -92,6 +102,7 @@ harness                          claude                   built-in
 workspaces                       ~/code/clients           global
 workspace                        ~/code/acme              acme
 model                            sonnet                   global
+status_line                      true                     built-in
 models.design                    opus                     built-in
 models.build                     sonnet                   built-in
 models.review                    sonnet                   built-in
