@@ -110,6 +110,8 @@
   max-width: 40rem;
   margin: 0 auto;
   padding: 4rem 0 2rem;
+  position: relative;
+  isolation: isolate; /* keeps the aurora behind the content, inside the hero */
 }
 
 .fct-hero .fct-logo {
@@ -120,7 +122,18 @@
 }
 
 .fct-hero h1 {
-  margin: 1rem 0 0.5rem;
+  margin: 1rem auto 0.5rem;
+  width: fit-content;
+  color: var(--fct-hero-b); /* fallback where background-clip: text is missing */
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .fct-hero h1 {
+    background-image: linear-gradient(90deg, var(--fct-hero-b), var(--fct-hero-a) 50%, var(--fct-hero-c));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
 }
 
 /* The invisible permalink anchor after the title would push the text left of center. */
@@ -137,6 +150,58 @@
   max-width: 28rem;
   margin: 1.5rem auto 3rem;
   text-align: left;
+  padding: 1px; /* shows the gradient as a border */
+  border-radius: var(--fct-radius);
+  background: linear-gradient(135deg, var(--fct-hero-b), var(--fct-hero-a), var(--fct-hero-c));
+  box-shadow: 0 0 1.5rem color-mix(in srgb, var(--fct-hero-a) var(--fct-hero-mix), transparent);
+}
+
+/* Landing page only: the extra colors (analogous to the purple, no pink) and the aurora behind the hero. */
+:root {
+  --fct-hero-a: #4338ca; /* indigo */
+  --fct-hero-b: #5b21b6; /* deep violet */
+  --fct-hero-c: #155e75; /* teal */
+  --fct-hero-mix: 16%;   /* strength of the glows */
+}
+
+[data-md-color-scheme="slate"] {
+  --fct-hero-a: #a5b4fc;
+  --fct-hero-b: #c4b5fd;
+  --fct-hero-c: #67e8f9;
+  --fct-hero-mix: 30%;
+}
+
+.md-content__inner:has(.fct-hero) {
+  overflow-x: clip; /* the aurora may be wider than the column */
+}
+
+.fct-hero::before,
+.fct-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -6rem;
+  pointer-events: none;
+}
+
+.fct-hero::before {
+  background:
+    radial-gradient(22rem 14rem at 25% 30%, color-mix(in srgb, var(--fct-hero-a) var(--fct-hero-mix), transparent), transparent),
+    radial-gradient(20rem 14rem at 80% 60%, color-mix(in srgb, var(--fct-hero-c) var(--fct-hero-mix), transparent), transparent);
+}
+
+.fct-hero::after {
+  background: radial-gradient(24rem 16rem at 55% 20%, color-mix(in srgb, var(--fct-hero-b) var(--fct-hero-mix), transparent), transparent);
+}
+
+.fct-hero .md-button--primary {
+  border-color: transparent;
+  background-image:
+    linear-gradient(var(--fct-primary), var(--fct-primary)),
+    linear-gradient(120deg, var(--fct-hero-b), var(--fct-hero-a), var(--fct-hero-c));
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow: 0 0 1rem color-mix(in srgb, var(--fct-hero-a) var(--fct-hero-mix), transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -150,8 +215,16 @@
 
   @keyframes fct-glow {
     0%, 100% { filter: drop-shadow(0 0 0.5rem rgba(124, 58, 237, 0.25)); }
-    50% { filter: drop-shadow(0 0 1.4rem rgba(139, 92, 246, 0.6)); }
+    40% { filter: drop-shadow(0 0 1.4rem rgba(99, 102, 241, 0.55)); }
+    70% { filter: drop-shadow(0 0 1.2rem rgba(34, 211, 238, 0.4)); }
   }
+
+  @keyframes fct-drift {
+    50% { transform: translate(2.5rem, 1.5rem) scale(1.1); }
+  }
+
+  .fct-hero::before { animation: fct-drift 18s ease-in-out infinite; }
+  .fct-hero::after { animation: fct-drift 24s ease-in-out -8s infinite reverse; }
 
   .fct-hero > *,
   .md-content__inner:has(.fct-hero) > .highlight {
