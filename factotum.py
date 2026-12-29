@@ -19,9 +19,12 @@ import json
 import os
 import re
 import shlex
+import select
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -29,7 +32,12 @@ NAME = "factotum"
 SETTINGS_FILE = NAME + ".settings.json"
 NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
-RESERVED = {"client", "config", "fresh", "hook", "hook-auto", "help", "setup", "version"}
+PROBE_WAIT = 20
+PROBE_POLL = 2
+PROBE_LIMIT = 25
+CONNECTOR_NAME_MAX = 24
+STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "status_line")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
@@ -423,6 +431,101 @@ def check_claude_version():
                             % (found.group(0), minimum))
 
 
+def mcp_files(client):
+    """The connector files that exist: the global one, then the client's."""
+    paths = (home_dir() / ".mcp.json", home_dir() / "clients" / client / ".mcp.json")
+    return [p for p in paths if p.is_file()]
+
+
+def clean_connector(name):
+    """A connector name that is safe to show: odd runs become one dash, cut short."""
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", str(name)).strip("-")[:CONNECTOR_NAME_MAX]
+
+
+def bar_names(client):
+    """The cleaned connector names for the client, in file order, without repeats; bad files add none."""
+    names = []
+    for path in mcp_files(client):
+        try:
+            servers = json.loads(path.read_text()).get("mcpServers")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if not isinstance(servers, dict):
+            continue
+        for key in servers:
+            name = clean_connector(key)
+            if name and name not in names:
+                names.append(name)
+    return names
+
+
+def probe_states(client):
+    """Ask a quiet claude for the connectors' status; return {cleaned name: word}."""
+    argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--strict-mcp-config", "--no-session-persistence", "--settings", '{"disableAllHooks": true}',
+            "--mcp-config"] + [str(p) for p in mcp_files(client)]
+    proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    cutoff = threading.Timer(PROBE_LIMIT, proc.kill)
+    cutoff.start()
+    servers = []
+    try:
+        def send(request_id, subtype):
+            line = {"type": "control_request", "request_id": request_id, "request": {"subtype": subtype}}
+            proc.stdin.write((json.dumps(line) + "\n").encode())
+            proc.stdin.flush()
+
+        send("r0", "initialize")
+        fd, pending, end = proc.stdout.fileno(), b"", time.monotonic() + min(PROBE_WAIT, PROBE_LIMIT)
+        turn = 0
+        while time.monotonic() < end:
+            turn += 1
+            send("r%d" % turn, "mcp_status")
+            answered, until = False, min(end, time.monotonic() + PROBE_POLL)
+            while not answered and time.monotonic() < until:
+                if not select.select([fd], [], [], max(0, until - time.monotonic()))[0]:
+                    break
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    return {}
+                pending += chunk
+                while b"\n" in pending:
+                    raw, pending = pending.split(b"\n", 1)
+                    try:
+                        reply = json.loads(raw).get("response", {})
+                    except (ValueError, AttributeError):
+                        continue
+                    found = (reply.get("response") or {}).get("mcpServers") if isinstance(reply, dict) else None
+                    if isinstance(found, list):
+                        servers, answered = found, True
+            if answered and not any(s.get("status") == "pending" for s in servers):
+                break
+            if answered:
+                time.sleep(max(0, min(until, end) - time.monotonic()))
+    finally:
+        cutoff.cancel()
+        proc.kill()
+        proc.wait()
+        proc.stdin.close()
+        proc.stdout.close()
+    states = {}
+    for server in servers:
+        word = STATE_WORDS.get(server.get("status"))
+        name = clean_connector(server.get("name", ""))
+        if word and name:
+            states[name] = word
+    return states
+
+
+def connector_state(client):
+    """Print the connector states as one JSON object ({} on any failure); always exit 0."""
+    try:
+        states = probe_states(client)
+    except Exception:
+        states = {}
+    print(json.dumps(states))
+    return 0
+
+
 def claude_launch(client, fresh=False):
     """Write the launch settings and return (argv, workspace folder) for the lead."""
     settings = {key: value for key, value, _ in resolve(client)}
@@ -436,7 +539,7 @@ def claude_launch(client, fresh=False):
     if model:
         argv.append("--model=" + model)
     argv += ["--agents", agents_json(client), "--settings", str(write_launch_settings(client))]
-    mcp = [p for p in (home_dir() / ".mcp.json", home_dir() / "clients" / client / ".mcp.json") if p.is_file()]
+    mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]
     argv += ["--append-system-prompt", lead_prompt(client)]
@@ -802,6 +905,9 @@ def main(argv):
         return run_guard(args[1] if len(args) == 2 else None)
     if args[0] == "setup" and len(args) == 1:
         return setup_command()
+    if args[0] == "connector-state" and len(args) == 2:
+        ok = CLIENT_NAME.match(args[1]) and (home_dir() / "clients" / args[1]).is_dir()
+        return connector_state(args[1]) if ok else (print("{}") or 0)
     if args[0] == "client":
         return client_command(args[1:])
     if args[0] == "config" and len(args) == 2:

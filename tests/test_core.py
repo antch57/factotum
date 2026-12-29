@@ -927,6 +927,101 @@ class LaunchTests(CoreTestCase):
             self.assertNotIn("9.9.9", str(module.factotum_script(script)))
 
 
+class BarTests(LaunchTests):
+    STUB = '''#!/usr/bin/env python3
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+cfg = json.load(open(os.path.join(here, "stub.json")))
+json.dump(sys.argv[1:], open(os.path.join(here, "argv.json"), "w"))
+open(os.path.join(here, "pid"), "w").write(str(os.getpid()))
+for line in sys.stdin:
+    open(os.path.join(here, "lines.log"), "a").write(line)
+    if cfg.get("hang"):
+        continue
+    req = json.loads(line)
+    body = {"mcpServers": cfg["servers"]} if req["request"]["subtype"] == "mcp_status" else {}
+    reply = {"type": "control_response",
+             "response": {"subtype": "success", "request_id": req["request_id"], "response": body}}
+    print(json.dumps(reply), flush=True)
+'''
+
+    def mcp(self, folder, servers):
+        text = servers if isinstance(servers, str) else json.dumps({"mcpServers": servers})
+        (folder / (".mcp" + ".json")).write_text(text)
+
+    def claude_stub(self, servers=(), hang=False):
+        bin_dir = self.home / "stubbin"
+        bin_dir.mkdir(exist_ok=True)
+        (bin_dir / "claude").write_text(self.STUB)
+        (bin_dir / "claude").chmod(0o755)
+        (bin_dir / "stub.json").write_text(json.dumps({"servers": servers, "hang": hang}))
+        return bin_dir
+
+    def state(self, path_dir, **limits):
+        """Run connector-state in-process with the stub first on PATH; return (exit code, stdout)."""
+        module = self.load()
+        for key, value in limits.items():
+            setattr(module, key, value)
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % path_dir}), \
+                contextlib.redirect_stdout(out):
+            code = module.main(["connector-state", "acme"])
+        return code, out.getvalue()
+
+    def test_names_are_ordered_deduplicated_and_cleaned(self):
+        client = self.make_client("acme")
+        module = self.load()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            self.mcp(client.parents[1], {"github": {}, "jira prod": {}})
+            self.mcp(client, {"jira-prod": {}, "$(touch PWNED)": {}, "\x1b[31mred": {}, "!!!": {},
+                              "abcdefghijklmnopqrstuvwxyz0123": {}})
+            self.assertEqual(module.bar_names("acme"),
+                             ["github", "jira-prod", "touch-PWNED", "31mred", "abcdefghijklmnopqrstuvwx"])
+            for global_text, client_text in (("not json", '{"mcpServers": []}'), ("[]", '{"mcpServers": 3}')):
+                with self.subTest(global_text=global_text), contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.mcp(client.parents[1], global_text)
+                    self.mcp(client, client_text)
+                    self.assertEqual(module.bar_names("acme"), [])
+                    self.assertEqual(err.getvalue(), "")
+
+    def test_states_map_to_words_and_hide_error_text(self):
+        client = self.make_client("acme")
+        self.mcp(client, {name: {} for name in ("jira", "datadog", "github", "slack")})
+        stub = self.claude_stub([{"name": "jira", "status": "connected"}, {"name": "datadog", "status": "needs-auth"},
+                                 {"name": "github", "status": "failed", "error": "s3cret"},
+                                 {"name": "slack", "status": "pending"}])
+        code, out = self.state(stub, PROBE_WAIT=0.6, PROBE_POLL=0.2)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), {"jira": "ok", "datadog": "reauth", "github": "not connected"})
+        self.assertNotIn("s3cret", out)
+
+    def test_the_check_is_quiet(self):
+        client = self.make_client("acme")
+        self.mcp(client.parents[1], {"jira": {}})
+        self.mcp(client, {"slack": {}})
+        stub = self.claude_stub([{"name": "jira", "status": "connected"}])
+        self.state(stub, PROBE_WAIT=0.6, PROBE_POLL=0.2)
+        self.assertEqual(json.loads((stub / "argv.json").read_text()), [
+            "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--strict-mcp-config", "--no-session-persistence", "--settings", '{"disableAllHooks": true}',
+            "--mcp-config", str(client.parents[1] / (".mcp" + ".json")), str(client / (".mcp" + ".json"))])
+        lines = [json.loads(x) for x in (stub / "lines.log").read_text().splitlines()]
+        self.assertEqual([x["request"]["subtype"] for x in lines][:2], ["initialize", "mcp_status"])
+        self.assertTrue(all(x["type"] == "control_request" for x in lines))
+
+    def test_a_stuck_or_missing_claude_gives_an_empty_answer(self):
+        client = self.make_client("acme")
+        self.mcp(client, {"jira": {}})
+        stub = self.claude_stub(hang=True)
+        self.assertEqual(self.state(stub, PROBE_WAIT=0.6, PROBE_POLL=0.2, PROBE_LIMIT=1), (0, "{}\n"))
+        pid = int((stub / "pid").read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+        with self.subTest("missing claude"):
+            (stub / "claude").unlink()
+            self.assertEqual(self.state(stub), (0, "{}\n"))
+
+
 class PluginHookTests(unittest.TestCase):
     def test_plugin_hooks_call_hook_auto(self):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
