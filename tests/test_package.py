@@ -993,7 +993,6 @@ class DocsSiteTest(unittest.TestCase):
             "(getting-started.md){ .md-button .md-button--primary }",
             "(install.md){ .md-button }",
             "one command starts your AI lead agent, set up for the client you are working for.",
-            'class="grid cards',
         ):
             self.assertIn(needle, text)
         self.assertNotIn("<script", text)

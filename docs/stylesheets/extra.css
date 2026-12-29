@@ -97,11 +97,13 @@
   overflow-wrap: anywhere;
 }
 
-/* Landing page (docs/index.md): one centered column. */
-.md-content__inner:has(.fct-hero) {
+/* Landing page (docs/index.md): one centered column. The theme gives .md-content__inner
+   uneven side margins (1.2rem / 0.8rem), so they are set equal here. */
+.md-content > .md-content__inner:has(.fct-hero) {
   text-align: center;
   max-width: 64rem;
   margin-inline: auto;
+  padding-inline: 1.2rem;
 }
 
 .fct-hero {
@@ -111,12 +113,19 @@
 }
 
 .fct-hero .fct-logo {
+  display: block;
   width: 5rem;
   height: 5rem;
+  margin: 0 auto;
 }
 
 .fct-hero h1 {
   margin: 1rem 0 0.5rem;
+}
+
+/* The invisible permalink anchor after the title would push the text left of center. */
+.fct-hero h1 .headerlink {
+  position: absolute;
 }
 
 .fct-hero p {
@@ -130,34 +139,40 @@
   text-align: left;
 }
 
-.md-typeset .fct-features {
-  grid-template-columns: repeat(4, 1fr);
-  text-align: center;
-  margin-bottom: 4rem;
-}
-
-@media (max-width: 60rem) {
-  .md-typeset .fct-features {
-    grid-template-columns: repeat(2, 1fr);
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes fct-rise {
+    from { opacity: 0; transform: translateY(0.75rem); }
   }
-}
 
-@media (max-width: 36rem) {
-  .md-typeset .fct-features {
-    grid-template-columns: 1fr;
+  @keyframes fct-float {
+    50% { transform: translateY(-0.4rem); }
   }
-}
 
-.md-typeset .fct-features > ul > li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 100%;
-  box-shadow: none;
-  border: 0.05rem solid rgba(167, 139, 250, 0.25);
-  font-size: 0.8rem;
-}
+  @keyframes fct-glow {
+    0%, 100% { filter: drop-shadow(0 0 0.5rem rgba(124, 58, 237, 0.25)); }
+    50% { filter: drop-shadow(0 0 1.4rem rgba(139, 92, 246, 0.6)); }
+  }
 
-.md-typeset .fct-features > ul > li > p:last-child {
-  margin-top: auto;
+  .fct-hero > *,
+  .md-content__inner:has(.fct-hero) > .highlight {
+    animation: fct-rise 0.7s ease-out backwards;
+  }
+
+  .fct-hero > :nth-child(2) { animation-delay: 0.1s; }
+  .fct-hero > :nth-child(3) { animation-delay: 0.2s; }
+  .fct-hero > :nth-child(4) { animation-delay: 0.3s; }
+  .md-content__inner:has(.fct-hero) > .highlight { animation-delay: 0.45s; }
+
+  .fct-hero .fct-logo {
+    animation: fct-float 6s ease-in-out 1s infinite, fct-glow 4s ease-in-out infinite;
+  }
+
+  .fct-hero .md-button {
+    transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 125ms;
+  }
+
+  .fct-hero .md-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0.4rem 1rem rgba(124, 58, 237, 0.35);
+  }
 }
