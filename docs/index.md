@@ -6,14 +6,14 @@ hide:
 
 <div class="fct-hero" markdown>
 
-![Factotum logo](assets/logo.svg){ .fct-logo }
+![factotum logo](assets/logo.svg){ .fct-logo }
 
-# Factotum
+# factotum
 
-One command starts your AI lead agent, set up for the client you are working for.
+one command starts your AI lead agent, set up for the client you are working for.
 
-[Get started](getting-started.md){ .md-button .md-button--primary }
-[Install](install.md){ .md-button }
+[get started](getting-started.md){ .md-button .md-button--primary }
+[install](install.md){ .md-button }
 
 </div>
 
@@ -25,28 +25,28 @@ fct acme
 
 <div class="grid cards fct-features" markdown>
 
--   :material-folder:{ .middle } **A client per folder**
+-   :material-folder:{ .middle } **a client per folder**
 
-    Settings, connectors and notes, per client.
+    settings, connectors and notes, per client.
 
-    [Clients](concepts/clients.md)
+    [clients](concepts/clients.md)
 
--   :material-account-group:{ .middle } **One lead, seven roles**
+-   :material-account-group:{ .middle } **one lead, seven roles**
 
-    The lead delegates. Roles do the work.
+    the lead delegates. roles do the work.
 
-    [Lead and roles](concepts/lead-and-roles.md)
+    [lead and roles](concepts/lead-and-roles.md)
 
--   :material-shield-lock:{ .middle } **Nothing leaves unasked**
+-   :material-shield-lock:{ .middle } **nothing leaves unasked**
 
-    Pushes and cloud writes need your yes.
+    pushes and cloud writes need your yes.
 
-    [The outward guard](concepts/outward-guard.md)
+    [the outward guard](concepts/outward-guard.md)
 
--   :material-clipboard-check:{ .middle } **Plan, then build**
+-   :material-clipboard-check:{ .middle } **plan, then build**
 
-    Changes are approved before code is written.
+    changes are approved before code is written.
 
-    [How work flows](concepts/workflow.md)
+    [how work flows](concepts/workflow.md)
 
 </div>
