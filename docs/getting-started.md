@@ -40,6 +40,15 @@ check it:
 factotum --version
 ```
 
+then run the setup check once. it reports the two plugins factotum relies on and the
+`openspec` CLI, and offers to install what is missing:
+
+```sh
+factotum setup
+```
+
+see [commands](reference/commands.md#setup) for what it runs.
+
 ## 2. make your first client
 
 ```sh
