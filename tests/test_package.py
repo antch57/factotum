@@ -945,6 +945,31 @@ class DocsSiteTest(unittest.TestCase):
         for page in pages:
             self.assertTrue((ROOT / "docs" / page).is_file(), page)
 
+    def test_every_page_is_in_the_nav(self):
+        config = tomllib.loads((ROOT / "zensical.toml").read_text())
+        listed = set(nav_pages(config["project"]["nav"]))
+        for path in sorted((ROOT / "docs").rglob("*.md")):
+            page = path.relative_to(ROOT / "docs").as_posix()
+            self.assertIn(page, listed, f"{page} is not in the nav")
+
+    def test_theme_uses_sidebar_and_the_custom_stylesheet(self):
+        project = tomllib.loads((ROOT / "zensical.toml").read_text())["project"]
+        features = project["theme"]["features"]
+        self.assertNotIn("navigation.tabs", features)
+        self.assertNotIn("navigation.sections", features)
+        self.assertIn("stylesheets/extra.css", project["extra_css"])
+        self.assertTrue((ROOT / "docs" / "stylesheets" / "extra.css").is_file())
+        for palette in project["theme"]["palette"]:
+            self.assertEqual(palette["primary"], "custom")
+            self.assertEqual(palette["accent"], "custom")
+            self.assertIn("prefers-color-scheme", palette["media"])
+        titles = [next(iter(item)) for item in project["nav"]]
+        self.assertEqual(
+            titles,
+            ["Home", "Getting started", "Concepts", "Guides", "Reference",
+             "Security and help", "Project"],
+        )
+
 
 class BetaChannelDocsTest(unittest.TestCase):
     def doc(self, *parts):
