@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from pathlib import Path
 
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -75,7 +76,11 @@ def main() -> int:
         try:
             beta = args.beta_formula
             beta_version = formula_version(beta.read_text()) if beta is not None and beta.is_file() else None
-            print("\n".join(formula_targets(args.targets, beta_version)))
+            targets = formula_targets(args.targets, beta_version)
+            if beta is not None and not beta.is_file() and "factotum.rb" in targets:
+                targets.remove("factotum-beta.rb")
+                print(f"{beta} is missing; skipping factotum-beta.rb", file=sys.stderr)
+            print("\n".join(targets))
         except ValueError as error:
             parser.error(str(error))
         return 0
