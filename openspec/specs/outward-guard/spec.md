@@ -6,15 +6,28 @@ The PreToolUse guard (`factotum.py guard`) that backs up the instruction not to 
 
 ## Requirements
 
-### Requirement: Blocked owners and protected settings files are denied
+### Requirement: Protected settings files are denied
 
-The guard SHALL read the hook payload as JSON from stdin and deny the call when the tool name plus the JSON of its `tool_input` names a Factotum settings file, or a client's Claude settings file or MCP config file inside the Factotum home. It SHALL also deny the call when that text contains any entry of `blocked_owners`, matched case-insensitively and also against the percent-decoded text. For a `Bash` call, it SHALL also deny when the `git remote -v` output of the repository holding the payload's `cwd` contains a blocked owner. The entries SHALL be the union of the global settings file and, when a client is given, that client's settings file. The denial reason SHALL tell the agent not to retry or work around it.
+The guard SHALL read the hook payload as JSON from stdin and deny the call when the tool name plus the JSON of its `tool_input` names a Factotum settings file, or a client's Claude settings file or MCP config file inside the Factotum home. The denial reason SHALL tell the agent not to retry or work around it.
+
+#### Scenario: A call naming a settings file is denied
+
+- **WHEN** a payload whose `tool_input` names the Factotum settings file reaches the guard
+- **THEN** the guard prints a `deny` decision that says settings are changed by the user.
+
+### Requirement: Blocked owners are matched in the call text
+
+The guard SHALL deny the call when the tool name plus the JSON of its `tool_input` contains any entry of `blocked_owners`, matched case-insensitively and also against the percent-decoded text. The entries SHALL be the union of the global settings file and, when a client is given, that client's settings file.
 
 #### Scenario: A call naming a blocked owner is denied
 
 - **GIVEN** `blocked_owners` lists `blockedco`
 - **WHEN** a payload whose `tool_input` mentions `BlockedCo/repo` reaches the guard
 - **THEN** the guard prints a `deny` decision naming the owner.
+
+### Requirement: A blocked owner in the repository remote is denied
+
+For a `Bash` call, the guard SHALL also deny when the `git remote -v` output of the repository holding the payload's `cwd` contains a blocked owner. A `cwd` outside a git repository SHALL add nothing.
 
 #### Scenario: A repository remote naming a blocked owner is denied
 
@@ -24,7 +37,7 @@ The guard SHALL read the hook payload as JSON from stdin and deny the call when 
 
 ### Requirement: Outward calls are denied for sub-agents and asked for the lead
 
-When a client is given and the call is not denied for an owner, the guard SHALL check whether the call changes something outside the machine or is hard to undo, for `mcp__` tools by their name and for any tool input with a string `command` by the shell command. A match SHALL be denied when the payload has an `agent_id` (a sub-agent), with a reason telling it to put the exact action in its report. A match without an `agent_id` (the lead) SHALL produce an `ask` decision, so the harness prompts the user for that one call. A call that is not outward, including reads, SHALL print nothing and exit 0. Without a client the guard SHALL check owners and protected files only.
+When a client is given and the call is not denied for an owner, the guard SHALL check `mcp__` tools by name, and tool input with a string `command` by the shell command, for a change outside the machine or one that is hard to undo. A match SHALL be denied for a sub-agent (the payload has an `agent_id`), telling it to put the exact action in its report, and SHALL produce an `ask` decision for the lead (no `agent_id`).
 
 #### Scenario: A sub-agent's push is denied
 
@@ -37,6 +50,10 @@ When a client is given and the call is not denied for an owner, the guard SHALL 
 - **GIVEN** a client is given
 - **WHEN** a `Bash` payload running `git push` with no `agent_id` reaches the guard
 - **THEN** the guard prints an `ask` decision.
+
+### Requirement: Other calls pass silently
+
+A call that is not outward, including reads, SHALL print nothing and exit 0. Without a client the guard SHALL check owners and protected files only.
 
 #### Scenario: A read passes silently
 
