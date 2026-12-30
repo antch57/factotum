@@ -225,17 +225,17 @@ jobs:
           TARGETS: ${{ steps.targets.outputs.list }}
         working-directory: homebrew-tap
         run: |
-          read -r -a targets <<< "$TARGETS"
           branch="factotum/v$VERSION"
           git fetch origin main --prune
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-            git switch --track -c "$branch" "origin/$branch"
-          else
-            git switch -c "$branch" origin/main
-          fi
+          git switch -c "$branch" origin/main
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "${targets[@]}" Aliases/fct
+          # Rebuilt from main each run; an existing branch is fast-forwarded to the new tree, never force-pushed.
+          git add -A Formula Aliases
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+            git reset --soft "origin/$branch"
+          fi
           if git diff --cached --quiet; then
             echo "Homebrew formula already matches v$VERSION."
           else
@@ -246,7 +246,7 @@ jobs:
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if [ "$(gh pr list --repo "$TAP" --head "$branch" --json number --jq 'length')" -gt 0 ]; then
             echo "Homebrew formula PR already exists for $branch; updated branch if needed."
-          elif git diff --quiet origin/main HEAD -- "${targets[@]}" Aliases/fct; then
+          elif git diff --quiet origin/main HEAD; then
             echo "Homebrew tap is already at v$VERSION."
             echo "skipped=true" >> "$GITHUB_OUTPUT"
           else
@@ -283,16 +283,29 @@ jobs:
             echo "::error::Homebrew pull request $url head $remote_head is not the pushed commit $HEAD_SHA; leaving it open."; exit 1
           fi
           read -r -a targets <<< "$TARGETS"
-          if ! gh pr diff "$BRANCH" --repo "$TAP" --name-only | python3 ../scripts/update_homebrew_formula.py --check-files "${targets[@]}"; then
+          files=(Aliases/fct-beta)
+          for target in "${targets[@]}"; do files+=("Formula/$target"); done
+          # While main still has the root layout, a rename may be listed by either name.
+          if git cat-file -e "origin/main:factotum.rb" 2>/dev/null || git cat-file -e "origin/main:factotum-beta.rb" 2>/dev/null; then
+            files+=(factotum.rb factotum-beta.rb Formula/factotum.rb Formula/factotum-beta.rb)
+          fi
+          if ! gh pr diff "$BRANCH" --repo "$TAP" --name-only | python3 ../scripts/update_homebrew_formula.py --check-files "${files[@]}"; then
             echo "::error::Homebrew pull request $url changes files other than the release targets; leaving it open."; exit 1
           fi
           base="$(mktemp)"
           for target in "${targets[@]}"; do
-            if ! git show "origin/main:$target" > "$base"; then
+            if ! git show "origin/main:Formula/$target" > "$base" 2>/dev/null && ! git show "origin/main:$target" > "$base" 2>/dev/null; then
               echo "::error::Homebrew pull request $url: $target is not on the tap's main branch; leaving it open."; exit 1
             fi
-            if ! python3 ../scripts/update_homebrew_formula.py --verify --formula "$target" --base "$base" --version "$VERSION" --sha256 "$SHA256" --repository "$GITHUB_REPOSITORY"; then
+            if ! python3 ../scripts/update_homebrew_formula.py --verify --formula "Formula/$target" --base "$base" --version "$VERSION" --sha256 "$SHA256" --repository "$GITHUB_REPOSITORY"; then
               echo "::error::Homebrew pull request $url holds a $target that does not match v$VERSION; leaving it open."; exit 1
+            fi
+          done
+          # A channel formula moved without being updated must equal main's root copy.
+          for name in factotum.rb factotum-beta.rb; do
+            case " ${targets[*]} " in *" $name "*) continue ;; esac
+            if git show "origin/main:$name" > "$base" 2>/dev/null && ! cmp -s "$base" <(git show "$HEAD_SHA:Formula/$name"); then
+              echo "::error::Homebrew pull request $url changes $name while moving it; leaving it open."; exit 1
             fi
           done
           if ! gh pr merge "$BRANCH" --repo "$TAP" --squash --delete-branch --match-head-commit "$HEAD_SHA"; then

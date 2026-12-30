@@ -600,7 +600,7 @@ class PackageTest(unittest.TestCase):
         later = workflow.split("- name: Select formulas to update", 1)[1]
         self.assertEqual(later.count("TARGETS: ${{ steps.targets.outputs.list }}"), 4)
         self.assertIn('--formula "homebrew-tap/Formula/$target"', workflow)
-        self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
+        self.assertIn("git add -A Formula Aliases", workflow)
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
         self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
 
@@ -630,6 +630,40 @@ class PackageTest(unittest.TestCase):
         for step in ("- name: " + rest).split("\n      - name: "):
             self.assertIn("if: steps.targets.outputs.list != ''", step.removeprefix("- name: "), step.splitlines()[0])
 
+    def test_homebrew_pr_step_rebuilds_from_main(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Open Homebrew formula pull request", 1)[1].split("\n      - name: ", 1)[0]
+        add = step.index("git add -A Formula Aliases")
+        fetch = step.index('git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"')
+        reset = step.index('git reset --soft "origin/$branch"')
+        self.assertLess(fetch, reset)
+        self.assertLess(reset, step.index("git commit"))
+        self.assertIn("git ls-remote --exit-code --heads origin", step[:reset])
+        self.assertNotIn("git switch --track", step)
+        self.assertNotIn("--force", step)
+        self.assertNotIn("git add \"${targets[@]}\"", step)
+        self.assertIn('git switch -c "$branch" origin/main', step)
+        self.assertLess(step.index('git switch -c "$branch" origin/main'), add)
+
+    def test_homebrew_merge_step_verifies_a_moved_formula(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n      - name: ", 1)[0]
+        self.assertIn('git show "origin/main:Formula/$target"', step)
+        self.assertIn('git show "origin/main:$target"', step)
+        self.assertIn('--verify --formula "Formula/$target"', step)
+        self.assertNotIn('--formula "$target"', step)
+        self.assertIn("Aliases/fct-beta", step)
+        for path in ("factotum.rb", "factotum-beta.rb", "Formula/factotum.rb", "Formula/factotum-beta.rb"):
+            self.assertIn(path, step)
+        self.assertIn('--check-files "${files[@]}"', step)
+        cmp = step.index("cmp -s")
+        self.assertIn("moved", step[cmp - 600 : cmp + 600])
+        error = step.index("::error::", cmp)
+        line = step[error : step.index("\n", error)]
+        self.assertIn("$url", line)
+        self.assertIn("exit 1", line)
+        self.assertLess(error, step.index("gh pr merge"))
+
     def test_homebrew_job_passes_a_rerun_the_tap_already_holds(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         step = workflow.split("- name: Open Homebrew formula pull request", 1)[1].split("\n  deployment:\n", 1)[0]
@@ -638,7 +672,8 @@ class PackageTest(unittest.TestCase):
         self.assertIn('echo "skipped=true" >> "$GITHUB_OUTPUT"', step)
         self.assertIn('echo "branch=$branch" >> "$GITHUB_OUTPUT"', step)
         self.assertIn('echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"', step)
-        skip = step.index('git diff --quiet origin/main HEAD -- "${targets[@]}" Aliases/fct')
+        skip = step.index("git diff --quiet origin/main HEAD; then")
+        self.assertNotIn("git diff --quiet origin/main HEAD --", step)
         self.assertLess(skip, step.index("gh pr create"))
         self.assertLess(step.index("Homebrew formula PR already exists"), skip)
 
@@ -677,7 +712,7 @@ class PackageTest(unittest.TestCase):
         self.assertLess(unknown, step.index("gh pr merge"))
         check = step.index("--check-files")
         verify = step.index("--verify")
-        self.assertIn('git show "origin/main:$target"', step)
+        self.assertIn('git show "origin/main:Formula/$target"', step)
         self.assertIn('--base "', step)
         merge = step.index('gh pr merge "$BRANCH" --repo "$TAP" --squash --delete-branch --match-head-commit "$HEAD_SHA"')
         self.assertLess(check, merge)
