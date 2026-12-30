@@ -36,12 +36,16 @@ the design group stops and reports it instead of writing a change by hand. then:
    pushing, deploying, merging, migrations, deleting data, or touching a real
    external system. say "stop" or "pause <change>" at any time, or "one at a
    time" to approve every task yourself.
-4. **review.** once per change, before it opens the pull request, the lead sends the `review` and `security`
-   groups in parallel, on every change. `review` checks correctness, conventions
+4. **review.** once per change, before it opens the pull request, the lead
+   sends the `review` and `security` groups in parallel, on every change. `review` checks correctness, conventions
    and maintainability; `security` looks for exploitable risks. "read-only" here
    means their edit tools are blocked, so neither changes code. a critical or
    important finding goes to a build member as a fix, and the group that raised
-   it checks the fix. later pushes of fixes to the open pull request do not run the reviews again. pushes, pull requests and merges then wait for your yes.
+   it checks the fix. nothing on the branch is pushed before both are clear.
+   after the pull request opens, later pushes of fixes that address review or ci
+   findings and stay within the reviewed files and behavior do not run the
+   reviews again; anything beyond that runs them again on the new changes first.
+   pushes, pull requests and merges then wait for your yes.
 5. **archive.** the lead always archives a change once its pull request has
    merged into its target branch and every task in `tasks.md` is ticked, without
    asking you whether to. it never archives before the merge, or while a task is

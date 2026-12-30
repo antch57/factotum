@@ -42,9 +42,10 @@ so treat it as a seatbelt too, not as a boundary.
 
 ## the security review before a pull request
 
-once per change, before the lead opens its pull request, it sends the `security` group and the `review`
-group in parallel, on every change, whether or not the change looks
-security-relevant. `security` reviews the branch's pending changes against its
+once per change, before the lead opens its pull request, it sends the
+`security` group and the `review` group in parallel, on every change, whether
+or not the change looks security-relevant. nothing on the change's branch is
+pushed, for a pull request or otherwise, before both reviews are clear. `security` reviews the branch's pending changes against its
 base, using its own review skills (see security review skills below) and
 local scans. it ranks each finding as critical, important or minor.
 
@@ -52,7 +53,13 @@ the lead sends any critical or important finding to a build member as a fix, and
 the group that raised it checks the fix. the pull request waits until both groups
 end with no critical or important finding left. minor findings are listed for
 you and do not block. the pull request summary names both reviews and their
-results. later pushes of fixes to the open pull request do not run the reviews again.
+results.
+
+once the pull request is open, later pushes of fixes that address review or ci
+findings and stay within the reviewed files and behavior do not run the reviews
+again. anything beyond that, or any change touching secrets, trust boundaries,
+command execution, dependencies or ci config, runs `security` and `review`
+again on the new changes before the push is offered.
 
 ## what `client --delete` protects
 
