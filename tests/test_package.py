@@ -285,6 +285,54 @@ class PackageTest(unittest.TestCase):
             self.assertIn(str(path), result.stderr)
             self.assertEqual(path.read_text(), written + "# edited\n")
 
+    def test_versioned_verify_accepts_the_generated_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, base = self.generated_versioned(tmp)
+            result = self.run_versioned_verify(path, base)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_versioned_verify_rejects_wrong_sha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, base = self.generated_versioned(tmp)
+            path.write_text(path.read_text().replace("c" * 64, "d" * 64))
+            result = self.run_versioned_verify(path, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("sha256", self.error_line(result))
+            self.assertIn(str(path), self.error_line(result))
+
+    def test_versioned_verify_rejects_extra_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, base = self.generated_versioned(tmp)
+            path.write_text(path.read_text().replace("  keg_only", "  system 'true'\n  keg_only"))
+            result = self.run_versioned_verify(path, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("does not match the release: formula", self.error_line(result))
+
+    def test_versioned_verify_rejects_a_wrong_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, base = self.generated_versioned(tmp)
+            wrong = path.with_name("factotum@0.3.0.rb")
+            wrong.write_text(path.read_text())
+            result = self.run_versioned_verify(wrong, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("name", self.error_line(result))
+
+    def error_line(self, result):
+        return result.stderr.strip().splitlines()[-1]
+
+    def generated_versioned(self, tmp):
+        base = Path(tmp) / "base.rb"
+        base.write_text(VERSIONED_BASE)
+        path = Path(tmp) / "factotum@0.2.0.rb"
+        self.assertEqual(self.run_versioned(path, base).returncode, 0)
+        return path, base
+
+    def run_versioned_verify(self, path, base):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        return subprocess.run([sys.executable, str(script), "--verify", "--versioned", "--formula", str(path),
+                               "--base", str(base), "--version", "0.2.0", "--sha256", "c" * 64,
+                               "--repository", "acme/factotum"], capture_output=True, text=True)
+
     def run_versioned(self, path, base):
         script = ROOT / "scripts" / "update_homebrew_formula.py"
         return subprocess.run([sys.executable, str(script), "--versioned", "--formula", str(path), "--base", str(base),

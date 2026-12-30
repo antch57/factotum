@@ -120,6 +120,20 @@ def verify_formula_text(text: str, base: str, version: str, sha256: str, reposit
     return bad
 
 
+def verify_versioned_text(text: str, base: str, version: str, sha256: str, repository: str) -> list[str]:
+    """What differs from the release: url, sha256, or formula (not versioned_formula_text byte for byte)."""
+    expected = versioned_formula_text(base, version, sha256, repository)
+    url = f"https://github.com/{repository}/releases/download/v{version}/factotum-{version}.tar.gz"
+    bad = []
+    if re.findall(r'(?m)^\s*url "(.*)"$', text) != [url]:
+        bad.append("url")
+    if re.findall(r'(?m)^\s*sha256 "(.*)"$', text) != [sha256]:
+        bad.append("sha256")
+    if not bad and text != expected:
+        bad.append("formula")
+    return bad
+
+
 def check_tap_files(names: list[str], targets: list[str]) -> list[str]:
     """Changed files that are neither a selected target nor Aliases/fct; empty names are an error."""
     if not names:
@@ -202,6 +216,19 @@ def main() -> int:
         if getattr(args, name) is None:
             parser.error(f"--{name} is required")
     formula = args.formula
+    if args.verify and args.versioned:
+        if args.base is None:
+            parser.error("--base is required with --verify")
+        if formula.name != f"factotum@{args.version}.rb":
+            parser.error(f"{formula}: name must be factotum@{args.version}.rb")
+        try:
+            bad = verify_versioned_text(formula.read_text(), args.base.read_text(), args.version, args.sha256,
+                                        args.repository)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        if bad:
+            parser.error(f"{formula}: does not match the release: {', '.join(bad)}")
+        return 0
     if args.versioned:
         if args.base is None:
             parser.error("--base is required with --versioned")
