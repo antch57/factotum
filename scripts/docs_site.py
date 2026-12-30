@@ -23,11 +23,13 @@ STYLE = """<style>
 .fct-version a{color:inherit;opacity:.7;padding:.15rem .5rem;border-radius:.6rem;border:1px solid transparent}
 .fct-version a:hover{opacity:1}
 .fct-version a[aria-current]{opacity:1;font-weight:700;border-color:currentColor}
-.md-header__inner>.fct-version{flex-shrink:0;color:var(--md-primary-bg-color)}
+.md-header__inner>.fct-version{flex-shrink:0}
 </style>"""
 
 # The switcher moves into the header and, on a click, keeps the reader on the same page when the
-# other channel has it. Home paths come from the link addresses, so nothing is hard-coded.
+# other channel has it. Home paths come from the link addresses, so nothing is hard-coded. The theme
+# keeps the light or dark choice in localStorage under the site path, so each channel has its own
+# copy; the script mirrors the choice into the other channel's key to carry it across.
 SCRIPT = """<script>
 (function(){
   var nav=document.querySelector(".fct-version");
@@ -41,6 +43,16 @@ SCRIPT = """<script>
     if(!inner||nav.parentNode===inner)return;
     inner.insertBefore(nav,inner.querySelector(".md-header__option")||inner.querySelector(".md-header__source"));
   }
+  function mirror(from,to){
+    try{
+      var v=localStorage.getItem(home[from]+".__palette");
+      if(v!==null)localStorage.setItem(home[to]+".__palette",v);
+    }catch(err){}
+  }
+  function carry(){mirror(cur,cur==="beta"?"stable":"beta");}
+  document.addEventListener("change",function(e){
+    if(e.target.closest&&e.target.closest("[data-md-component=palette]"))setTimeout(carry,0);
+  });
   place();
   if(typeof document$!=="undefined")document$.subscribe(place);
   nav.addEventListener("click",function(e){
@@ -50,6 +62,7 @@ SCRIPT = """<script>
     e.preventDefault();
     e.stopPropagation();
     var other=a.dataset.channel;
+    mirror(cur,other);
     var rest=location.pathname.slice(home[cur].length);
     var target=home[other]+rest+location.search+location.hash;
     var fallback=a.href;

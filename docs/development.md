@@ -95,6 +95,7 @@ python3 -m http.server -d "$scratch/preview" 8000
 
 then open `http://localhost:8000/r/` for stable and `http://localhost:8000/r/beta/` for beta.
 the switcher works from these paths, because it reads the home paths from its own links.
+the light or dark choice carries over between the channels, because the switcher copies it between the two storage keys.
 the local preview runs the helper from your checkout, so it shows the helper's current output for
 both channels.
 

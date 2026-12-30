@@ -1368,6 +1368,14 @@ class DocsWorkflowTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("docs/beta", err)
 
+    def test_docs_site_switcher_style_follows_the_theme_palette(self):
+        style = self.load_docs_site().STYLE
+        # the header text color comes from the active palette; a fixed or primary-bg color is
+        # unreadable on the light header
+        self.assertNotRegex(style, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
+        self.assertNotIn("--md-primary-bg-color", style)
+        self.assertIn("color:inherit", style)
+
     def test_docs_site_switcher_script_keeps_clicks_safe(self):
         docs_site = self.load_docs_site()
         script = docs_site.SCRIPT
@@ -1382,6 +1390,29 @@ class DocsWorkflowTest(unittest.TestCase):
             self.assertIn(needle, script)
         self.assertLess(script.index("e.ctrlKey"), script.index("e.preventDefault()"))
         self.assertLess(script.index("e.preventDefault()"), script.index("fetch("))
+
+    def test_docs_site_switcher_script_carries_the_palette_across_channels(self):
+        script = self.load_docs_site().SCRIPT
+        # the theme keys the palette by the site path, so each channel has its own copy
+        for needle in (
+            '".__palette"',
+            "localStorage.getItem(",
+            "localStorage.setItem(",
+            "[data-md-component=palette]",
+            "try{",
+        ):
+            self.assertIn(needle, script)
+        # a click copies the choice over before it navigates; the keys come from the home paths
+        click = script.index("nav.addEventListener(\"click\"")
+        call = script.index("mirror(cur,other)")
+        self.assertLess(script.index("e.ctrlKey", click), call)
+        self.assertLess(call, script.index("fetch("))
+        # a palette toggle copies the new choice over straight away, so a later click has it
+        toggle = script.index("[data-md-component=palette]")
+        self.assertIn("setTimeout(carry,0)", script[toggle:click])
+        self.assertIn("function carry(){mirror(", script)
+        self.assertIn("home[from]+", script)
+        self.assertIn("home[to]+", script)
 
     def test_docs_site_refuses_unusable_configs(self):
         config_for = lambda tree: tree / "zensical.toml"
