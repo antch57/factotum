@@ -82,7 +82,7 @@ built-in one. The global and client `.mcp.json` files both load.
    starts `factotum.py connector-state <client>` detached and returns at once.
    After the connectors row, it adds a plan row (`plan:` in the plain look)
    from the newest `tasks.md` under the client's workspace projects, with the
-   change's done/total count and next task. The look is themed (purple badge,
+   change's done/total count (and next task in the plain look). The look is themed (purple badge,
    state dots, short names, a plan bar) unless `visuals` is false or `NO_COLOR`
    is set non-empty; the plain look is the rows above as text. The archive is skipped, no setting is
    added, and nothing is cached or started for it.

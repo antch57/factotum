@@ -131,9 +131,9 @@ plain look, except for these rules:
 - **one row or two.** when the badge and the connectors fit in the width (`COLUMNS`
   minus 4 columns), they share one row. otherwise the connectors go on their own row,
   so the connectors row is then the second row.
-- **plan.** the plan row reads `plan <change> <bar> <done>/<total> · next <number> <title>`,
-  with no colon after `plan`. the bar is 10 cells: filled in purple for the done
-  share, and dim for the rest. when every box is done it reads `· all done` and the
+- **plan.** the plan row reads `plan <change> <bar> <done>/<total>`, with no colon
+  after `plan`, and no next-task text. the bar is 10 cells: filled in purple for the done
+  share, and dim for the rest. when every box is done the
   bar turns teal.
 - **width.** no themed row is wider than the width minus 4 columns. a longer row is
   cut and ends with `…`.
@@ -144,7 +144,7 @@ so they take the second row. the themed look reads, with the colors removed:
 ```text
  factotum  acme
                 ● jira ok  ● datadog reauth  ● github not connected  ○ slack
-plan plan-role ███░░░░░░░ 1/3 · next 1.2 Add the role file
+plan plan-role ███░░░░░░░ 1/3
 ```
 
 the themed look starts no process and reads no file beyond the plain look does.
