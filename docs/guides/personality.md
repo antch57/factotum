@@ -82,7 +82,7 @@ what the sub-agents see:
   the lead also gets the default section after it, so `focused`, `playful` and
   older custom personalities keep the default names with no edit.
 - **each sub-agent** gets the personality as written, with no names added. a
-  personality that includes the section therefore sends that table (about 25
+  personality that includes the section therefore sends that table (about 30
   lines) to every sub-agent too.
 
 ## set one for every client
