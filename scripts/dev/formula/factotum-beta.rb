@@ -1,0 +1,33 @@
+# Mirrors homebrew-tap; used only by make dev-tap. The release functions rewrite the url, sha256 and homepage.
+class FactotumBeta < Formula
+  desc "Launch a lead agent that coordinates sub-agent groups for each client"
+  # The homepage and url are placeholders that scripts/update_homebrew_formula.py rewrites on every beta release.
+  homepage "https://github.com/antch57/factotum"
+  license "MIT"
+  url "https://github.com/antch57/factotum/releases/download/v0.1.1-beta.4/factotum-0.1.1-beta.4.tar.gz"
+  sha256 "a5c564da1fd5ce10b0e2ef7e2cb60bde9200b8582e154c6c284a9a0e8ecd7558"
+
+  conflicts_with "factotum", because: "both install the factotum and fct commands"
+
+  depends_on "gh"
+  depends_on "git"
+  depends_on :macos
+  depends_on "python"
+
+  def install
+    libexec.install Dir["*"]
+    bin.install_symlink libexec/"bin/factotum"
+    bin.install_symlink libexec/"bin/factotum" => "fct"
+  end
+
+  def caveats
+    <<~EOS
+      Factotum needs Claude Code 2.1.295 or newer.
+    EOS
+  end
+
+  test do
+    assert_match "Factotum", shell_output("#{bin}/factotum --version")
+    assert_equal shell_output("#{bin}/factotum --version"), shell_output("#{bin}/fct --version")
+  end
+end

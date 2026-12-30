@@ -3,7 +3,7 @@ CLIENT ?= demo
 CMD ?=
 T ?=
 
-.PHONY: help check test lowercase docs sandbox preview sandbox-reset
+.PHONY: help check test lowercase docs sandbox preview sandbox-reset dev-tap dev-tap-clean
 
 help:
 	@echo "make check          run every CI check locally"
@@ -13,6 +13,8 @@ help:
 	@echo "make sandbox        shell (or CMD=...) in the fake-claude sandbox (SANDBOX=dir)"
 	@echo "make preview        preview the launch argv for CLIENT (default demo)"
 	@echo "make sandbox-reset  rebuild the sandbox from scratch"
+	@echo "make dev-tap        build and install a local homebrew tap from the working tree"
+	@echo "make dev-tap-clean  remove the local homebrew tap"
 
 check:
 	python3 scripts/package.py --check
@@ -45,3 +47,9 @@ preview:
 
 sandbox-reset:
 	scripts/dev/sandbox --dir "$(SANDBOX)" --reset true
+
+dev-tap:
+	scripts/dev/tap --dir "$(SANDBOX)"
+
+dev-tap-clean:
+	scripts/dev/tap --dir "$(SANDBOX)" --clean
