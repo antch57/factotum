@@ -19,7 +19,6 @@ VERSION_FILES = (
     ROOT / ".claude-plugin" / "plugin.json",
     ROOT / ".claude-plugin" / "marketplace.json",
 )
-ARCHIVE_EXCLUDED_TOP_LEVEL = {"Formula"}
 SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z")
 
 
@@ -64,7 +63,7 @@ def tracked_files() -> list[Path]:
     return [
         ROOT / name
         for name in result.stdout.decode().split("\0")
-        if name and Path(name).parts[0] not in ARCHIVE_EXCLUDED_TOP_LEVEL
+        if name
     ]
 
 
