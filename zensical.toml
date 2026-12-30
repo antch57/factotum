@@ -59,19 +59,14 @@ invalid_links = true
 invalid_link_anchors = true
 
 [project.markdown_extensions]
-abbr = {}
 admonition = {}
 attr_list = {}
-def_list = {}
-footnotes = {}
 md_in_html = {}
 tables = {}
 toc.permalink = true
-pymdownx.details = {}
 pymdownx.highlight.anchor_linenums = true
 pymdownx.highlight.line_spans = "__span"
 pymdownx.highlight.pygments_lang_class = true
-pymdownx.inlinehilite = {}
 pymdownx.superfences.custom_fences = [
   { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
 ]
