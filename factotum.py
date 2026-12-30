@@ -892,6 +892,7 @@ def claude_launch(client, fresh=False):
     argv += ["--agents", agents_json(client), "--settings", str(launch_settings)]
     if json.loads(launch_settings.read_text()).get("theme") == LOOK_THEME:
         argv += ["--plugin-dir", str(Path(__file__).resolve().parent / "look")]
+    argv += ["--name", "factotum:" + client]
     mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]

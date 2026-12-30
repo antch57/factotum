@@ -1262,6 +1262,20 @@ class LaunchTests(CoreTestCase):
         data, _, _ = self.launch_settings(user={}, claude={"spinnerTipsOverride": {"tips": ["mine"]}})
         self.assertEqual(data["spinnerTipsOverride"], {"tips": ["mine"]})
 
+    def test_session_is_named_for_the_client_fresh_or_continued(self):
+        self.make_client("acme")
+        module = self.load()
+        workspace = self.home / "factotum" / "acme"
+        workspace.mkdir(parents=True)
+        chats = self.home / ".claude" / "projects" / module.chat_dir_name(workspace.resolve())
+        chats.mkdir(parents=True)
+        (chats / "one.jsonl").write_text("{}\n")
+        for fresh in (True, False):
+            with self.subTest(fresh=fresh):
+                argv = self.command(fresh=fresh)[0]
+                self.assertEqual("--continue" in argv, not fresh)
+                self.assertEqual(argv[argv.index("--name") + 1], "factotum:acme")
+
     def test_user_status_line_is_not_overridden(self):
         self.make_client("acme")
         data, _, _ = self.launch_settings(user={"statusLine": self.GLOBAL_LINE})
