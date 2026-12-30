@@ -460,6 +460,18 @@ class PackageTest(unittest.TestCase):
         for step in ("- name: " + rest).split("\n      - name: "):
             self.assertIn("if: steps.targets.outputs.list != ''", step.removeprefix("- name: "), step.splitlines()[0])
 
+    def test_homebrew_job_passes_a_rerun_the_tap_already_holds(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Open Homebrew formula pull request", 1)[1].split("\n  deployment:\n", 1)[0]
+        self.assertIn("id: pr\n", step)
+        self.assertIn('echo "Homebrew tap is already at v$VERSION."', step)
+        self.assertIn('echo "skipped=true" >> "$GITHUB_OUTPUT"', step)
+        self.assertIn('echo "branch=$branch" >> "$GITHUB_OUTPUT"', step)
+        self.assertIn('echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"', step)
+        skip = step.index('git diff --quiet origin/main HEAD -- "${targets[@]}" Aliases/fct')
+        self.assertLess(skip, step.index("gh pr create"))
+        self.assertLess(step.index("Homebrew formula PR already exists"), skip)
+
     def test_homebrew_job_requires_the_tap_token(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         job = workflow.split("\n  homebrew:\n", 1)[1].split("\n  deployment:\n", 1)[0]

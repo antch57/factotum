@@ -215,6 +215,7 @@ jobs:
               --repository "$GITHUB_REPOSITORY"
           done
       - name: Open Homebrew formula pull request
+        id: pr
         if: steps.targets.outputs.list != ''
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -240,8 +241,13 @@ jobs:
             git commit -m "factotum $VERSION"
             git push --set-upstream origin "$branch"
           fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if [ "$(gh pr list --repo "$TAP" --head "$branch" --json number --jq 'length')" -gt 0 ]; then
             echo "Homebrew formula PR already exists for $branch; updated branch if needed."
+          elif git diff --quiet origin/main HEAD -- "${targets[@]}" Aliases/fct; then
+            echo "Homebrew tap is already at v$VERSION."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
           else
             gh pr create --repo "$TAP" --base main --head "$branch" \
               --title "factotum $VERSION" \
