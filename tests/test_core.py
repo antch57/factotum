@@ -1746,6 +1746,34 @@ for line in sys.stdin:
         self.assertNotIn("FACTOTUM_BAR", env)
 
 
+class LookPluginTests(unittest.TestCase):
+    OVERRIDES = {
+        "claude": "#8b5cf6", "claudeShimmer": "#c4b5fd", "promptBorder": "#6d28d9",
+        "promptBorderShimmer": "#8b5cf6", "planMode": "#c4b5fd", "permission": "#8b5cf6",
+        "permissionShimmer": "#c4b5fd", "suggestion": "#c4b5fd", "remember": "#a99fc9",
+        "inactive": "#a99fc9", "inactiveShimmer": "#c4b5fd", "subtle": "#5b4b80",
+        "briefLabelClaude": "#c4b5fd", "rate_limit_fill": "#8b5cf6", "rate_limit_empty": "#5b4b80",
+        "userMessageBackground": "#1c1230", "purple_FOR_SUBAGENTS_ONLY": "#8b5cf6"}
+
+    def test_theme_file_has_the_factotum_palette(self):
+        theme = json.loads((ROOT / "look" / "themes" / "factotum.json").read_text())
+        self.assertEqual((theme["name"], theme["base"]), ("Factotum", "dark"))
+        self.assertEqual(theme["overrides"], self.OVERRIDES)
+        for value in theme["overrides"].values():
+            self.assertRegex(value, r"^#[0-9a-f]{6}$")
+
+    def test_manifest_names_the_theme_folder(self):
+        manifest = json.loads((ROOT / "look" / ".claude-plugin" / "plugin.json").read_text())
+        self.assertEqual(manifest["name"], "factotum-look")
+        self.assertEqual(manifest["experimental"], {"themes": "./themes/"})
+        for key in ("version", "hooks", "skills", "agents", "commands", "mcpServers"):
+            self.assertNotIn(key, manifest)
+
+    def test_plugin_folder_holds_only_the_theme(self):
+        files = sorted(str(p.relative_to(ROOT / "look")) for p in (ROOT / "look").rglob("*") if p.is_file())
+        self.assertEqual(files, [".claude-plugin/plugin.json", "themes/factotum.json"])
+
+
 class PluginHookTests(unittest.TestCase):
     def test_plugin_hooks_call_hook_auto(self):
         hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
