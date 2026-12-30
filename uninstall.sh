@@ -2,7 +2,6 @@
 # Remove Factotum's launcher link.
 #
 # This never removes Homebrew packages, client profiles, workspaces, or state.
-# It also removes an old AgentDeck Copilot hook file, and no other Copilot file.
 set -euo pipefail
 
 usage() {
@@ -39,15 +38,6 @@ elif [ -e "$link" ] || [ -L "$link" ]; then
   exit 1
 else
   echo "Launcher not present: $link"
-fi
-
-# Old AgentDeck versions wrote a Copilot hook file. Remove it only when it is a
-# regular file that is AgentDeck's.
-old_hook="${COPILOT_HOME:-$HOME/.copilot}/hooks/agentdeck.json"
-if [ -f "$old_hook" ] && [ ! -L "$old_hook" ] \
-  && grep -q 'agentdeck\.py' "$old_hook" && grep -q 'hook-auto' "$old_hook"; then
-  rm "$old_hook"
-  echo "Removed old Copilot hook: $old_hook"
 fi
 
 echo "Factotum launcher uninstalled."
