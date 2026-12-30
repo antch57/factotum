@@ -200,6 +200,22 @@ class AgentsJsonTests(CoreTestCase):
         self.assertEqual(sorted(self.agents()),
                          ["build", "design", "docs", "research", "review", "security", "triage"])
 
+    def test_docs_role_table_matches_the_roles(self):
+        spec = importlib.util.spec_from_file_location("factotum_docs_table", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        page = "docs/concepts/lead-and-roles.md"
+        rows = {}
+        for line in (ROOT / page).read_text().splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) >= 4 and re.fullmatch(r"`[^`]+`", cells[0]) and re.fullmatch(r"`[^`]+`", cells[3]):
+                rows[cells[0].strip("`")] = cells[3].strip("`")
+        roles = {p.stem for p in (ROOT / "sub_agents").glob("*.md")} - {"RULES"}
+        self.assertEqual(set(rows), roles, f"{page} role table")
+        for role, model in rows.items():
+            with self.subTest(role=role):
+                self.assertEqual(model, module.DEFAULT_MODELS[role], f"{page} model for {role}")
+
     def test_prompts_carry_the_trailer_line_and_no_unfilled_placeholder(self):
         spec = importlib.util.spec_from_file_location("factotum_prompts", SCRIPT)
         module = importlib.util.module_from_spec(spec)
