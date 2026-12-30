@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Build a local Homebrew tap from the working tree and install it with the real brew."""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+TAP = "factotum-dev/tap"
+STABLE = "0.0.1"
+BETA = "0.0.2-beta.1"
+REPOSITORY = "factotum-dev/factotum"
+GITHUB = "https://github.com/" + REPOSITORY
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fail(message, code=1):
+    print(f"dev-tap: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def brew_env(tap_dir):
+    return {**os.environ, "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_INSTALL_CLEANUP": "1",
+            "HOMEBREW_CACHE": str(tap_dir / "cache")}
+
+
+def brew(brew_path, tap_dir, *args, capture=False):
+    if not capture:
+        print("+ brew " + " ".join(args), flush=True)
+    return subprocess.run([brew_path, *args], env=brew_env(tap_dir), text=True, capture_output=capture)
+
+
+def kegs(brew_path, tap_dir, semver):
+    """Map each installed factotum keg to the tap its install receipt names (None when unknown)."""
+    done = brew(brew_path, tap_dir, "--cellar", capture=True)
+    cellar = done.stdout.strip()
+    if done.returncode or not cellar:
+        fail("brew --cellar failed or printed nothing; nothing was changed")
+    found = {}
+    names = re.compile(r"factotum(-beta|@" + semver.pattern.removesuffix(r"\Z") + ")?\\Z")
+    if not Path(cellar).is_dir():
+        return found
+    for keg in sorted(Path(cellar).iterdir()):
+        if not names.fullmatch(keg.name):
+            continue
+        tap = None
+        for receipt in sorted(keg.glob("*/INSTALL_RECEIPT.json")):
+            try:
+                tap = json.loads(receipt.read_text())["source"]["tap"]
+            except (OSError, ValueError, KeyError, TypeError):
+                tap = None
+        found[keg.name] = tap
+    return found
+
+
+def clean(brew_path, tap_dir, owned):
+    for name in owned:
+        done = brew(brew_path, tap_dir, "uninstall", "--force", name)
+        if done.returncode:
+            fail(f"brew uninstall {name} failed")
+    taps = brew(brew_path, tap_dir, "tap", capture=True).stdout.split()
+    if TAP in taps:
+        if brew(brew_path, tap_dir, "untap", TAP).returncode:
+            fail(f"brew untap {TAP} failed")
+    shutil.rmtree(tap_dir, ignore_errors=True)
+
+
+def build(brew_path, tap_dir):
+    package = load("package")
+    release = load("update_homebrew_formula")
+    repo, releases = tap_dir / "repo", tap_dir / "releases"
+    tar = package.build(tap_dir / "dist")[0]
+    sha = hashlib.sha256(tar.read_bytes()).hexdigest()
+    formulas = repo / "Formula"
+    formulas.mkdir(parents=True)
+    (repo / "Aliases").mkdir()
+    files = {
+        "factotum.rb": (STABLE, "factotum.rb", release.update_formula_text),
+        "factotum-beta.rb": (BETA, "factotum-beta.rb", release.update_formula_text),
+        f"factotum@{STABLE}.rb": (STABLE, "factotum.rb", release.versioned_formula_text),
+        f"factotum@{BETA}.rb": (BETA, "factotum-beta.rb", release.versioned_formula_text),
+    }
+    for name, (version, template, make) in files.items():
+        archive = releases / "download" / f"v{version}" / f"factotum-{version}.tar.gz"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tar, archive)
+        text = make((HERE / "formula" / template).read_text(), version, sha, REPOSITORY)
+        text = re.sub(r'(?m)^(\s*url ")' + re.escape(GITHUB) + "/", lambda m: m.group(1) + tap_dir.as_uri() + "/", text, count=1)
+        (formulas / name).write_text(text)
+    os.symlink("../Formula/factotum.rb", repo / "Aliases" / "fct")
+    os.symlink("../Formula/factotum-beta.rb", repo / "Aliases" / "fct-beta")
+    git = ["git", "-C", str(repo), "-c", "user.name=factotum-dev", "-c", "user.email=dev@localhost",
+           "-c", "commit.gpgsign=false"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "factotum dev tap"]):
+        done = subprocess.run([*git, *args], capture_output=True, text=True)
+        if done.returncode:
+            fail(f"git {args[0]} failed: {done.stderr.strip()}")
+    steps = [
+        ["tap", TAP, str(repo)],
+        ["install", f"{TAP}/factotum"],
+        ["unlink", "factotum"],
+        ["install", f"{TAP}/factotum-beta"],
+        ["install", f"{TAP}/factotum@{STABLE}", f"{TAP}/factotum@{BETA}"],
+    ]
+    for step in steps:
+        if brew(brew_path, tap_dir, *step).returncode:
+            fail(f"brew {step[0]} failed; run make dev-tap-clean to remove what was added")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dir", default=os.path.join(os.environ.get("TMPDIR", "/tmp"), "factotum-dev"))
+    parser.add_argument("--clean", action="store_true", help="remove the dev tap and its kegs")
+    args = parser.parse_args()
+    directory = Path(os.path.abspath(args.dir.rstrip("/") or "/"))
+    brew_path = shutil.which("brew")
+    if not brew_path:
+        fail("Homebrew (brew) is not installed or not on PATH")
+    guard = subprocess.run([str(HERE / "sandbox"), "--dir", str(directory), "true"],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if guard.returncode:
+        sys.stderr.write(guard.stderr)
+        raise SystemExit(guard.returncode)
+    tap_dir = directory / "tap"
+    if tap_dir.is_symlink():
+        fail(f"{tap_dir} is a symlink; remove it and run again")
+    found = kegs(brew_path, tap_dir, load("update_homebrew_formula").SEMVER)
+    owned = [name for name, tap in found.items() if tap == TAP]
+    if args.clean:
+        clean(brew_path, tap_dir, owned)
+        print("dev tap removed")
+        return
+    foreign = [name for name, tap in found.items() if tap != TAP]
+    if foreign:
+        names = " ".join(foreign)
+        fail(f"a factotum from another tap is installed: {names}\n"
+             f"  free it with: brew uninstall {names}\n"
+             "  reinstall the real one later with: brew install antch57/tap/<name>")
+    clean(brew_path, tap_dir, owned)
+    build(brew_path, tap_dir)
+    print(f"""
+dev tap installed: factotum-beta {BETA} is linked.
+  factotum use            show the installed versions
+  factotum use {STABLE}        switch to the dev stable
+  factotum use stable
+  factotum use beta
+  factotum --version
+  (factotum use needs a checkout with version-switch; a ~/bin/factotum earlier on PATH wins over brew's)
+remove it with: make dev-tap-clean""")
+
+
+if __name__ == "__main__":
+    main()
