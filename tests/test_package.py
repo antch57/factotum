@@ -1391,6 +1391,22 @@ class DocsWorkflowTest(unittest.TestCase):
         self.assertLess(script.index("e.ctrlKey"), script.index("e.preventDefault()"))
         self.assertLess(script.index("e.preventDefault()"), script.index("fetch("))
 
+    def test_docs_site_switcher_script_carries_the_palette_across_channels(self):
+        script = self.load_docs_site().SCRIPT
+        # the theme keys the palette by the site path, so each channel has its own copy
+        for needle in (
+            '".__palette"',
+            "localStorage.getItem(",
+            "localStorage.setItem(",
+            "[data-md-component=palette]",
+            "try{",
+        ):
+            self.assertIn(needle, script)
+        # a click copies the choice over before it navigates; the keys come from the home paths
+        self.assertLess(script.index("mirror("), script.index("fetch("))
+        self.assertIn("home[from]+", script)
+        self.assertIn("home[to]+", script)
+
     def test_docs_site_refuses_unusable_configs(self):
         config_for = lambda tree: tree / "zensical.toml"
         cases = {
