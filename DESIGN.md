@@ -67,8 +67,10 @@ built-in one. The global and client `.mcp.json` files both load.
 
 1. Load the global and client settings and report where each value came from.
 2. Check that Claude Code is new enough (2.1.295 or later).
-3. Build the system prompt from the lead, personality, style, rules, the
-   client's `notes.md` and `threads.md`, and the role files.
+3. Build the lead's system prompt from the lead, style, personality (plus the
+   default sub-agent names when it has no `## Sub-agent names` section), and the
+   client's `notes.md` and `threads.md`. Build each sub-agent's prompt from its
+   role file, then the shared rules, style and personality as written.
 4. Write the client's Claude settings to `state/claude-settings.json` (the
    guard hook, the plugins the client enables and a status line with the
    client and its connectors).

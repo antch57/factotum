@@ -5,12 +5,13 @@ rules, such as asking before a push.
 
 | file | controls | built-in |
 |---|---|---|
-| `personality.md` | voice and tone only | `personalities/default.md` |
+| `personality.md` | voice, tone and sub-agent names | `personalities/default.md` |
 | `style.md` | technical conventions: branches, commits, trailers, pull requests | `styles/conventional.md` |
 
 the lead puts the style in every build, review and design brief it writes, and
-the personality colors every interaction. both are also appended to each
-sub-agent's role.
+the personality colors every interaction and names the sub-agents. both are also
+appended to each sub-agent's role. the personality never changes a rule, a
+`subagent_type`, a branch name or a tool argument.
 
 ## make a personality for one client
 
@@ -21,7 +22,9 @@ or open the file; a missing one is created from the global or built-in copy:
 factotum client --edit personal personality
 ```
 
-replace the text with the voice you want:
+replace the text with the voice you want. keep the `## Sub-agent names` section
+too if you want to rename the sub-agents (see below); without it, the default
+names are used:
 
 ```md
 # Casual personality
@@ -34,8 +37,9 @@ stay exact.
 ## use a built-in voice
 
 three personalities ship with factotum: `default` (relaxed and lightly playful),
-`focused` (direct, no filler) and `playful` (warm and upbeat). to use one,
-copy it over the client's file. on a homebrew install:
+`focused` (direct, no filler) and `playful` (warm and upbeat). only `default`
+has a `## Sub-agent names` section; `focused` and `playful` keep the default
+names. to use one, copy it over the client's file. on a homebrew install:
 
 ```sh
 cp "$(brew --prefix factotum)/libexec/personalities/focused.md" \
@@ -43,6 +47,43 @@ cp "$(brew --prefix factotum)/libexec/personalities/focused.md" \
 ```
 
 on a source clone, copy from `personalities/` in the checkout.
+
+## rename the sub-agents
+
+the sub-agent names (alpha to india), their nicknames and styles, each group's
+members and the extras (papa, quebec, romeo) come from a `## Sub-agent names`
+section in the personality. the lead uses them for its own bookkeeping and for
+the header line of each brief. they are never the identifiers: a `subagent_type`,
+a branch and a tool argument stay as they are, and the lead never passes a
+`name` to the agent tool.
+
+to rename or regroup them, copy the whole section from `personalities/default.md`
+into your personality, then edit it. the section starts at a line that is
+exactly `## Sub-agent names` and runs to the next `## ` heading or the end of
+the file:
+
+```md
+## Sub-agent names
+
+| Group (`subagent_type`) | Members |
+|---|---|
+| `design` | peter |
+| `build` | ... |
+```
+
+keep all eight group rows (`design`, `planner`, `build`, `review`, `research`,
+`security`, `docs`, `triage`) in the members table. a personality's section
+replaces the default names whole, so a section that names only some groups
+leaves the others with no members.
+
+what the sub-agents see:
+
+- **the lead** gets your personality. if it has no `## Sub-agent names` section,
+  the lead also gets the default section after it, so `focused`, `playful` and
+  older custom personalities keep the default names with no edit.
+- **each sub-agent** gets the personality as written, with no names added. a
+  personality that includes the section therefore sends that table (about 25
+  lines) to every sub-agent too.
 
 ## set one for every client
 

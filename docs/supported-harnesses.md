@@ -51,7 +51,7 @@ claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
 | `--agents` | one agent per role file, built from the built-in, global and client layers, with `models` applied. |
 | `--settings` | the client's `.claude/settings.json` plus the deny hook, the `plugins` setting and a status line with the client and its connectors, written to `state/claude-settings.json`. |
 | `--mcp-config` | the global `.mcp.json` and the client's, when they exist. |
-| `--append-system-prompt` | the lead, the technical style, the personality, then `notes.md` and `threads.md`. |
+| `--append-system-prompt` | the lead, the technical style, the personality, plus the default sub-agent names when the personality has no `## Sub-agent names` section, then `notes.md` and `threads.md`. |
 
 before launching, `claude --version` is checked. a missing `claude` stops with
 `claude was not found on PATH`; an older version stops with `Claude Code <x> is

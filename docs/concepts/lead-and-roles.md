@@ -30,8 +30,8 @@ the lead's behaviour comes from `lead.md`. in short, it:
 - never pushes, merges, deploys or touches a real external system without your
   yes in the chat.
 
-its voice comes from `personality.md` and its git conventions from `style.md`;
-neither can change the rules above. see [personality](../guides/personality.md).
+its voice and sub-agent names come from `personality.md` and its git conventions
+from `style.md`; neither can change the rules above. see [personality](../guides/personality.md).
 
 ## the roles
 
