@@ -42,7 +42,7 @@ Read `brief.md` first. Base branch: `beta`. Every test lives in `tests/test_pack
 
 ## 5. Integration check
 
-- [ ] 5.1 On the branch, verify that `git ls-files | grep -c factotum-beta.rb` prints 0, that `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check` pass, and that `openspec validate move-beta-formula-to-tap` passes.
+- [x] 5.1 On the branch, verify that `git ls-files | grep -c factotum-beta.rb` prints 0, that `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check` pass, and that `openspec validate move-beta-formula-to-tap` passes.
 
 ## Workflow follow-up
 
