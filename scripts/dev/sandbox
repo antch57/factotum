@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Run a command (or a shell) with a throwaway HOME and a fake claude on PATH,
+# so the launcher can be tried without touching the real ~/.factotum or ~/.claude.
+set -euo pipefail
+
+usage() {
+  echo "usage: scripts/dev/sandbox [--dir DIR] [--reset] [command ...]" >&2
+  exit 2
+}
+
+die() {
+  echo "sandbox: $*" >&2
+  exit 1
+}
+
+dir="${TMPDIR:-/tmp}/factotum-dev"
+reset=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dir)
+      [ $# -ge 2 ] || usage
+      dir="$2"
+      shift 2
+      ;;
+    --reset)
+      reset=1
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      usage
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+checkout="$(cd -P "$here/../.." && pwd -P)"
+
+# physical path of a folder that may not exist yet: resolve the nearest existing parent
+physical() {
+  local path="$1" tail=""
+  while [ ! -d "$path" ]; do
+    tail="/$(basename "$path")$tail"
+    path="$(dirname "$path")"
+  done
+  (cd -P "$path" && printf '%s%s\n' "$(pwd -P)" "$tail")
+}
+
+dir="$(physical "$dir")"
+dir="${dir%/}"
+[ -n "$dir" ] || die "refusing the filesystem root"
+real_home="$(physical "${HOME:?HOME is not set}")"
+real_home="${real_home%/}"
+
+inside() { # inside CHILD PARENT: CHILD is PARENT or below it
+  case "$1/" in "$2"/*) return 0 ;; esac
+  return 1
+}
+
+if inside "$real_home" "$dir"; then
+  die "refusing $dir: it is or contains your home"
+fi
+for guarded in "$real_home/.factotum" "$real_home/.claude"; do
+  if inside "$dir" "$guarded"; then
+    die "refusing $dir: it is inside $guarded"
+  fi
+done
+
+marker="$dir/.factotum-sandbox"
+if [ -d "$dir" ] && [ ! -e "$marker" ] && [ -n "$(ls -A "$dir")" ]; then
+  die "refusing $dir: it is not empty and was not made by the sandbox"
+fi
+if [ "$reset" = 1 ] && [ -e "$marker" ]; then
+  rm -rf "$dir"
+fi
+
+if [ ! -e "$marker" ]; then
+  mkdir -p "$dir/home" "$dir/bin"
+  ln -s "$checkout/bin/factotum" "$dir/bin/factotum"
+  ln -s "$checkout/bin/factotum" "$dir/bin/fct"
+  ln -s "$here/fake-claude" "$dir/bin/claude"
+  echo "# factotum sandbox" >"$dir/home/.zshrc"
+  touch "$marker"
+fi
+
+sandbox_env=(HOME="$dir/home" PATH="$dir/bin:$PATH" FACTOTUM_DEV_SANDBOX="$dir")
+
+if [ ! -d "$dir/home/.factotum/clients/demo" ]; then
+  env "${sandbox_env[@]}" "$dir/bin/factotum" client --new demo </dev/null >/dev/null
+fi
+
+if [ $# -eq 0 ]; then
+  set -- "${SHELL:-/bin/bash}"
+fi
+exec env "${sandbox_env[@]}" "$@"

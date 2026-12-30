@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FAKE_CLAUDE = ROOT / "scripts" / "dev" / "fake-claude"
+SANDBOX = ROOT / "scripts" / "dev" / "sandbox"
 
 
 def min_claude():
@@ -49,6 +51,68 @@ class FakeClaudeTest(unittest.TestCase):
             log = Path(tmp) / "argv.json"
             self.run_fake("a", "b c", FAKE_CLAUDE_LOG=str(log))
             self.assertEqual(json.loads(log.read_text()), ["a", "b c"])
+
+
+class DevSandboxTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.real_home = self.tmp / "real-home"
+        self.real_home.mkdir()
+        self.sb = self.tmp / "sb"
+
+    def run_sandbox(self, *args, directory=None):
+        path = os.path.dirname(shutil.which("python3")) + ":/usr/bin:/bin"
+        env = {"HOME": str(self.real_home), "PATH": path}
+        return subprocess.run(["bash", str(SANDBOX), "--dir", str(directory or self.sb), *args],
+                              capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+
+    def test_sandbox_is_executable(self):
+        self.assertTrue(os.access(SANDBOX, os.X_OK))
+
+    def test_sandbox_leaves_the_real_home_alone(self):
+        done = self.run_sandbox("true")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(list(self.real_home.iterdir()), [])
+        self.assertTrue((self.sb / "home").is_dir())
+
+    def test_sandbox_creates_demo_once(self):
+        for _ in range(2):
+            self.assertEqual(self.run_sandbox("true").returncode, 0)
+        self.assertTrue((self.sb / "home" / ".factotum" / "clients" / "demo").is_dir())
+
+    def test_sandbox_launch_reaches_the_fake_claude(self):
+        done = self.run_sandbox("fct", "demo")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("fake claude:", done.stdout)
+        found = re.search(r"settings (\S+):", done.stdout)
+        self.assertTrue(found, done.stdout)
+        inside = os.path.realpath(found.group(1)).startswith(os.path.realpath(self.sb) + os.sep)
+        self.assertTrue(inside, found.group(1))
+
+    def test_sandbox_refuses_the_real_home(self):
+        (self.real_home / "keep.txt").write_text("x")
+        done = self.run_sandbox("true", directory=self.real_home)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual([p.name for p in self.real_home.iterdir()], ["keep.txt"])
+
+    def test_reset_refuses_a_foreign_folder(self):
+        foreign = self.tmp / "foreign"
+        foreign.mkdir()
+        (foreign / "keep.txt").write_text("x")
+        done = self.run_sandbox("--reset", "true", directory=foreign)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual([p.name for p in foreign.iterdir()], ["keep.txt"])
+
+    def test_reset_rebuilds_a_sandbox(self):
+        self.assertEqual(self.run_sandbox("true").returncode, 0)
+        extra = self.sb / "home" / "extra.txt"
+        extra.write_text("x")
+        done = self.run_sandbox("--reset", "true")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse(extra.exists())
+        self.assertTrue((self.sb / "home" / ".factotum" / "clients" / "demo").is_dir())
 
 
 if __name__ == "__main__":
