@@ -28,22 +28,6 @@ How every Factotum setting is set by a settings-file key (the harness also by th
 - **WHEN** `factotum.py config nobody` runs
 - **THEN** it exits 1 and stderr says to create it with `factotum client --new nobody`.
 
-### Requirement: Two settings files are the only sources
-
-Factotum MUST read settings from exactly two JSON files: the global settings file in the Factotum home folder, and the client settings file in `clients/<client>/` under it. A missing file MUST count as empty. No directory file, profile file, config-path flag or environment variable MUST be read as a setting.
-
-#### Scenario: No files means built-in values
-
-- **GIVEN** a client `acme` with no global or client settings file
-- **WHEN** `factotum.py config acme` runs
-- **THEN** it exits 0 and every row shows source `built-in`.
-
-#### Scenario: An old environment variable has no effect
-
-- **GIVEN** a client `acme` with no settings files and `AGENTDECK_HARNESS=copilot` set
-- **WHEN** `factotum.py config acme` runs
-- **THEN** it exits 0 and the `harness` row shows `claude` with source `built-in`.
-
 ### Requirement: Nine keys; unknown keys warn once and are ignored
 
 The settings keys MUST be `harness`, `workspaces`, `workspace`, `model`, `models`, `plugins`, `blocked_owners`, `guard_allow` and `status_line`. Any other key in a settings file MUST be ignored with one stderr line `warning: <path>: ignoring unknown key <key>`, printed once per run, and the command MUST go on.
@@ -144,3 +128,13 @@ A settings file that is not valid JSON, is not a JSON object, or holds a wrong-t
 - **THEN** it exits 0
 - **AND** stderr names the global file and `workspace` and says it is read from the client file only
 - **AND** the `workspace` row shows `<workspaces>/acme` with source `built-in`.
+
+### Requirement: Settings come only from two files
+
+Factotum MUST read settings from exactly two JSON files: the global settings file in the Factotum home folder, and the client settings file in `clients/<client>/` under it. A missing file MUST count as empty. No directory file, profile file, config-path flag or environment variable MUST be read as a setting.
+
+#### Scenario: No files means built-in values
+
+- **GIVEN** a client `acme` with no global or client settings file
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 0 and every row shows source `built-in`.
