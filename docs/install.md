@@ -188,8 +188,13 @@ nothing updates itself, and nothing runs in the background.
 brew uninstall factotum        # Homebrew
 brew uninstall factotum-beta   # Homebrew, if you installed the beta
 brew uninstall factotum@<version>   # Homebrew, a specific version
-bash uninstall.sh              # source clone: removes the launcher link
+bash uninstall.sh              # source clone: removes the launcher link (~/bin/factotum)
+bash uninstall.sh --prefix DIR # the same, when install.sh used --prefix DIR
 ```
+
+`uninstall.sh` removes only the launcher link, and refuses to remove a file that is
+not the factotum launcher (exit 1). it leaves the checkout, client folders, state and
+homebrew packages alone.
 
 neither removes `~/.factotum/`, your client folders or your workspaces. delete
 those yourself when you are sure; they hold your notes and settings.

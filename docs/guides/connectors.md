@@ -76,10 +76,11 @@ its words come from claude code's own MCP status:
 | `not connected` | claude code could not start or connect to the connector. check its command, URL and environment variables above. |
 | no word | the state is not known yet, or the check failed. the status line shows the name alone. |
 
-the plain look shows each connector as `name word`, for example `jira ok`, separated
-by ` · `. the themed look (the default) shows a colored dot, the short name and the
-word, for example `● jira ok`, separated by two spaces; a connector with no known state
-gets a muted `○`. the short name is the connector's name in lowercase, without a
+the plain look (`visuals` set to `false`) starts the connectors row with `connectors:`
+and shows each connector as `name word`, for example `connectors: jira ok`, separated
+by ` · `; a connector with no known state shows its name alone. the themed look (the
+default) shows a colored dot, the short name and the word, for example `● jira ok`,
+separated by two spaces; a connector with no known state gets a muted `○`. the short name is the connector's name in lowercase, without a
 leading `plugin-` or `claude.ai-`, with each `_` as `-`, so `plugin:Linear` shows as
 `linear`. at most four connectors are shown, then `+N more`.
 
