@@ -97,36 +97,6 @@ The new-release-tag check MUST report a `vX.Y.Z-beta.N` tag created by the curre
 - **WHEN** the new-release-tag script runs
 - **THEN** it prints nothing.
 
-### Requirement: Both formulas install factotum and fct from one keg
-
-The repository MUST carry the stable seed `factotum.rb`, and only that seed. It MUST link both `factotum` and `fct`, MUST declare `conflicts_with "factotum-beta"`, and its test MUST check that `fct --version` equals `factotum --version`. The tap's `factotum-beta.rb` keeps the same shape, but this repository does not check it. The seed does not ship in the release archives.
-
-#### Scenario: The beta seed mirrors the stable seed
-
-- **WHEN** the repository root is listed
-- **THEN** `factotum.rb` exists and `factotum-beta.rb` does not, so there is no beta seed to mirror the stable seed.
-
-#### Scenario: Each seed links both commands
-
-- **WHEN** `factotum.rb` is read
-- **THEN** it links `libexec/"bin/factotum"` as `factotum` and as `fct`.
-
-#### Scenario: The formulas conflict with each other
-
-- **WHEN** `factotum.rb` is read
-- **THEN** it declares `conflicts_with "factotum-beta"`.
-
-#### Scenario: Each formula test keeps the two commands in sync
-
-- **WHEN** the `test do` block of `factotum.rb` is read
-- **THEN** it asserts that `factotum --version` prints `Factotum`
-- **AND** it asserts that `fct --version` prints the same output as `factotum --version`.
-
-#### Scenario: Formula seeds are left out of the archives
-
-- **WHEN** the package build creates the release tarball
-- **THEN** `factotum.rb` is not inside it.
-
 ### Requirement: Formula updates point at the tagged release archive
 
 Updating a formula to a version MUST rewrite its `url` to `https://github.com/<repo>/releases/download/v<version>/factotum-<version>.tar.gz`, its `sha256` and its `homepage`, for stable and beta versions alike.
@@ -249,33 +219,6 @@ The release docs MUST describe the flow feature branch -> `beta` -> `main`, the 
 - **THEN** it contains `factotum-beta` and links to the install docs for switching
 - **AND** it does not contain `factotum@beta`.
 
-### Requirement: Formula names load in Homebrew
-
-The stable seed's file name MUST map, under Homebrew's class-name rule, to the class the seed declares, and the tap formula name `factotum-beta` MUST map to a valid class. The rule: capitalize the name, upper-case the character after each `-`, `_`, `.` or space and drop the separator, replace `+` with `x`, and turn `@` into `AT` only when a digit follows. No seed named `factotum@beta.rb` may remain in the repository.
-
-#### Scenario: The stable seed name maps to its class
-
-- **GIVEN** `factotum.rb`
-- **WHEN** Homebrew's class-name rule is applied to `factotum`
-- **THEN** the result is `Factotum`
-- **AND** the seed declares `class Factotum < Formula`.
-
-#### Scenario: The beta seed name maps to its class
-
-- **WHEN** Homebrew's class-name rule is applied to `factotum-beta`
-- **THEN** the result is `FactotumBeta`.
-
-#### Scenario: The rule rejects the old beta name
-
-- **WHEN** Homebrew's class-name rule is applied to `factotum@beta`
-- **THEN** the result is `Factotum@beta`, which is not a valid Ruby class name
-- **AND** applying it to `factotum@2` gives `FactotumAT2`.
-
-#### Scenario: The old beta seed is gone
-
-- **WHEN** the repository root is listed
-- **THEN** `factotum@beta.rb` does not exist.
-
 ### Requirement: A clean divergence is merged automatically by merge commit
 
 When `beta` has diverged from `main` without conflicts and auto-merge is enabled for the run, the sync script MUST turn on auto-merge for the `main` -> `beta` pull request it opened or reused, using a merge commit, so the pull request merges once its required checks pass.
@@ -349,42 +292,83 @@ When `beta` and `main` have diverged and merging `main` into `beta` would confli
 - **WHEN** `docs/release.md` is read
 - **THEN** it contains `--auto --merge`, `allow auto-merge` and `conflicting`.
 
-### Requirement: The beta formula lives only in the tap
+### Requirement: The tap owns every formula
 
-The repository MUST NOT carry a beta formula file. The tap's `factotum-beta.rb` is its only copy, and the `homebrew` job keeps updating it in place. The job MUST copy a formula into the tap only from a seed that exists in the repository. When the tap lacks a target formula and no seed exists, a beta release MUST fail with an error that names the formula, and a stable release MUST skip that formula with a warning and leave it out of the update and the pull request.
+The repository MUST NOT carry a Homebrew formula file. `antch57/homebrew-tap` holds the only copies of `factotum.rb` and `factotum-beta.rb`, and the `homebrew` job only updates them in place: it MUST NOT copy any formula into the tap, and its update and pull request steps read the list chosen by "Select formulas to update".
 
-#### Scenario: The seed step copies only seeds that exist
+#### Scenario: The repository carries no formula file
 
-- **GIVEN** the `homebrew` job in `.github/workflows/release.yml`
-- **WHEN** its "Seed missing formulas" step is read
-- **THEN** it copies `$target` into `homebrew-tap/` only when the tap lacks it and `$target` exists in the repository
-- **AND** otherwise, on a beta release, it prints a `::error::` line naming the missing formula and exits non-zero.
+- **WHEN** the repository root is listed
+- **THEN** it contains no file ending in `.rb`.
 
-#### Scenario: A stable release skips a formula it cannot seed
+#### Scenario: The homebrew job never copies a formula into the tap
 
-- **GIVEN** a stable release version and a target with neither a tap copy nor a seed
-- **WHEN** the "Seed missing formulas" step runs
-- **THEN** it prints a `::warning::` line naming the formula and ending "skipping it", and does not exit non-zero
-- **AND** the skipped formula is left out of the step's `list` output, so it is neither updated nor committed.
+- **GIVEN** `.github/workflows/release.yml`
+- **WHEN** it is read
+- **THEN** it does not contain `cp "$target"`
+- **AND** it does not contain the word `seed` in any case.
 
-#### Scenario: Release docs say the beta formula is kept in the tap
+#### Scenario: Update and pull request steps read the selected targets
+
+- **GIVEN** `.github/workflows/release.yml`
+- **WHEN** the text after the "Add the fct alias when missing" step is read
+- **THEN** `TARGETS: ${{ steps.targets.outputs.list }}` appears exactly twice.
+
+### Requirement: A missing tap formula fails the update or is skipped by a stable release
+
+Updating a formula file that does not exist MUST exit non-zero and name the file. With `--targets` for a stable version, when `--beta-formula` names a missing file, the script MUST print only `factotum.rb` and a stderr note that it skips `factotum-beta.rb`. A beta version MUST still target `factotum-beta.rb`, so its missing formula fails the update.
+
+#### Scenario: Updating a missing formula fails and names it
+
+- **GIVEN** a path to a formula file that does not exist
+- **WHEN** `scripts/update_homebrew_formula.py --formula <path> --version 0.2.1 --sha256 <64 hex> --repository acme/factotum` runs
+- **THEN** it exits non-zero
+- **AND** its stderr contains the path.
+
+#### Scenario: A stable release skips a missing beta formula
+
+- **GIVEN** a `--beta-formula` path that does not exist
+- **WHEN** `scripts/update_homebrew_formula.py --targets 0.2.1 --beta-formula <path>` runs
+- **THEN** it exits 0 and prints exactly `factotum.rb`
+- **AND** its stderr contains `skipping factotum-beta.rb`.
+
+#### Scenario: A beta release still targets a missing beta formula
+
+- **GIVEN** a `--beta-formula` path that does not exist
+- **WHEN** `scripts/update_homebrew_formula.py --targets 0.2.1-beta.1 --beta-formula <path>` runs
+- **THEN** it exits 0 and prints exactly `factotum-beta.rb`.
+
+### Requirement: Tap formula names load in Homebrew
+
+The tap formula names `factotum` and `factotum-beta` MUST map to valid Ruby class names under Homebrew's class-name rule: capitalize the name, upper-case the character after each `-`, `_`, `.` or space and drop the separator, replace `+` with `x`, and turn `@` into `AT` only when a digit follows.
+
+#### Scenario: The stable formula name maps to its class
+
+- **WHEN** Homebrew's class-name rule is applied to `factotum`
+- **THEN** the result is `Factotum`.
+
+#### Scenario: The beta formula name maps to its class
+
+- **WHEN** Homebrew's class-name rule is applied to `factotum-beta`
+- **THEN** the result is `FactotumBeta`.
+
+#### Scenario: The rule rejects the old beta name
+
+- **WHEN** Homebrew's class-name rule is applied to `factotum@beta`
+- **THEN** the result is `Factotum@beta`, which is not a valid Ruby class name
+- **AND** applying it to `factotum@2` gives `FactotumAT2`.
+
+### Requirement: The docs name no formula seed
+
+`docs/release.md` MUST say that both formulas live only in the tap, that a missing tap formula fails the `homebrew` job, and that a stable release skips a missing `factotum-beta.rb`. Neither it, `docs/development.md` nor `DESIGN.md` may describe a formula seed in this repository.
+
+#### Scenario: Release docs say the tap owns both formulas
 
 - **WHEN** `docs/release.md` is read
-- **THEN** it says `factotum-beta.rb` lives only in the tap
-- **AND** it does not contain "`factotum.rb` and `factotum-beta.rb` in this repository".
+- **THEN** its "homebrew formulas" section says `factotum.rb` and `factotum-beta.rb` live only in the tap
+- **AND** `grep -nw seed docs/release.md` prints nothing.
 
-#### Scenario: The development layout lists only the stable seed
+#### Scenario: The layout tables list no formula
 
-- **WHEN** the layout table in `docs/development.md` is read
-- **THEN** it lists `factotum.rb` as the stable formula seed
-- **AND** it does not list `factotum-beta.rb`.
-
-### Requirement: The stable formula caveats point at the setup check
-
-The `factotum.rb` seed's caveats MUST keep the Claude Code version line and MUST add the line `Run \`factotum setup\` once to check the plugins factotum relies on.`
-
-#### Scenario: Caveats name the setup check
-
-- **WHEN** the `def caveats` block of `factotum.rb` is read
-- **THEN** it contains `Run \`factotum setup\` once to check the plugins factotum relies on.`
-- **AND** it still contains `2.1.295`.
+- **WHEN** the layout tables in `docs/development.md` and `DESIGN.md` are read
+- **THEN** neither has a row for `factotum.rb`.
