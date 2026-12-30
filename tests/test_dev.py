@@ -115,5 +115,12 @@ class DevSandboxTest(unittest.TestCase):
         self.assertTrue((self.sb / "home" / ".factotum" / "clients" / "demo").is_dir())
 
 
+class DevCiTest(unittest.TestCase):
+    def test_ci_syntax_checks_the_sandbox_script(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+        line = next(l for l in ci.splitlines() if "bash -n" in l)
+        self.assertIn("scripts/dev/sandbox", line.split())
+
+
 if __name__ == "__main__":
     unittest.main()

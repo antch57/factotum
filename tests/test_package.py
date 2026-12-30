@@ -1258,7 +1258,7 @@ class PackageTest(unittest.TestCase):
             self.assertNotIn("release_branch", text)
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
         self.assertIn("bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh "
-                      "scripts/new_release_tag.sh scripts/sync_beta.sh scripts/branch-protection.sh\n", ci)
+                      "scripts/new_release_tag.sh scripts/sync_beta.sh scripts/branch-protection.sh scripts/dev/sandbox\n", ci)
         self.assertNotIn("--dry-run", ci)
 
     def test_semantic_release_configuration_is_complete(self):
