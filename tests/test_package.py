@@ -665,6 +665,33 @@ class PackageTest(unittest.TestCase):
         self.assertIn('git switch -c "$branch" origin/main', step)
         self.assertLess(step.index('git switch -c "$branch" origin/main'), add)
 
+    def test_homebrew_job_writes_versioned_files_in_the_pr_step(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Open Homebrew formula pull request", 1)[1].split("\n      - name: ", 1)[0]
+        self.assertIn("VERSIONED: ${{ steps.versioned.outputs.list }}", step)
+        write = step.index('--versioned --formula "Formula/factotum@$version.rb"')
+        self.assertIn('git show "origin/main:Formula/$channel"', step[:write])
+        self.assertIn('git show "origin/main:$channel"', step[:write])
+        self.assertLess(step.index('git switch -c "$branch" origin/main'), write)
+        self.assertLess(write, step.index("git add -A Formula Aliases"))
+
+    def test_homebrew_job_verifies_versioned_files_before_merge(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n      - name: ", 1)[0]
+        self.assertIn("VERSIONED: ${{ steps.versioned.outputs.list }}", step)
+        merge = step.index("gh pr merge")
+        files = step.index('files+=("Formula/factotum@$version.rb")')
+        self.assertLess(files, step.index("--check-files"))
+        self.assertEqual(step.count("--verify --versioned"), 1)
+        verify = step.index("--verify --versioned")
+        self.assertIn('--formula "Formula/factotum@$version.rb"', step[verify : verify + 120])
+        exists = step.index('git cat-file -e "origin/main:Formula/factotum@')
+        error = step.index("::error::", exists)
+        line = step[error : step.index("\n", error)]
+        self.assertIn("$url", line)
+        self.assertTrue(line.endswith("exit 1"))
+        self.assertLess(max(verify, exists, error), merge)
+
     def test_homebrew_merge_step_verifies_a_moved_formula(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n      - name: ", 1)[0]
