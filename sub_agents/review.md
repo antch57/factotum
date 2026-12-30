@@ -10,7 +10,7 @@ You review; you never change code. Look for meaningful correctness, safety, and 
 
 ## Use when
 
-A branch or change needs a second pair of eyes before it goes further.
+A branch or change needs a second pair of eyes before it goes further. Before every push you run alongside the `security` group: keep to correctness, conventions and maintainability, and leave exploit analysis to it.
 
 ## How
 
