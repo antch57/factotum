@@ -38,6 +38,15 @@ FORMULA = """class Factotum < Formula
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 end
 """
+VERSIONED_BASE = """class Factotum < Formula
+  homepage "https://github.com/OWNER/REPO"
+  url "https://github.com/OWNER/REPO/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  conflicts_with "factotum-beta", because: "both install factotum"
+  conflicts_with "other", because: "also"
+  conflicts_with_not "x"
+end
+"""
 
 
 class PackageTest(unittest.TestCase):
@@ -224,6 +233,63 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(class_s("factotum-beta"), "FactotumBeta")
         self.assertEqual(class_s("factotum@beta"), "Factotum@beta")
         self.assertEqual(class_s("factotum@2"), "FactotumAT2")
+        self.assertEqual(class_s("factotum@0.2.0"), "FactotumAT020")
+        self.assertEqual(class_s("factotum@0.2.0-beta.6"), "FactotumAT020Beta6")
+
+    def test_versioned_class_names_match_homebrew(self):
+        self.assertEqual(update_homebrew_formula.versioned_class_name("0.2.0"), "FactotumAT020")
+        self.assertEqual(update_homebrew_formula.versioned_class_name("0.2.0-beta.6"), "FactotumAT020Beta6")
+
+    def test_versioned_formula_stable_and_beta(self):
+        for version, klass in (("0.2.0", "FactotumAT020"), ("0.2.0-beta.6", "FactotumAT020Beta6")):
+            text = update_homebrew_formula.versioned_formula_text(
+                VERSIONED_BASE, version, "c" * 64, "acme/factotum")
+            self.assertIn(f"class {klass} < Formula\n", text)
+            self.assertIn(f"/download/v{version}/factotum-{version}.tar.gz", text)
+            self.assertIn(f'sha256 "{"c" * 64}"', text)
+            self.assertEqual(text.count("  keg_only :versioned_formula\n"), 1)
+            self.assertNotRegex(text, r"conflicts_with\b")
+            self.assertIn('  conflicts_with_not "x"\n', text)
+
+    def test_versioned_text_requires_conflicts_with(self):
+        versioned = update_homebrew_formula.versioned_formula_text
+        with self.assertRaisesRegex(ValueError, "conflicts_with"):
+            versioned(FORMULA, "0.2.0", "c" * 64, "acme/factotum")
+        wrapped = VERSIONED_BASE.replace('conflicts_with "other", because: "also"', 'conflicts_with "other",\n    because: "also"')
+        with self.assertRaisesRegex(ValueError, "conflicts_with"):
+            versioned(wrapped, "0.2.0", "c" * 64, "acme/factotum")
+
+    def test_versioned_write_refuses_a_mismatched_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "base.rb"
+            base.write_text(VERSIONED_BASE)
+            for name in ("factotum@0.2.1.rb", "factotum.rb"):
+                path = Path(tmp) / name
+                result = self.run_versioned(path, base)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
+                self.assertFalse(path.exists())
+
+    def test_versioned_write_is_once_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "base.rb"
+            base.write_text(VERSIONED_BASE)
+            path = Path(tmp) / "factotum@0.2.0.rb"
+            self.assertEqual(self.run_versioned(path, base).returncode, 0)
+            written = path.read_text()
+            self.assertEqual(self.run_versioned(path, base).returncode, 0)
+            self.assertEqual(path.read_text(), written)
+            path.write_text(written + "# edited\n")
+            result = self.run_versioned(path, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(str(path), result.stderr)
+            self.assertEqual(path.read_text(), written + "# edited\n")
+
+    def run_versioned(self, path, base):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        return subprocess.run([sys.executable, str(script), "--versioned", "--formula", str(path), "--base", str(base),
+                               "--version", "0.2.0", "--sha256", "c" * 64, "--repository", "acme/factotum"],
+                              capture_output=True, text=True)
 
     def test_homebrew_formula_update_rewrites_release_url_and_checksum(self):
         formula = FORMULA
