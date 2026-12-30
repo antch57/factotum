@@ -34,10 +34,16 @@ if git merge-base --is-ancestor "$main_sha" "$beta_sha"; then
   exit 0
 fi
 
-# merge-tree exits 1 on a conflict; keep it inside an if so set -e does not end the script.
+# merge-tree exits 1 on a conflict; any other non-zero status is an error, not a conflict.
+# Capture the status with || so set -e does not end the script.
 conflict=false
-if ! git merge-tree --write-tree "$beta_sha" "$main_sha" >/dev/null; then
+status=0
+git merge-tree --write-tree "$beta_sha" "$main_sha" >/dev/null || status=$?
+if [ "$status" -eq 1 ]; then
   conflict=true
+elif [ "$status" -ne 0 ]; then
+  echo "::error::could not check whether main merges cleanly into beta (git merge-tree exited with status $status)."
+  exit 1
 fi
 
 existing="$(gh pr list --base beta --head main --state open --json number,isCrossRepository \
@@ -61,7 +67,7 @@ fi
 if [ "${SYNC_AUTO_MERGE:-}" = true ]; then
   # Merge commit only, and only once the required checks pass; never squash, never bypass.
   if ! gh pr merge "$number" --auto --merge; then
-    echo "::error::GitHub refused auto-merge for sync pull request #$number; check that allow auto-merge is on."
+    echo "::error::could not arm auto-merge for sync pull request #$number (the merge command failed); likely causes: the repository's allow auto-merge setting is off, the pull request is not in a mergeable state, or the token lacks permission."
     exit 1
   fi
   echo "Auto-merge is on for sync pull request #$number (merge commit)."

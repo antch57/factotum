@@ -625,7 +625,8 @@ class PackageTest(unittest.TestCase):
         self.assertIn("run: bash scripts/sync_beta.sh origin", workflow)
         self.assertNotIn("antch57", workflow)
 
-    def _sync_beta(self, setup, open_pr="", reject_beta=False, pr_json=None, auto_merge=False, merge_fails=False):
+    def _sync_beta(self, setup, open_pr="", reject_beta=False, pr_json=None, auto_merge=False, merge_fails=False,
+                    merge_tree_status=None):
         """Run sync_beta.sh in a clone of a temp bare origin; setup(git, work) shapes main and beta."""
         script = ROOT / "scripts" / "sync_beta.sh"
         with tempfile.TemporaryDirectory() as tmp:
@@ -686,6 +687,13 @@ class PackageTest(unittest.TestCase):
                           'if [ "$1 $2" = "pr merge" ] && [ "%s" = "1" ]; then exit 1; fi\n'
                           'exit 0\n' % (calls, json_file, json_file, listing, "1" if merge_fails else "0"))
             gh.chmod(0o755)
+            if merge_tree_status is not None:
+                # a git shim that makes merge-tree exit with the given status and defers everything else
+                real_git = shutil.which("git")
+                shim = bin_dir / "git"
+                shim.write_text('#!/bin/sh\n[ "$1" = "merge-tree" ] && exit %d\nexec "%s" "$@"\n'
+                                % (merge_tree_status, real_git))
+                shim.chmod(0o755)
             env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
             before = run("git", "rev-parse", "refs/heads/beta", cwd=origin) if self._has_ref(origin, env) else ""
             result = subprocess.run(["bash", str(script), "origin"], cwd=clone, env=env,
@@ -776,6 +784,15 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(len([c for c in calls if c.startswith("pr create")]), 1, calls)
         self.assertEqual([c for c in calls if c.startswith("pr merge")], [])
 
+    def test_sync_beta_reports_a_merge_tree_failure_as_an_error_not_a_conflict(self):
+        result, before, after, main, calls = self._sync_beta(self._diverge, auto_merge=True, merge_tree_status=2)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error::", result.stdout + result.stderr)
+        self.assertIn("could not check", result.stdout + result.stderr)
+        self.assertNotIn("conflicts with beta", result.stdout + result.stderr)
+        self.assertEqual([c for c in calls if c.startswith("pr create")], [])
+        self.assertEqual([c for c in calls if c.startswith("pr merge")], [])
+
     def test_sync_beta_reuses_an_open_pull_request(self):
         result, before, after, main, calls = self._sync_beta(self._diverge, open_pr="42\n")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -828,6 +845,11 @@ class PackageTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("::error::", result.stdout)
         self.assertIn("#7", result.stdout)
+        # it states what happened and lists causes, rather than blaming one setting
+        self.assertIn("could not arm auto-merge", result.stdout)
+        self.assertIn("likely causes", result.stdout)
+        self.assertIn("allow auto-merge", result.stdout)
+        self.assertNotIn("check that allow auto-merge is on", result.stdout)
 
     def test_sync_beta_script_never_forces_or_merges(self):
         text = (ROOT / "scripts" / "sync_beta.sh").read_text()
@@ -1421,9 +1443,8 @@ class DocsWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(needle, script)
         # a click copies the choice over before it navigates; the keys come from the home paths
-        click = script.index("nav.addEventListener(\"click\"")
+        click = script.index("function onSwitch(")
         call = script.index("mirror(cur,other)")
-        self.assertLess(script.index("e.ctrlKey", click), call)
         self.assertLess(call, script.index("fetch("))
         # a palette toggle copies the new choice over straight away, so a later click has it
         toggle = script.index("[data-md-component=palette]")
@@ -1431,6 +1452,19 @@ class DocsWorkflowTest(unittest.TestCase):
         self.assertIn("function carry(){mirror(", script)
         self.assertIn("home[from]+", script)
         self.assertIn("home[to]+", script)
+
+    def test_docs_site_switcher_script_mirrors_the_palette_on_modified_clicks(self):
+        script = self.load_docs_site().SCRIPT
+        click = script.index("function onSwitch(")
+        handler = script[click:]
+        # a ctrl/cmd/middle click opens a new tab: the palette is copied before the modifier
+        # check returns, and the default is left alone so the browser opens the tab
+        self.assertLess(handler.index("mirror(cur,other)"), handler.index("e.ctrlKey"))
+        self.assertLess(handler.index("e.ctrlKey"), handler.index("e.preventDefault()"))
+        self.assertRegex(handler, r"e\.button\)return;")
+        # a middle click fires auxclick, not click, so the same handler listens for both
+        self.assertRegex(script, r'nav\.addEventListener\("auxclick",\s*onSwitch\)')
+        self.assertRegex(script, r'nav\.addEventListener\("click",\s*onSwitch\)')
 
     def test_docs_site_refuses_unusable_configs(self):
         config_for = lambda tree: tree / "zensical.toml"
