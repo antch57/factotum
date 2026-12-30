@@ -18,8 +18,10 @@ Patterns specific to this repo. `CLAUDE.md` is a symlink to this file. Details l
 - `beta` only tags and publishes a GitHub prerelease (no changelog, no `VERSION` bump). Stable
   updates `VERSION`, the plugin manifests and `CHANGELOG.md`. Never edit those by hand.
 - `docs`, `chore`, `ci`, `refactor`, `test` and `build` commits release nothing.
-- Tap formulas are `factotum` and `factotum-beta` (Homebrew cannot load `factotum@beta`). `fct` is
-  an alias in both and must stay in sync. The two formulas conflict with each other.
+- Tap formulas live in the tap's `Formula/` folder: `factotum` and `factotum-beta` (Homebrew cannot
+  load `factotum@beta`), plus one keg-only `factotum@<version>.rb` per release, added once and never
+  rewritten. `fct` and `fct-beta` are aliases (`Aliases/`) and must stay in sync. The two channel
+  formulas conflict with each other.
 
 ## Tests
 

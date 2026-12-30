@@ -19,7 +19,8 @@ factotum never runs `npm` itself. install openspec yourself, then run
 | mode | install with | you get |
 |---|---|---|
 | homebrew (recommended) | `brew install antch57/tap/factotum` | `factotum` and the short alias `fct`, from the latest release |
-| homebrew beta | `brew install antch57/tap/factotum-beta` | the same two commands, from the latest beta prerelease |
+| homebrew beta | `brew install antch57/tap/fct-beta` (or `factotum-beta`) | the same two commands, from the latest beta prerelease |
+| homebrew, a specific version | `brew install antch57/tap/factotum@<version>` | that release, keg-only (see [a specific version](#a-specific-version)) |
 | source clone | clone the repository and run `./install.sh` | `factotum` linked into `~/bin` (no `fct`) |
 | plugin | through the harness's plugin system (see [the plugin guide](guides/plugin.md)) | the skill and the blocked-owners hook only; no launcher |
 
@@ -70,7 +71,31 @@ each formula links `factotum` and `fct` to the same launcher, so `fct --version`
 always prints what `factotum --version` prints, and the formula's own test checks
 it. a stable release also updates `factotum-beta` when it is newer than the beta
 formula's version, so the beta formula is never older than stable (and a
-hotfix cannot roll it back). `brew install fct` always installs the stable formula.
+hotfix cannot roll it back). `brew install fct` always installs the stable formula;
+`brew install fct-beta` is the matching alias for the beta formula.
+
+### a specific version
+
+every release also has its own formula, `factotum@<version>` (for example
+`factotum@0.3.0` or `factotum@0.4.0-beta.2`). install one to pin an older release:
+
+```sh
+brew install antch57/tap/factotum@<version>
+```
+
+these formulas are keg-only: homebrew installs them but does not link them onto
+your `PATH`, so they never conflict with `factotum` or `factotum-beta`. run one by
+its full path, or link it on purpose:
+
+```sh
+"$(brew --prefix factotum@<version>)/bin/factotum" --version   # run it without linking
+brew unlink factotum                                           # free the names first
+brew link --force factotum@<version>                           # put factotum and fct on your PATH
+```
+
+`brew unlink factotum@<version>` and `brew link factotum` switch back. every
+version reads and writes the same `~/.factotum` folder, so your clients, notes and
+settings are shared; an older version may not understand state a newer one wrote.
 
 ## source clone
 
@@ -128,6 +153,7 @@ nothing updates itself, and nothing runs in the background.
 ```sh
 brew uninstall factotum        # Homebrew
 brew uninstall factotum-beta   # Homebrew, if you installed the beta
+brew uninstall factotum@<version>   # Homebrew, a specific version
 bash uninstall.sh              # source clone: removes the launcher link
 ```
 

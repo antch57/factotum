@@ -38,6 +38,15 @@ FORMULA = """class Factotum < Formula
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 end
 """
+VERSIONED_BASE = """class Factotum < Formula
+  homepage "https://github.com/OWNER/REPO"
+  url "https://github.com/OWNER/REPO/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
+  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  conflicts_with "factotum-beta", because: "both install factotum"
+  conflicts_with "other", because: "also"
+  conflicts_with_not "x"
+end
+"""
 
 
 class PackageTest(unittest.TestCase):
@@ -224,6 +233,146 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(class_s("factotum-beta"), "FactotumBeta")
         self.assertEqual(class_s("factotum@beta"), "Factotum@beta")
         self.assertEqual(class_s("factotum@2"), "FactotumAT2")
+        self.assertEqual(class_s("factotum@0.2.0"), "FactotumAT020")
+        self.assertEqual(class_s("factotum@0.2.0-beta.6"), "FactotumAT020Beta6")
+
+    def test_versioned_class_names_match_homebrew(self):
+        self.assertEqual(update_homebrew_formula.versioned_class_name("0.2.0"), "FactotumAT020")
+        self.assertEqual(update_homebrew_formula.versioned_class_name("0.2.0-beta.6"), "FactotumAT020Beta6")
+
+    def test_versioned_formula_stable_and_beta(self):
+        for version, klass in (("0.2.0", "FactotumAT020"), ("0.2.0-beta.6", "FactotumAT020Beta6")):
+            text = update_homebrew_formula.versioned_formula_text(
+                VERSIONED_BASE, version, "c" * 64, "acme/factotum")
+            self.assertIn(f"class {klass} < Formula\n", text)
+            self.assertIn(f"/download/v{version}/factotum-{version}.tar.gz", text)
+            self.assertIn(f'sha256 "{"c" * 64}"', text)
+            self.assertEqual(text.count("  keg_only :versioned_formula\n"), 1)
+            self.assertNotRegex(text, r"conflicts_with\b")
+            self.assertIn('  conflicts_with_not "x"\n', text)
+
+    def test_versioned_text_requires_conflicts_with(self):
+        versioned = update_homebrew_formula.versioned_formula_text
+        with self.assertRaisesRegex(ValueError, "conflicts_with"):
+            versioned(FORMULA, "0.2.0", "c" * 64, "acme/factotum")
+        wrapped = VERSIONED_BASE.replace('conflicts_with "other", because: "also"', 'conflicts_with "other",\n    because: "also"')
+        with self.assertRaisesRegex(ValueError, "conflicts_with"):
+            versioned(wrapped, "0.2.0", "c" * 64, "acme/factotum")
+
+    def test_versioned_write_refuses_a_mismatched_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "base.rb"
+            base.write_text(VERSIONED_BASE)
+            for name in ("factotum@0.2.1.rb", "factotum.rb"):
+                path = Path(tmp) / name
+                result = self.run_versioned(path, base)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
+                self.assertFalse(path.exists())
+
+    def test_versioned_write_is_once_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "base.rb"
+            base.write_text(VERSIONED_BASE)
+            path = Path(tmp) / "factotum@0.2.0.rb"
+            self.assertEqual(self.run_versioned(path, base).returncode, 0)
+            written = path.read_text()
+            self.assertEqual(self.run_versioned(path, base).returncode, 0)
+            self.assertEqual(path.read_text(), written)
+            path.write_text(written + "# edited\n")
+            result = self.run_versioned(path, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(str(path), result.stderr)
+            self.assertEqual(path.read_text(), written + "# edited\n")
+
+    def test_versioned_verify_accepts_the_generated_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, base = self.generated_versioned(tmp)
+            result = self.run_versioned_verify(path, base)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_versioned_verify_rejects_wrong_sha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, base = self.generated_versioned(tmp)
+            path.write_text(path.read_text().replace("c" * 64, "d" * 64))
+            result = self.run_versioned_verify(path, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("sha256", self.error_line(result))
+            self.assertIn(str(path), self.error_line(result))
+
+    def test_versioned_verify_rejects_extra_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, base = self.generated_versioned(tmp)
+            path.write_text(path.read_text().replace("  keg_only", "  system 'true'\n  keg_only"))
+            result = self.run_versioned_verify(path, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("does not match the release: formula", self.error_line(result))
+
+    def test_versioned_verify_rejects_a_wrong_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, base = self.generated_versioned(tmp)
+            wrong = path.with_name("factotum@0.3.0.rb")
+            wrong.write_text(path.read_text())
+            result = self.run_versioned_verify(wrong, base)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("name", self.error_line(result))
+
+    def error_line(self, result):
+        return result.stderr.strip().splitlines()[-1]
+
+    def generated_versioned(self, tmp):
+        base = Path(tmp) / "base.rb"
+        base.write_text(VERSIONED_BASE)
+        path = Path(tmp) / "factotum@0.2.0.rb"
+        self.assertEqual(self.run_versioned(path, base).returncode, 0)
+        return path, base
+
+    def run_versioned_verify(self, path, base):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        return subprocess.run([sys.executable, str(script), "--verify", "--versioned", "--formula", str(path),
+                               "--base", str(base), "--version", "0.2.0", "--sha256", "c" * 64,
+                               "--repository", "acme/factotum"], capture_output=True, text=True)
+
+    def run_versioned(self, path, base):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        return subprocess.run([sys.executable, str(script), "--versioned", "--formula", str(path), "--base", str(base),
+                               "--version", "0.2.0", "--sha256", "c" * 64, "--repository", "acme/factotum"],
+                              capture_output=True, text=True)
+
+    def run_missing_versions(self, lines, present=()):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            for version in present:
+                (Path(tmp) / f"factotum@{version}.rb").write_text("")
+            return subprocess.run([sys.executable, str(script), "--missing-versions", "0.2.0", "a" * 64,
+                                   "--tap", tmp], input="".join(f"{line}\n" for line in lines),
+                                  capture_output=True, text=True)
+
+    def test_missing_versions_lists_current_first(self):
+        result = self.run_missing_versions([f"v0.2.0 sha256:{'c' * 64}", f"v0.1.0 sha256:{'b' * 64}"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"0.2.0:{'a' * 64}\n0.1.0:{'b' * 64}\n")
+
+    def test_missing_versions_skips_versions_in_the_tap(self):
+        result = self.run_missing_versions([f"v0.1.0 sha256:{'b' * 64}"], present=["0.1.0"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"0.2.0:{'a' * 64}\n")
+
+    def test_missing_versions_prints_nothing_when_current_is_present(self):
+        result = self.run_missing_versions([], present=["0.2.0"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_missing_versions_warns_without_a_digest(self):
+        result = self.run_missing_versions(["v0.1.0", f"v0.0.1 sha256:{'d' * 64}"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"0.2.0:{'a' * 64}\n0.0.1:{'d' * 64}\n")
+        self.assertIn("v0.1.0", self.error_line(result))
+
+    def test_missing_versions_ignores_other_tags(self):
+        result = self.run_missing_versions([f"v0.2.0-rc.1 sha256:{'b' * 64}", f"docs-site sha256:{'b' * 64}"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"0.2.0:{'a' * 64}\n")
 
     def test_homebrew_formula_update_rewrites_release_url_and_checksum(self):
         formula = FORMULA
@@ -384,6 +533,8 @@ class PackageTest(unittest.TestCase):
         script = ROOT / "scripts" / "update_homebrew_formula.py"
         for targets, names, failing in (
             (["factotum.rb", "factotum-beta.rb"], ["factotum.rb", "factotum-beta.rb", "Aliases/fct"], None),
+            (["Formula/factotum-beta.rb"], ["Formula/factotum-beta.rb", "Aliases/fct"], None),
+            (["Formula/factotum-beta.rb"], ["factotum-beta.rb"], "factotum-beta.rb"),
             (["factotum-beta.rb"], ["factotum-beta.rb", "README.md"], "README.md"),
             (["factotum-beta.rb"], ["factotum.rb"], "factotum.rb"),
             (["factotum.rb"], [], ""),
@@ -429,13 +580,14 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(workflow.count("    permissions:\n"), 3)
         self.assertIn("Homebrew formula PR already exists", workflow)
         self.assertIn("Aliases/fct", workflow)
-        self.assertIn("../factotum.rb", workflow)
+        self.assertIn("../Formula/factotum.rb", workflow)
+        self.assertNotIn("../factotum.rb", workflow)
 
     def test_homebrew_job_routes_formulas_by_channel(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn(r"(-beta\.(0|[1-9][0-9]*))?$", workflow)
         self.assertNotIn(r"\.(0|[1-9][0-9]*)$ ]]", workflow)
-        self.assertIn('--targets "$VERSION" --beta-formula homebrew-tap/factotum-beta.rb', workflow)
+        self.assertIn('--targets "$VERSION" --beta-formula homebrew-tap/Formula/factotum-beta.rb', workflow)
         self.assertNotIn("factotum@beta", workflow)
         self.assertEqual(workflow.count("--targets"), 1)
         self.assertIn('list="$(python3 scripts/update_homebrew_formula.py', workflow)
@@ -445,12 +597,41 @@ class PackageTest(unittest.TestCase):
         self.assertIn('read -r -a targets <<< "$TARGETS"', workflow)
         self.assertNotIn('cp "$target"', workflow)
         self.assertNotIn("seed", workflow.lower())
-        later = workflow.split("- name: Add the fct alias when missing", 1)[1]
+        later = workflow.split("- name: Select formulas to update", 1)[1]
         self.assertEqual(later.count("TARGETS: ${{ steps.targets.outputs.list }}"), 4)
-        self.assertIn('--formula "homebrew-tap/$target"', workflow)
-        self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
+        self.assertIn('--formula "homebrew-tap/Formula/$target"', workflow)
+        self.assertIn("git add -A Formula Aliases", workflow)
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
         self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
+
+    def test_homebrew_job_moves_formulas_into_formula_dir(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertNotIn("Add the fct alias when missing", workflow)
+        self.assertLess(workflow.index("path: homebrew-tap"), workflow.index("- name: Move the formulas into Formula/"))
+        step = workflow.split("- name: Move the formulas into Formula/", 1)[1].split("\n      - name: ", 1)[0]
+        self.assertNotIn("if:", step)
+        self.assertIn("mkdir -p Formula", step)
+        for name in ("factotum.rb", "factotum-beta.rb"):
+            self.assertIn(f'[ -f {name} ]', step)
+            self.assertIn(f"git mv {name} Formula/{name}", step)
+        self.assertIn("ln -sfn ../Formula/factotum.rb Aliases/fct", step)
+        self.assertIn("ln -sfn ../Formula/factotum-beta.rb Aliases/fct-beta", step)
+
+    def test_homebrew_job_selects_versioned_formulas(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        steps = workflow.split("\n  homebrew:\n", 1)[1].split("\n  deployment:\n", 1)[0].split("\n    steps:\n", 1)[1]
+        self.assertLess(steps.index("- name: Move the formulas into Formula/"), steps.index("      id: versioned\n"))
+        self.assertLess(steps.index("      id: versioned\n"), steps.index("- name: Select formulas to update"))
+        step = steps[steps.index("      id: versioned\n") :].split("\n      - name: ", 1)[0]
+        self.assertNotIn("if:", step)
+        self.assertIn("gh api --paginate", step)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", step)
+        self.assertIn("select(.draft | not)", step)
+        self.assertIn('--missing-versions "$VERSION" "$SHA256" --tap homebrew-tap/Formula', step)
+        self.assertIn('echo "list=$list" >> "$GITHUB_OUTPUT"', step)
+        warning = [line for line in step.splitlines() if "::warning::" in line and "list" in line.lower()]
+        self.assertTrue(warning)
+        self.assertNotIn("exit 1", step)
 
     def test_homebrew_job_updates_the_tap_one_release_at_a_time(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
@@ -458,12 +639,77 @@ class PackageTest(unittest.TestCase):
         head, steps = job.split("\n    steps:\n", 1)
         self.assertIn("    concurrency:\n      group: homebrew-tap\n      cancel-in-progress: false\n", head)
         self.assertIn("group: release-${{ github.ref }}", workflow)
-        self.assertIn("--stable-formula homebrew-tap/factotum.rb", workflow)
+        self.assertIn("--stable-formula homebrew-tap/Formula/factotum.rb", workflow)
         self.assertEqual(workflow.count("--targets"), 1)
         select, rest = steps.split("- name: Select formulas to update", 1)[1].split("\n      - name: ", 1)
         self.assertRegex(select, r'\[ -n "\$list" \] \|\| echo "::warning::[^"]*newer')
         for step in ("- name: " + rest).split("\n      - name: "):
-            self.assertIn("if: steps.targets.outputs.list != ''", step.removeprefix("- name: "), step.splitlines()[0])
+            name = step.removeprefix("- name: ")
+            wanted = "steps.targets.outputs.list != '' || steps.versioned.outputs.list != ''"
+            if name.startswith("Close superseded Homebrew pull requests"):
+                wanted = "if: steps.targets.outputs.list != ''\n"
+            self.assertIn(wanted, name, step.splitlines()[0])
+
+    def test_homebrew_pr_step_rebuilds_from_main(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Open Homebrew formula pull request", 1)[1].split("\n      - name: ", 1)[0]
+        add = step.index("git add -A Formula Aliases")
+        fetch = step.index('git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"')
+        reset = step.index('git reset --soft "origin/$branch"')
+        self.assertLess(fetch, reset)
+        self.assertLess(reset, step.index("git commit"))
+        self.assertIn("git ls-remote --exit-code --heads origin", step[:reset])
+        self.assertNotIn("git switch --track", step)
+        self.assertNotIn("--force", step)
+        self.assertNotIn("git add \"${targets[@]}\"", step)
+        self.assertIn('git switch -c "$branch" origin/main', step)
+        self.assertLess(step.index('git switch -c "$branch" origin/main'), add)
+
+    def test_homebrew_job_writes_versioned_files_in_the_pr_step(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Open Homebrew formula pull request", 1)[1].split("\n      - name: ", 1)[0]
+        self.assertIn("VERSIONED: ${{ steps.versioned.outputs.list }}", step)
+        write = step.index('--versioned --formula "Formula/factotum@$version.rb"')
+        self.assertIn('git show "origin/main:Formula/$channel"', step[:write])
+        self.assertIn('git show "origin/main:$channel"', step[:write])
+        self.assertLess(step.index('git switch -c "$branch" origin/main'), write)
+        self.assertLess(write, step.index("git add -A Formula Aliases"))
+
+    def test_homebrew_job_verifies_versioned_files_before_merge(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n      - name: ", 1)[0]
+        self.assertIn("VERSIONED: ${{ steps.versioned.outputs.list }}", step)
+        merge = step.index("gh pr merge")
+        files = step.index('files+=("Formula/factotum@$version.rb")')
+        self.assertLess(files, step.index("--check-files"))
+        self.assertEqual(step.count("--verify --versioned"), 1)
+        verify = step.index("--verify --versioned")
+        self.assertIn('--formula "Formula/factotum@$version.rb"', step[verify : verify + 120])
+        exists = step.index('git cat-file -e "origin/main:Formula/factotum@')
+        error = step.index("::error::", exists)
+        line = step[error : step.index("\n", error)]
+        self.assertIn("$url", line)
+        self.assertTrue(line.endswith("exit 1"))
+        self.assertLess(max(verify, exists, error), merge)
+
+    def test_homebrew_merge_step_verifies_a_moved_formula(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n      - name: ", 1)[0]
+        self.assertIn('git show "origin/main:Formula/$target"', step)
+        self.assertIn('git show "origin/main:$target"', step)
+        self.assertIn('--verify --formula "Formula/$target"', step)
+        self.assertNotIn('--formula "$target"', step)
+        self.assertIn("Aliases/fct-beta", step)
+        for path in ("factotum.rb", "factotum-beta.rb", "Formula/factotum.rb", "Formula/factotum-beta.rb"):
+            self.assertIn(path, step)
+        self.assertIn('--check-files "${files[@]}"', step)
+        cmp = step.index("cmp -s")
+        self.assertIn("moved", step[cmp - 600 : cmp + 600])
+        error = step.index("::error::", cmp)
+        line = step[error : step.index("\n", error)]
+        self.assertIn("$url", line)
+        self.assertIn("exit 1", line)
+        self.assertLess(error, step.index("gh pr merge"))
 
     def test_homebrew_job_passes_a_rerun_the_tap_already_holds(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
@@ -473,7 +719,8 @@ class PackageTest(unittest.TestCase):
         self.assertIn('echo "skipped=true" >> "$GITHUB_OUTPUT"', step)
         self.assertIn('echo "branch=$branch" >> "$GITHUB_OUTPUT"', step)
         self.assertIn('echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"', step)
-        skip = step.index('git diff --quiet origin/main HEAD -- "${targets[@]}" Aliases/fct')
+        skip = step.index("git diff --quiet origin/main HEAD; then")
+        self.assertNotIn("git diff --quiet origin/main HEAD --", step)
         self.assertLess(skip, step.index("gh pr create"))
         self.assertLess(step.index("Homebrew formula PR already exists"), skip)
 
@@ -499,7 +746,7 @@ class PackageTest(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n      - name: ", 1)[0]
         self.assertIn("id: merge\n", step)
-        self.assertIn("if: steps.targets.outputs.list != '' && steps.pr.outputs.skipped != 'true'", step)
+        self.assertIn("if: (steps.targets.outputs.list != '' || steps.versioned.outputs.list != '') && steps.pr.outputs.skipped != 'true'", step)
         self.assertIn("GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", step)
         self.assertIn("working-directory: homebrew-tap", step)
         self.assertIn("mergeStateStatus", step)
@@ -512,7 +759,7 @@ class PackageTest(unittest.TestCase):
         self.assertLess(unknown, step.index("gh pr merge"))
         check = step.index("--check-files")
         verify = step.index("--verify")
-        self.assertIn('git show "origin/main:$target"', step)
+        self.assertIn('git show "origin/main:Formula/$target"', step)
         self.assertIn('--base "', step)
         merge = step.index('gh pr merge "$BRANCH" --repo "$TAP" --squash --delete-branch --match-head-commit "$HEAD_SHA"')
         self.assertLess(check, merge)
@@ -539,6 +786,9 @@ class PackageTest(unittest.TestCase):
         self.assertIn("TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", first_step)
         self.assertLess(steps.index("HOMEBREW_TAP_TOKEN is not set"), steps.index("actions/checkout"))
         tap_steps = job.split("repository: ${{ github.repository_owner }}/homebrew-tap", 1)[1]
+        # The read-only release listing runs on the workflow token; every tap write uses the tap token.
+        versioned, tap_steps = tap_steps.split("- name: Select formulas to update", 1)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", versioned)
         token_lines = [line.strip() for line in tap_steps.splitlines()
                        if line.strip().startswith(("token:", "GH_TOKEN:"))]
         self.assertTrue(token_lines)
@@ -1375,6 +1625,30 @@ class BetaChannelDocsTest(unittest.TestCase):
         text = self.doc("CONTRIBUTING.md")
         self.assertIn("`beta`", text)
         self.assertIn("hotfix", text)
+
+
+class VersionedFormulaDocsTest(unittest.TestCase):
+    def doc(self, *parts):
+        return (ROOT.joinpath(*parts)).read_text()
+
+    def test_docs_describe_versioned_formulae(self):
+        needles = {
+            ("docs", "install.md"): ("factotum@", "keg-only", "brew --prefix", "brew link --force", "fct-beta"),
+            ("docs", "release.md"): (
+                "Formula/",
+                "factotum@<version>.rb",
+                "keg_only :versioned_formula",
+                "backfill",
+                "never rewritten",
+                "Aliases/fct-beta",
+            ),
+            ("README.md",): ("factotum@",),
+        }
+        for parts, wanted in needles.items():
+            text = self.doc(*parts)
+            self.assertNotIn("factotum@beta", text)
+            for needle in wanted:
+                self.assertIn(needle, text, f"{'/'.join(parts)}: {needle}")
 
 
 class DocsStyleTest(unittest.TestCase):
