@@ -38,6 +38,7 @@ PROBE_POLL = 2
 PROBE_LIMIT = 25
 CONNECTOR_NAME_MAX = 24
 PLAN_NAME_MAX = 40
+PLAN_READ_MAX = 256 * 1024
 PLAN_BOX = re.compile(r"^\s*- \[\s*([xX ]?)\s*\]", re.M)
 PLAN_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b.?")
 STATE_TTL = 45
@@ -588,6 +589,24 @@ def plan_row(change, text, columns):
     return row[:max(width - 1, 0)] + "…" if width > 0 and len(row) > width else row
 
 
+def active_tasks(workspace):
+    """(change, text) of the newest tasks.md under the workspace's projects, archive skipped; None when there is none."""
+    best, best_time = None, None
+    for path in Path(workspace).expanduser().glob("projects/*/repos/*/openspec/changes/*/tasks.md"):
+        if path.parent.name == "archive" or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            stamp = path.stat().st_mtime
+        except OSError:
+            continue
+        if best_time is None or stamp > best_time:
+            best, best_time = path, stamp
+    if best is None:
+        return None
+    with open(best, "rb") as handle:
+        return best.parent.name, handle.read(PLAN_READ_MAX).decode("utf-8", "replace")
+
+
 def bar_lines(client, names, states, columns, plan=None):
     """The status line text: the client row, the connectors row (right-aligned to columns when it fits), then the plan row from plan=(change, tasks text)."""
     rows = ["factotum: " + client]
@@ -635,7 +654,13 @@ def status_line(client):
         pass
     age = time.time() - checked if checked is not None else None
     shown = states if age is not None and 0 <= age < STATE_SHOW else {}
-    print(bar_lines(client, names, shown, os.environ.get("COLUMNS")), flush=True)
+    plan = None
+    if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir():
+        try:
+            plan = active_tasks(next(value for key, value, _ in resolve(client) if key == "workspace"))
+        except Exception:
+            plan = None
+    print(bar_lines(client, names, shown, os.environ.get("COLUMNS"), plan), flush=True)
     try:
         if not names or (age is not None and 0 <= age < STATE_TTL):
             return 0

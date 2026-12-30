@@ -1314,6 +1314,57 @@ for line in sys.stdin:
             "factotum: acme\nconnectors: jira ok\nplan: c 0/1 · next 1 Go",
         )
 
+    def test_status_line_shows_the_active_change_plan(self):
+        work = self.home / "work"
+        client = self.make_client("acme", {"workspace": str(work)})
+        module = self.load()
+        settings = client / module.SETTINGS_FILE
+        tasks = "## 1. Role\n- [x] 1.1 Write the test\n- [ ] 1.2 Add the role file\n- [ ] 1.3 Update docs\n"
+
+        def put(change, text, age=0):
+            path = work / "projects" / "p" / "repos" / "r" / "openspec" / "changes" / change / "tasks.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            os.utime(path, (time.time() - age, time.time() - age))
+            return path
+
+        def run():
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                    mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
+                code = module.main(["status-line", "acme"])
+            return code, out.getvalue(), popen.call_count
+
+        with self.subTest("newest wins and archive is skipped"):
+            put("old-one", "- [ ] 1 Old\n", age=100)
+            put("archive", "- [ ] 1 Archived\n")
+            put("plan-role", tasks, age=10)
+            self.assertEqual(run(), (0, "factotum: acme\nplan: plan-role 1/3 · next 1.2 Add the role file\n", 0))
+        with self.subTest("jira makes the plan row third"):
+            self.mcp(client, {"jira": {"url": "https://x"}})
+            (client / "state").mkdir(exist_ok=True)
+            (client / "state" / "connectors.json").write_text(
+                json.dumps({"checked": time.time(), "states": {"jira": "ok"}}))
+            self.assertEqual(run(), (0, "factotum: acme\nconnectors: jira ok\nplan: plan-role 1/3 · next 1.2 Add the role file\n", 0))
+            (client / (".mcp" + ".json")).unlink()
+        with self.subTest("unreadable tasks.md drops the row"):
+            if os.geteuid() == 0:
+                self.skipTest("root reads anything")
+            path = put("plan-role", tasks)
+            path.chmod(0)
+            try:
+                self.assertEqual(run(), (0, "factotum: acme\n", 0))
+            finally:
+                path.chmod(0o644)
+        with self.subTest("invalid settings keep the first row"):
+            settings.write_text("{not json")
+            self.assertEqual(run(), (0, "factotum: acme\n", 0))
+        with self.subTest("only archive means no row"):
+            settings.write_text(json.dumps({"workspace": str(work)}))
+            shutil.rmtree(work / "projects")
+            put("archive", "- [ ] 1 Archived\n")
+            self.assertEqual(run(), (0, "factotum: acme\n", 0))
+
     def test_status_line_reads_the_cache_and_refreshes_when_stale(self):
         client = self.make_client("acme")
         module = self.load()
