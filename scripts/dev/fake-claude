@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""A stand-in for claude: answers --version and prints how it was launched."""
+import json
+import os
+import sys
+
+DEFAULT_VERSION = "2.1.999"
+
+
+def main(argv):
+    if argv == ["--version"]:
+        print("%s (fake claude)" % os.environ.get("FAKE_CLAUDE_VERSION", DEFAULT_VERSION))
+        return 0
+    log = os.environ.get("FAKE_CLAUDE_LOG")
+    if log:
+        with open(log, "w") as handle:
+            json.dump(argv, handle)
+    print("fake claude: would start Claude Code with these arguments")
+    for arg in argv:
+        print("  " + json.dumps(arg))
+    for index, arg in enumerate(argv):
+        path = argv[index + 1] if arg == "--settings" and index + 1 < len(argv) else None
+        if path and os.path.isfile(path):
+            print("settings %s:" % path)
+            with open(path) as handle:
+                print(handle.read())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -9,9 +9,12 @@ you need python 3 and git. the code uses only the standard library.
 ```sh
 git clone https://github.com/antch57/factotum.git
 cd factotum
-python3 -m unittest discover -s tests
-python3 scripts/package.py --check
+make check
 ```
+
+`make check` runs the tests, `python3 scripts/package.py --check`, shell and json
+checks and the lowercase docs check. run `make` to list the other targets, and see
+[development](docs/development.md) for the local sandbox.
 
 tests must not touch your real `~/.factotum` or `~/.claude`: point `HOME` at a
 temporary folder, as the existing tests do. keep tests lean: one per
@@ -22,8 +25,8 @@ or setting key).
 ## preview the docs
 
 the docs site is built with [zensical](https://zensical.org) from `docs/` and
-`zensical.toml`. a local preview is optional: in a throwaway virtual
-environment, `pip install zensical` then `zensical serve`.
+`zensical.toml`. a local preview is optional: `make docs` sets it up in a throwaway
+virtual environment.
 
 docs and readme prose is lowercase. acronyms (CLI, PRs, JSON) and code keep their case,
 and so do paths and file names such as `AGENTS.md`. put code in fences or code spans, and
@@ -58,7 +61,7 @@ the test suite fails until the docs are lowercase.
 
 - [ ] the title follows the commit convention above.
 - [ ] a test covers the change (write it first and see it fail).
-- [ ] `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check` pass.
+- [ ] `make check` passes.
 - [ ] docs and README are updated when behavior changes.
 - [ ] `python3 scripts/lowercase_docs.py --check` passes.
 - [ ] no personal paths, account names or secrets in the diff.
