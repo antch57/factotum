@@ -372,32 +372,14 @@ class PackageTest(unittest.TestCase):
         self.assertIn("TARGETS: ${{ steps.targets.outputs.list }}", workflow)
         self.assertIn('for target in $TARGETS; do', workflow)
         self.assertIn('read -r -a targets <<< "$TARGETS"', workflow)
-        self.assertIn('cp "$target" "homebrew-tap/$target"', workflow)
+        self.assertNotIn('cp "$target"', workflow)
+        self.assertNotIn("seed", workflow.lower())
+        later = workflow.split("- name: Add the fct alias when missing", 1)[1]
+        self.assertEqual(later.count("TARGETS: ${{ steps.targets.outputs.list }}"), 2)
         self.assertIn('--formula "homebrew-tap/$target"', workflow)
         self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
         self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
-
-    def test_seed_step_requires_a_tap_copy_or_a_seed(self):
-        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-        step = workflow.split("- name: Seed missing formulas", 1)[1].split("- name:", 1)[0]
-        self.assertIn('if [ -f "$target" ]; then', step)
-        self.assertIn('cp "$target" "homebrew-tap/$target"', step)
-        self.assertIn("::error::homebrew-tap has no $target and this repository has no seed for it; add it to the tap by hand", step)
-        positions = [step.index(s) for s in ('if [ -f', 'cp "$target"', "::error::", "exit 1")]
-        self.assertEqual(positions, sorted(positions))
-        # A stable release skips a formula it cannot seed; a beta release still fails.
-        self.assertIn('if [[ "$VERSION" == *-beta.* ]]; then', step)
-        self.assertIn(
-            "::warning::homebrew-tap has no $target and this repository has no seed for it; skipping it", step
-        )
-        self.assertLess(step.index("::error::"), step.index("::warning::"))
-        self.assertLess(step.index("::warning::"), step.index("continue"))
-        self.assertIn('echo "list=${kept# }" >> "$GITHUB_OUTPUT"', step)
-        self.assertIn("id: seed", workflow.split("- name: Seed missing formulas", 1)[1].split("run:", 1)[0])
-        later = workflow.split("- name: Add the fct alias when missing", 1)[1]
-        self.assertEqual(later.count("TARGETS: ${{ steps.seed.outputs.list }}"), 2)
-        self.assertNotIn("steps.targets.outputs.list", later)
 
     def test_release_workflow_uses_new_release_tag_script_and_serializes_runs(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
