@@ -7,6 +7,7 @@ Usage:
   factotum.py [--harness <name>] config <client>   Every setting, its value and source
   factotum.py setup                                Check the relied-on plugins and openspec; install plugins (asks)
   factotum.py use [stable | beta | <version>]      List installed Homebrew versions, or put one on PATH
+  factotum.py upgrade [--beta]                     Upgrade the stable (or beta) Homebrew formula
   factotum.py client --new <name> | --edit <name> [file] | --delete <name> | --list
   factotum.py hook <client> | hook-auto           PreToolUse guard (reads the payload on stdin)
   factotum.py --help | --version
@@ -66,7 +67,7 @@ THEME_BAD = "239;68;68"
 THEME_TEXT = "255;255;255"
 THEME_CODE = re.compile(r"\x1b\[[0-9;]*m")
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
-RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "use", "version"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "upgrade", "use", "version"}
 SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z", re.ASCII)
 TAP = "antch57/tap"
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -1126,6 +1127,20 @@ def brew_run(brew, *args):
         return 1
 
 
+def installed_formulae(brew):
+    """Return the installed factotum channel and versioned formula names, or None when the read fails."""
+    listed = brew_read(brew, "list", "--formula")
+    if listed is None:
+        return None
+    installed = []
+    for name in listed.split():
+        name = name.rpartition("/")[2]
+        if (name in ("factotum", "factotum-beta") or (name.startswith("factotum@") and SEMVER.fullmatch(name[9:]))) \
+                and name not in installed:
+            installed.append(name)
+    return installed
+
+
 def use_command(args):
     """List the installed factotum formulae, or link one into Homebrew's bin folder."""
     target = None
@@ -1140,16 +1155,10 @@ def use_command(args):
         print("Homebrew is not installed or not on PATH; `%s use` only drives Homebrew." % NAME, file=sys.stderr)
         return 1
     prefix = (brew_read(brew, "--prefix") or "").strip()
-    listed = brew_read(brew, "list", "--formula")
-    if not prefix or listed is None:
+    installed = installed_formulae(brew)
+    if not prefix or installed is None:
         print("Could not read Homebrew's formula list.", file=sys.stderr)
         return 1
-    installed = []
-    for name in listed.split():
-        name = name.rpartition("/")[2]
-        if (name in ("factotum", "factotum-beta") or (name.startswith("factotum@") and SEMVER.fullmatch(name[9:]))) \
-                and name not in installed:
-            installed.append(name)
     parts = Path(os.path.realpath(os.path.join(prefix, "bin", "factotum"))).parts
     linked = parts[parts.index("Cellar") + 1] if "Cellar" in parts[:-1] and parts.index("Cellar") + 1 < len(parts) else None
     linked = linked if linked in installed else None
@@ -1183,6 +1192,29 @@ def use_command(args):
     if linked and brew_run(brew, "link", *back, linked):
         print("Could not restore %s; run: brew link %s" % (linked, " ".join(back + [linked])), file=sys.stderr)
     return 1
+
+
+def upgrade_command(args):
+    """Run `brew upgrade` for the stable formula, or the beta one with --beta; touch nothing else."""
+    if args not in ([], ["--beta"]):
+        print("usage: %s upgrade [--beta]" % NAME, file=sys.stderr)
+        return 2
+    formula = "factotum-beta" if args else "factotum"
+    brew = shutil.which("brew")
+    if not brew:
+        print("Homebrew is not installed or not on PATH; `%s upgrade` only drives Homebrew." % NAME, file=sys.stderr)
+        return 1
+    installed = installed_formulae(brew)
+    if installed is None:
+        print("Could not read Homebrew's formula list.", file=sys.stderr)
+        return 1
+    if formula not in installed:
+        print("%s is not installed; install it with: brew install %s/%s" % (formula, TAP, formula), file=sys.stderr)
+        return 1
+    if brew_run(brew, "upgrade", formula):
+        print("Upgrading %s failed." % formula, file=sys.stderr)
+        return 1
+    return 0
 
 
 def client_command(args):
@@ -1605,6 +1637,8 @@ def main(argv):
         return setup_command()
     if args[0] == "use":
         return use_command(args[1:])
+    if args[0] == "upgrade":
+        return upgrade_command(args[1:])
     if args[0] == "status-line" and len(args) == 2:
         return status_line(args[1])
     if args[0] == "connector-state" and len(args) == 2:
@@ -1627,7 +1661,7 @@ def main(argv):
     if args[0] == "setup":
         print("usage: factotum.py setup (takes no arguments)", file=sys.stderr)
         return 2
-    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | setup | use", file=sys.stderr)
+    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | setup | use | upgrade", file=sys.stderr)
     return 2
 
 
