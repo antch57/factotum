@@ -929,6 +929,7 @@ class LaunchTests(CoreTestCase):
     def command(self, client="acme", fresh=False):
         module = self.load()
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            os.environ.pop("NO_COLOR", None)
             return module.lead_command(client, fresh)
 
     def test_two_clients_are_listed(self):
@@ -1154,6 +1155,7 @@ class LaunchTests(CoreTestCase):
         module = self.load()
         err = io.StringIO()
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}), contextlib.redirect_stderr(err):
+            os.environ.pop("NO_COLOR", None)
             path = module.write_launch_settings(client)
         return json.loads(path.read_text()), err.getvalue(), module
 
@@ -1199,6 +1201,45 @@ class LaunchTests(CoreTestCase):
         data, err, _ = self.launch_settings(claude={"statusLine": mine}, user={"statusLine": self.GLOBAL_LINE})
         self.assertEqual(data["statusLine"], mine)
         self.assertEqual(err, "")
+
+    THEME = "custom:factotum-look:factotum"
+
+    def test_visuals_on_selects_the_theme_and_plugin_folder(self):
+        self.make_client("acme")
+        argv, _ = self.command()
+        settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text())
+        self.assertEqual(settings["theme"], self.THEME)
+        at = argv.index("--plugin-dir")
+        self.assertEqual(argv[at + 1], str(ROOT / "look"))
+
+    def test_theme_set_by_client_or_user_is_kept_without_plugin_folder(self):
+        for who, claude, user, want in (("client", {"theme": "light"}, None, "light"),
+                                        ("user", None, {"theme": "dark"}, None)):
+            with self.subTest(who=who):
+                self.home_reset()
+                self.make_client("acme")
+                folder = self.home / ".factotum" / "clients" / "acme" / ".claude"
+                if claude:
+                    folder.mkdir(parents=True)
+                    (folder / "settings.json").write_text(json.dumps(claude))
+                if user:
+                    (self.home / ".claude").mkdir()
+                    (self.home / ".claude" / "settings.json").write_text(json.dumps(user))
+                argv, _ = self.command()
+                settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text())
+                self.assertEqual(settings.get("theme"), want)
+                self.assertNotIn("--plugin-dir", argv)
+
+    def home_reset(self):
+        shutil.rmtree(self.home / ".factotum", ignore_errors=True)
+        shutil.rmtree(self.home / ".claude", ignore_errors=True)
+
+    def test_null_or_unreadable_user_theme_does_not_step_aside(self):
+        for user in ({"theme": None}, "not json"):
+            with self.subTest(user=user):
+                self.make_client("acme")
+                data, _, _ = self.launch_settings(user=user)
+                self.assertEqual(data["theme"], self.THEME)
 
     def test_user_status_line_is_not_overridden(self):
         self.make_client("acme")
@@ -1742,7 +1783,8 @@ for line in sys.stdin:
 
     def test_launch_loads_no_mod(self):
         argv, env = self.launched()
-        self.assertNotIn("--plugin-dir", argv)
+        dirs = [argv[i + 1] for i, arg in enumerate(argv) if arg == "--plugin-dir"]
+        self.assertEqual(dirs, [str(ROOT / "look")])  # only the theme plugin, never the Factotum plugin
         self.assertNotIn("FACTOTUM_BAR", env)
 
 

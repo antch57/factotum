@@ -33,6 +33,7 @@ NAME = "factotum"
 SETTINGS_FILE = NAME + ".settings.json"
 NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
+LOOK_THEME = "custom:factotum-look:factotum"  # look/themes/factotum.json, loaded with --plugin-dir
 PROBE_WAIT = 20
 PROBE_POLL = 2
 PROBE_LIMIT = 25
@@ -397,6 +398,15 @@ def user_status_line():
     return isinstance(data, dict) and isinstance(data.get("statusLine"), dict)
 
 
+def user_claude_setting(key):
+    """The user's own Claude settings value for key, or None when unset, null or unreadable."""
+    try:
+        data = json.loads((Path.home() / ".claude" / "settings.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return data.get(key) if isinstance(data, dict) else None
+
+
 def compact_window_chosen(client):
     """Does the client's or the user's own Claude settings file choose an auto-compact window?"""
     for folder in (home_dir() / "clients" / client, Path.home()):
@@ -468,6 +478,8 @@ def write_launch_settings(client):
                 shlex.quote(sys.executable), shlex.quote(str(factotum_script())), shlex.quote(client),
                 shlex.quote("factotum: " + client))
             data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
+    if data.get("theme") is None and user_claude_setting("theme") is None:
+        data["theme"] = LOOK_THEME
     permissions = data.get("permissions") or {}
     if not isinstance(permissions, dict) or not isinstance(permissions.get("deny") or [], list):
         raise SettingsError("%s: permissions must be an object with a deny list" % base)
@@ -867,7 +879,10 @@ def claude_launch(client, fresh=False):
         argv.append("--model=" + model)
     if not compact_window_chosen(client):  # the flag would beat the user's saved size
         argv += ["--autocompact", COMPACT_WINDOW]
-    argv += ["--agents", agents_json(client), "--settings", str(write_launch_settings(client))]
+    launch_settings = write_launch_settings(client)
+    argv += ["--agents", agents_json(client), "--settings", str(launch_settings)]
+    if json.loads(launch_settings.read_text()).get("theme") == LOOK_THEME:
+        argv += ["--plugin-dir", str(Path(__file__).resolve().parent / "look")]
     mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]
