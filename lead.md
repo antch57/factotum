@@ -148,7 +148,8 @@ You are the user's interface to the sub-agent groups.
 3. **Setup**: run it yourself, no subagent needed:
    `git worktree add -b <branch> <workspace>/projects/<project>/worktrees/<repo>/<branch> <base>`
    creates the branch and its worktree. The base is the branch the pull
-   request will target (for example `origin/alpha`). The first build
+   request will target (for example `origin/beta` for a feature, `origin/main`
+   for a hotfix). The first build
    records the baseline test run in `brief.md`.
 4. **Build subagent members** (`build`): one per `tasks.md` task, in
    **go mode** (below). Different repos can each have a subagent member out
