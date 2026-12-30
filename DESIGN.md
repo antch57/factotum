@@ -3,7 +3,7 @@
 Factotum is a small launcher for Claude Code. `factotum <client>` reads one
 client's settings and starts a lead agent in that client's workspace, in your
 own terminal. The lead plans work with OpenSpec and hands each piece to a
-focused sub-agent group (design, build, review, research, security, docs and
+focused sub-agent group (design, planner, build, review, research, security, docs and
 triage), then gives you a short readout.
 
 This file describes the current design. The older tmux dashboard, desktop

@@ -29,7 +29,7 @@ client file; "both" means either, with the client overriding the global.
 | `blocked_owners` | both, union | `[]` | github owners nobody may touch. | `["blockedco"]` |
 | `guard_allow` | both, union | `[]` | connector tools the [outward guard](../concepts/outward-guard.md) lets through without asking. each starts with `mcp__`; `*` matches anything. | `["mcp__memory__save"]` |
 
-built-in role models: `design` `opus`; `build`, `review`, `security` and
+built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` and
 `research` `sonnet`; `docs` and `triage` `haiku`.
 
 !!! note "claude code"
@@ -130,6 +130,7 @@ models.security                  opus                     acme
 models.docs                      haiku                    built-in
 models.triage                    haiku                    built-in
 models.research                  sonnet                   built-in
+models.planner                   sonnet                   built-in
 plugins.*                        false                    built-in
 plugins.superpowers@claude-plugins-official false         built-in
 plugins.sharp-edges@trailofbits  false                    built-in

@@ -91,7 +91,7 @@ folder has its own copy. copy one into your folder to override it.
 |---|---|
 | `lead.md` | the lead's role. |
 | `sub_agents/RULES.md` | the shared sub-agent rules. |
-| `sub_agents/<role>.md` | the seven role files: `design`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
+| `sub_agents/<role>.md` | the eight role files: `design`, `planner`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
 | `personalities/default.md`, `focused.md`, `playful.md` | the built-in voices. |
 | `styles/conventional.md` | the built-in technical style. |
 

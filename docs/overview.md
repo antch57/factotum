@@ -4,8 +4,8 @@
 
 factotum loads one client's settings and starts an agent harness in that
 client's workspace, in your own terminal. the agent it starts is a lead: it
-plans the work, hands each piece to a focused sub-agent group (design, build,
-review, research, security, docs and triage), and brings you one short readout
+plans the work, hands each piece to a focused sub-agent group (design, planner,
+build, review, research, security, docs and triage), and brings you one short readout
 instead of a pile of raw agent chatter.
 
 ## the problem
