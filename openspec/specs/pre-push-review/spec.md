@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Once per change, before its pull request is opened, the lead runs a code review and a security review in parallel, each by its own specialized group, and opens the pull request only when both are clear; later pushes of fixes to the open pull request do not run them again. Once the pull request has merged and every task is ticked, the lead always archives the change. This capability states that gate, the archive step, and how the lead, the roles and the docs carry them.
+Once per change, before its pull request is opened, the lead runs a code review and a security review in parallel, each by its own specialized group, and opens the pull request only when both are clear; later pushes of fixes that address review or CI findings do not run them again. Once the pull request has merged and every task is ticked, the lead always archives the change. This capability states that gate, the archive step, and how the lead, the roles and the docs carry them.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ The built-in `lead.md` Finish step SHALL state that the security review runs on 
 
 ### Requirement: The pull request waits for both reviews to be clear
 
-The built-in `lead.md` SHALL make the pull request wait until both groups have reported `RESULT: done` with no Critical or Important finding left, and SHALL send such a finding to a build member as a fix that the raising group then checks. The push of the pull request SHALL still wait for the user's yes, and later pushes of fixes to an open pull request SHALL NOT run the reviews again.
+The built-in `lead.md` SHALL make the pull request wait until both groups have reported `RESULT: done` with no Critical or Important finding left, and SHALL send such a finding to a build member as a fix that the raising group then checks. The push of the pull request SHALL still wait for the user's yes.
 
 #### Scenario: Clear condition stated
 
@@ -36,6 +36,16 @@ The built-in `lead.md` SHALL make the pull request wait until both groups have r
 - **AND** it contains `the group that raised it checks the fix`
 - **AND** it contains `once per change, before its pull request opens`
 - **AND** it contains `later pushes of fixes to an open pull request do not run them again`
+
+### Requirement: Pushes of the branch wait for the reviews, with a narrow fix exception
+
+The built-in `lead.md` SHALL state that no push of a change's branch happens before both reviews are clear. After the pull request opens, pushes of fixes that address review or CI findings within the reviewed files and behavior SHALL NOT re-run the reviews. Anything beyond that, or touching secrets, trust boundaries, command execution, dependencies or CI config, SHALL re-run both groups on the new changes before the push is offered.
+
+#### Scenario: Push gate and exception bounded
+
+- **WHEN** the built-in `lead.md` is read with whitespace collapsed
+- **THEN** it contains `No push of a change's branch, for a pull request or otherwise, before both reviews are clear`
+- **AND** it contains `re-runs the `security` and `review` groups on the new changes before the push is offered`
 
 ### Requirement: The pull request records both reviews
 

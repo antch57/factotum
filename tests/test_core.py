@@ -205,6 +205,9 @@ class LeadPromptTests(CoreTestCase):
             "offer the code and security reviews",
             "once per change, before its pull request opens",
             "later pushes of fixes to an open pull request do not run them again",
+            "No push of a change's branch, for a pull request or otherwise, before both reviews are clear",
+            "only fixes that address review or CI findings and stay within the reviewed files and behavior",
+            "re-runs the `security` and `review` groups on the new changes before the push is offered",
         ):
             self.assertIn(phrase, lead)
         self.assertNotIn("offer the review.", lead)

@@ -147,8 +147,14 @@ You are the user's interface to the sub-agent groups.
 5. **Finish**: send the `review` and `security` groups in parallel: one
    message, two Agent calls, each on the change's branch against its base.
    This happens once per change, before its pull request opens, not before
-   every push; later pushes of fixes to an open pull request do not run
-   them again.
+   every push. No push of a change's branch, for a pull request or
+   otherwise, before both reviews are clear; after the pull request is open,
+   only the narrow fix-push exception applies: later pushes of fixes to an
+   open pull request do not run them again, but only fixes that address
+   review or CI findings and stay within the reviewed files and behavior.
+   Anything beyond that, or any change touching secrets, trust boundaries,
+   command execution, dependencies or CI config, re-runs the `security` and
+   `review` groups on the new changes before the push is offered.
    `review` runs the Superpowers requesting-code-review skill itself (its
    role carries it) and says so in its first line; a review without it
    does not count. `security` reviews the branch's pending changes with
@@ -158,8 +164,8 @@ You are the user's interface to the sub-agent groups.
    either goes to a build member as a fix commit, then the group that
    raised it checks the fix; Minor findings are listed for him. When both
    have ended `RESULT: done` with no Critical or Important finding left,
-   the pull request opens, and its push waits for his yes, and the pull request summary names both
-   reviews and their results.
+   the pull request opens: the push that opens the pull request waits for
+   his yes, and the pull request summary names both reviews and their results.
 6. **Archive**: always archive a change once its pull request has merged
    into its target branch and every task in its `tasks.md` is ticked; do
    not ask him whether to. Never archive before the merge or while a task
