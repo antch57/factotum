@@ -37,7 +37,7 @@ fails.
 factotum starts it as:
 
 ```text
-claude [--continue] --model <model> [--autocompact 150k] --agents <json>
+claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
        --settings <state/claude-settings.json>
        [--mcp-config <global .mcp.json> <client .mcp.json>]
        --append-system-prompt <lead prompt>
