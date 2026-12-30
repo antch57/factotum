@@ -1634,7 +1634,7 @@ class VersionedFormulaDocsTest(unittest.TestCase):
     def test_docs_describe_versioned_formulae(self):
         needles = {
             ("docs", "install.md"): ("factotum@", "keg-only", "brew --prefix", "brew link --force", "fct-beta",
-                                    "factotum use", "factotum use beta"),
+                                    "factotum use", "factotum use beta", "factotum upgrade", "factotum upgrade --beta"),
             ("docs", "release.md"): (
                 "Formula/",
                 "factotum@<version>.rb",
@@ -1643,8 +1643,9 @@ class VersionedFormulaDocsTest(unittest.TestCase):
                 "never rewritten",
                 "Aliases/fct-beta",
             ),
-            ("README.md",): ("factotum@", "factotum use"),
-            ("docs", "reference", "commands.md"): ("factotum use",),
+            ("README.md",): ("factotum@", "factotum use", "factotum upgrade", "factotum upgrade --beta"),
+            ("docs", "reference", "commands.md"): ("factotum use", "factotum upgrade", "factotum upgrade --beta"),
+            ("docs", "concepts", "outward-guard.md"): ("fct upgrade",),
         }
         for parts, wanted in needles.items():
             text = self.doc(*parts)

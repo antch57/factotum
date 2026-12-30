@@ -775,6 +775,13 @@ class OutwardGuardTests(CoreTestCase):
                 self.assertEqual(self.decide(tool, tool_input), "deny")
                 self.assertEqual(self.decide(tool, tool_input, sub=False), "ask")
 
+    def test_factotum_upgrade_needs_a_yes(self):
+        """`factotum upgrade` changes the install like `brew upgrade`: sub-agents denied, the lead asks."""
+        self.assertEqual(self.decide("Bash", {"command": "fct upgrade --beta"}), "deny")
+        self.assertEqual(self.decide("Bash", {"command": "factotum upgrade"}, sub=False), "ask")
+        self.assertEqual(self.decide("Bash", {"command": "sudo fct upgrade"}), "deny")
+        self.assertIsNone(self.decide("Bash", {"command": "fct --version"}))
+
     def test_a_blocked_owner_is_denied_for_the_lead_too(self):
         self.write_client("acme", {"blocked_owners": ["blockedco"]})
         push = {"command": "git push git@github.com:blockedco/x.git"}
@@ -1418,15 +1425,17 @@ class LaunchTests(CoreTestCase):
 
 
 class UseTests(CoreTestCase):
-    def brew_stub(self, installed=("factotum-beta",), linked="factotum-beta", fail=None):
+    def brew_stub(self, installed=("factotum-beta",), linked="factotum-beta", fail=None,
+                  tapped="antch57/tap/factotum-beta"):
         """A stub brew first on PATH: logs calls, answers reads, fails the call named in `fail`."""
         bin_dir = self.home / "stubbin"
         bin_dir.mkdir(exist_ok=True)
         self.log = self.home / "brew.log"
         prefix = self.home / "prefix"
         (prefix / "bin").mkdir(parents=True, exist_ok=True)
-        (self.home / "list.txt").write_text("openspec\n" + "\n".join(installed) + "\nantch57/tap/factotum-beta\n")
+        (self.home / "list.txt").write_text("openspec\n" + "\n".join(installed) + "\n" + tapped + "\n")
         link = prefix / "bin" / "factotum"
+        link.unlink(missing_ok=True)
         if linked:
             keg = prefix / "Cellar" / linked / "1" / "bin"
             keg.mkdir(parents=True, exist_ok=True)
@@ -1444,10 +1453,16 @@ class UseTests(CoreTestCase):
         brew.chmod(0o755)
         return bin_dir
 
-    def run_use(self, *args, path=None):
+    def run_cmd(self, verb, *args, path=None):
         env = {"HOME": str(self.home), "PATH": path or "%s:/usr/bin:/bin" % (self.home / "stubbin")}
-        return subprocess.run(["bash", str(ROOT / "bin" / "factotum"), "use", *args],
+        return subprocess.run(["bash", str(ROOT / "bin" / "factotum"), verb, *args],
                               capture_output=True, text=True, env=env)
+
+    def run_use(self, *args, path=None):
+        return self.run_cmd("use", *args, path=path)
+
+    def changes(self):
+        return [c for c in self.calls() if c not in ("--prefix", "list --formula")]
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
@@ -1512,6 +1527,52 @@ class UseTests(CoreTestCase):
                                 env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"})
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.home / ".factotum" / "clients" / "use").exists())
+
+    def test_upgrade_upgrades_only_stable(self):
+        self.brew_stub(installed=("factotum", "factotum-beta", "factotum@0.2.0"))
+        result = self.run_cmd("upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changes(), ["upgrade factotum"])
+
+    def test_upgrade_beta_flag_upgrades_only_beta(self):
+        self.brew_stub(installed=("factotum", "factotum-beta", "factotum@0.2.0"))
+        result = self.run_cmd("upgrade", "--beta")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.changes(), ["upgrade factotum-beta"])
+
+    def test_upgrade_failures(self):
+        cases = [
+            ("no stable", ["upgrade"], dict(installed=()), 1, "brew install antch57/tap/factotum"),
+            ("no beta", ["upgrade", "--beta"], dict(installed=("factotum",), tapped=""), 1,
+             "brew install antch57/tap/factotum-beta"),
+            ("brew fails", ["upgrade", "--beta"], dict(fail="upgrade factotum-beta"), 1, "factotum-beta"),
+        ]
+        for label, args, stub, code, text in cases:
+            with self.subTest(label):
+                self.brew_stub(**stub)
+                if self.log.exists():
+                    self.log.unlink()
+                result = self.run_cmd(*args)
+                self.assertEqual(result.returncode, code)
+                self.assertIn(text, result.stderr)
+                if "fails" not in label:
+                    self.assertEqual(self.changes(), [])
+        for args in (["--stable"], ["foo"], ["--beta", "--beta"]):
+            with self.subTest(args=args):
+                self.brew_stub()
+                self.log.unlink(missing_ok=True)
+                result = self.run_cmd("upgrade", *args)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(self.calls(), [])
+        with self.subTest("no brew"):
+            result = self.run_cmd("upgrade", "--beta", path="/usr/bin:/bin")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("Homebrew", result.stderr)
+
+    def test_upgrade_is_a_reserved_client_name(self):
+        result = self.run_cmd("client", "--new", "upgrade", path="/usr/bin:/bin")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.home / ".factotum" / "clients" / "upgrade").exists())
 
 
 class BarTests(CoreTestCase):
