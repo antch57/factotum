@@ -122,5 +122,39 @@ class DevCiTest(unittest.TestCase):
         self.assertIn("scripts/dev/sandbox", line.split())
 
 
+class MakefileTest(unittest.TestCase):
+    def make(self, *args):
+        done = subprocess.run(["make", *args], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def test_bare_make_lists_the_targets(self):
+        out = self.make()
+        for target in ("check", "test", "lowercase", "docs", "sandbox", "preview", "sandbox-reset"):
+            self.assertIn(target, out)
+
+    def test_make_check_runs_every_ci_check(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+        commands = [m.group(1).strip() for m in re.finditer(r"^\s+run: (.+)$", ci, re.M) if m.group(1).strip() != "|"]
+        self.assertGreaterEqual(len(commands), 3)
+        plan = self.make("-n", "check")
+        for command in commands:
+            self.assertIn(command, plan)
+        self.assertIn("json.loads", plan)
+        self.assertIn("python3 scripts/lowercase_docs.py --check", plan)
+
+    def test_make_test_runs_one_module(self):
+        plan = self.make("-n", "test", "T=tests.test_dev")
+        self.assertIn("python3 -m unittest tests.test_dev", plan)
+        self.assertNotIn("discover", plan)
+
+    def test_make_drives_the_sandbox(self):
+        plan = self.make("-n", "sandbox", "SANDBOX=/tmp/sb", "CMD=fct config demo")
+        for part in ("scripts/dev/sandbox", "--dir /tmp/sb", "fct config demo"):
+            self.assertIn(part, plan)
+        self.assertIn("fct demo", self.make("-n", "preview"))
+        self.assertIn("--reset", self.make("-n", "sandbox-reset"))
+
+
 if __name__ == "__main__":
     unittest.main()
