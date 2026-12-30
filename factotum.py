@@ -445,9 +445,9 @@ def has_chat(workspace):
 
 
 def is_factotum_hook_group(group):
-    """Is this hook group one that runs factotum.py (or the older agentdeck.py) hook?"""
+    """Is this hook group one that runs a factotum.py hook?"""
     return isinstance(group, dict) and any(
-        isinstance(h, dict) and re.search(r"(?:factotum|agentdeck)\.py'?\s(?:.*\s)?hook\b", str(h.get("command", "")))
+        isinstance(h, dict) and re.search(r"factotum\.py'?\s(?:.*\s)?hook\b", str(h.get("command", "")))
         for h in group.get("hooks") or [])
 
 
