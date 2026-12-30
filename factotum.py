@@ -403,15 +403,6 @@ def user_status_line():
     return isinstance(data, dict) and isinstance(data.get("statusLine"), dict)
 
 
-def user_claude_setting(key):
-    """The user's own Claude settings value for key, or None when unset, null or unreadable."""
-    try:
-        data = json.loads((Path.home() / ".claude" / "settings.json").read_text())
-    except (OSError, ValueError):
-        return None
-    return data.get(key) if isinstance(data, dict) else None
-
-
 def visuals_on(client):
     """Is the look on: the client's visuals setting true and NO_COLOR unset or empty?"""
     return not os.environ.get("NO_COLOR") and next(value for key, value, _ in resolve(client) if key == "visuals")
@@ -489,13 +480,10 @@ def write_launch_settings(client):
                 shlex.quote("factotum: " + client))
             data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
     if visuals_on(client):
-        if data.get("theme") is None and user_claude_setting("theme") is None:
-            data["theme"] = LOOK_THEME
-        if data.get("spinnerVerbs") is None and user_claude_setting("spinnerVerbs") is None:
-            data["spinnerVerbs"] = SPINNER_VERBS
-        if data.get("spinnerTipsOverride") is None and user_claude_setting("spinnerTipsOverride") is None:
-            data["spinnerTipsOverride"] = {"label": "Factotum",
-                                           "tips": [t.format(client=client) for t in FACTOTUM_TIPS]}
+        data["theme"] = LOOK_THEME
+        data["spinnerVerbs"] = SPINNER_VERBS
+        data["spinnerTipsOverride"] = {"label": "Factotum",
+                                       "tips": [t.format(client=client) for t in FACTOTUM_TIPS]}
     permissions = data.get("permissions") or {}
     if not isinstance(permissions, dict) or not isinstance(permissions.get("deny") or [], list):
         raise SettingsError("%s: permissions must be an object with a deny list" % base)
@@ -910,8 +898,7 @@ def claude_launch(client, fresh=False):
     launch_settings = write_launch_settings(client)
     argv += ["--agents", agents_json(client), "--settings", str(launch_settings)]
     if visuals_on(client):
-        if json.loads(launch_settings.read_text()).get("theme") == LOOK_THEME:
-            argv += ["--plugin-dir", str(Path(__file__).resolve().parent / "look")]
+        argv += ["--plugin-dir", str(Path(__file__).resolve().parent / "look")]
     mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]
