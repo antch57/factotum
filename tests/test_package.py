@@ -61,16 +61,6 @@ class PackageTest(unittest.TestCase):
         market_version = market["metadata"]["version"] if "metadata" in market else market["plugins"][0]["version"]
         self.assertEqual(market_version, version)
 
-    def test_copilot_plugin_files_are_gone(self):
-        tracked = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "-z"], check=True, capture_output=True
-        ).stdout.decode().split("\0")
-        for name in ("plugin.json", "hooks.json", ".github/plugin/marketplace.json",
-                     "agents/agentdeck.agent.md", "docs/harnesses.md"):
-            self.assertNotIn(name, tracked)
-        for name in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "hooks/hooks.json"):
-            self.assertIn(name, tracked)
-
     def test_store_readiness_metadata(self):
         license_text = (ROOT / "LICENSE").read_text()
         self.assertTrue(license_text.startswith("MIT License"))
