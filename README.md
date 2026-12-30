@@ -136,6 +136,6 @@ the full docs site is published on github pages at
   [the plugin](docs/guides/plugin.md)
 - reference: [commands](docs/reference/commands.md), [settings](docs/reference/settings.md),
   [files](docs/reference/files.md)
-- [harnesses](docs/harness.md), [security](docs/security.md) and [FAQ](docs/faq.md)
+- [harnesses](docs/supported-harnesses.md), [security](docs/security.md) and [FAQ](docs/faq.md)
 - [how releases ship](docs/release.md), [development](docs/development.md) and
   [contributing](CONTRIBUTING.md)

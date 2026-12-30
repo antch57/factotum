@@ -58,7 +58,7 @@ built-in role models: `design` `opus`; `build`, `review`, `security` and
     `status_line: false`.
 
     the second row of the status line, with the connectors and their states, is
-    under this same switch. see [harnesses](../harness.md).
+    under this same switch. see [harnesses](../supported-harnesses.md).
 
     to turn the status line off for one client, set `status_line` to `false` in
     that client's settings; to turn it off everywhere, set it in the global

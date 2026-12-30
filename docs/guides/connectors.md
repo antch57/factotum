@@ -76,4 +76,4 @@ the status line starts a check about 45 seconds after the last one was saved, so
 word can take about a minute to appear or change. the words are kept for three
 minutes after a check, and checks run only while a session of the client is open.
 to turn the status line off, set `status_line` to `false` in the
-[settings](../reference/settings.md). see also [harnesses](../harness.md).
+[settings](../reference/settings.md). see also [harnesses](../supported-harnesses.md).

@@ -16,7 +16,7 @@ and the global files, never another client. see
 [switching clients](switching.md).
 
 **which harnesses work?**
-one is supported today and the rest are planned. see [harnesses](harness.md).
+one is supported today and the rest are planned. see [harnesses](supported-harnesses.md).
 
 **what is `fct`?**
 a link to `factotum`, installed by homebrew. it takes the same arguments.
