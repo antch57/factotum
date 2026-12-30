@@ -331,6 +331,59 @@ class PackageTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 update_homebrew_formula.update_formula_text(updated, bad, "b" * 64, "acme/factotum")
 
+    def test_homebrew_verify_checks_url_and_checksum(self):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "factotum-beta.rb"
+            path.write_text(update_homebrew_formula.update_formula_text(
+                FORMULA, "0.3.0-beta.2", "b" * 64, "acme/factotum"))
+            for version, sha, field in (
+                ("0.3.0-beta.2", "b" * 64, None),
+                ("0.3.0-beta.2", "c" * 64, "sha256"),
+                ("0.3.0-beta.3", "b" * 64, "url"),
+            ):
+                result = subprocess.run([sys.executable, str(script), "--verify", "--formula", str(path),
+                                         "--version", version, "--sha256", sha, "--repository", "acme/factotum"],
+                                        capture_output=True, text=True)
+                if field is None:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(field, result.stderr)
+                    self.assertIn(str(path), result.stderr)
+
+    def test_homebrew_check_files_allows_only_targets_and_alias(self):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        for targets, names, failing in (
+            (["factotum.rb", "factotum-beta.rb"], ["factotum.rb", "factotum-beta.rb", "Aliases/fct"], None),
+            (["factotum-beta.rb"], ["factotum-beta.rb", "README.md"], "README.md"),
+            (["factotum-beta.rb"], ["factotum.rb"], "factotum.rb"),
+            (["factotum.rb"], [], ""),
+        ):
+            result = subprocess.run([sys.executable, str(script), "--check-files", *targets],
+                                    input="".join(f"{name}\n" for name in names), capture_output=True, text=True)
+            if failing is None:
+                self.assertEqual(result.returncode, 0, result.stderr)
+            else:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(failing, result.stderr)
+
+    def test_homebrew_superseded_matches_version_and_channel(self):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        for version, targets, branches, expected in (
+            ("0.2.0-beta.7", ["factotum-beta.rb"],
+             ["factotum/v0.2.0-beta.5", "factotum/v0.2.0-beta.7", "factotum/v0.2.0-beta.8", "docs/readme"],
+             "factotum/v0.2.0-beta.5\n"),
+            ("0.3.0-beta.1", ["factotum-beta.rb"], ["factotum/v0.2.1"], ""),
+            ("0.2.1", ["factotum.rb"], ["factotum/v0.2.0", "factotum/v0.2.1-beta.1"], "factotum/v0.2.0\n"),
+            ("0.3.0", ["factotum.rb", "factotum-beta.rb"], ["factotum/v0.2.0", "factotum/v0.3.0-beta.4"],
+             "factotum/v0.2.0\nfactotum/v0.3.0-beta.4\n"),
+        ):
+            result = subprocess.run([sys.executable, str(script), "--superseded", version, *targets],
+                                    input="".join(f"{name}\n" for name in branches), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, expected)
+
     def test_release_workflow_taps_homebrew_with_bounded_backoff(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("release:\n    types: [published]", workflow)

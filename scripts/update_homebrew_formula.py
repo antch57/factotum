@@ -63,6 +63,46 @@ def update_formula_text(text: str, version: str, sha256: str, repository: str) -
     return updated
 
 
+def verify_formula_text(text: str, version: str, sha256: str, repository: str) -> list[str]:
+    """Names of the formula fields (url, sha256) that differ from the release; empty when it verifies."""
+    if not SEMVER.fullmatch(version):
+        raise ValueError(f"invalid semantic version: {version}")
+    if not SHA256.fullmatch(sha256):
+        raise ValueError("sha256 must be 64 lowercase hexadecimal characters")
+    url = f"https://github.com/{repository}/releases/download/v{version}/factotum-{version}.tar.gz"
+    urls = re.findall(r'(?m)^\s*url "(.*)"$', text)
+    hashes = re.findall(r'(?m)^\s*sha256 "(.*)"$', text)
+    bad = []
+    if urls != [url]:
+        bad.append("url")
+    if hashes != [sha256]:
+        bad.append("sha256")
+    return bad
+
+
+def check_tap_files(names: list[str], targets: list[str]) -> list[str]:
+    """Changed files that are neither a selected target nor Aliases/fct; empty names are an error."""
+    if not names:
+        raise ValueError("the pull request changes no files")
+    allowed = {*targets, "Aliases/fct"}
+    return [name for name in names if name not in allowed]
+
+
+def superseded_branches(branches: list[str], version: str, targets: list[str]) -> list[str]:
+    """Open tap branches factotum/v<X> older than version whose channel formula is a target."""
+    merged = _precedence(version)
+    found = []
+    for branch in branches:
+        match = re.fullmatch(r"factotum/v(.+)", branch)
+        if not match or not SEMVER.fullmatch(match.group(1)):
+            continue
+        other = match.group(1)
+        formula = "factotum-beta.rb" if "-beta." in other else "factotum.rb"
+        if formula in targets and _precedence(other) < merged:
+            found.append(branch)
+    return found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--targets", metavar="VERSION", help="print the formula files to update for VERSION")
@@ -71,7 +111,27 @@ def main() -> int:
     parser.add_argument("--version")
     parser.add_argument("--sha256")
     parser.add_argument("--repository", help="<owner>/<repo> of the release")
+    parser.add_argument("--verify", action="store_true", help="check the formula names the release url and sha256")
+    parser.add_argument("--check-files", nargs="+", metavar="TARGET",
+                        help="read changed file names on stdin; allow only TARGET... and Aliases/fct")
+    parser.add_argument("--superseded", nargs="+", metavar="VERSION TARGET",
+                        help="read branch names on stdin; print those VERSION supersedes for the TARGETs")
     args = parser.parse_args()
+    if args.check_files is not None:
+        try:
+            unexpected = check_tap_files(sys.stdin.read().split(), args.check_files)
+        except ValueError as error:
+            parser.error(str(error))
+        if unexpected:
+            parser.error("unexpected changed files: " + ", ".join(unexpected))
+        return 0
+    if args.superseded is not None:
+        try:
+            for branch in superseded_branches(sys.stdin.read().split(), args.superseded[0], args.superseded[1:]):
+                print(branch)
+        except ValueError as error:
+            parser.error(str(error))
+        return 0
     if args.targets is not None:
         try:
             beta = args.beta_formula
@@ -88,6 +148,14 @@ def main() -> int:
         if getattr(args, name) is None:
             parser.error(f"--{name} is required unless --targets is given")
     formula = args.formula
+    if args.verify:
+        try:
+            bad = verify_formula_text(formula.read_text(), args.version, args.sha256, args.repository)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        if bad:
+            parser.error(f"{formula}: does not match the release: {', '.join(bad)}")
+        return 0
     formula.write_text(update_formula_text(formula.read_text(), args.version, args.sha256, args.repository))
     print(formula)
     return 0
