@@ -1265,6 +1265,8 @@ class LaunchTests(CoreTestCase):
         self.assertEqual((data["theme"], data["spinnerTipsOverride"]["label"]), (self.THEME, "Factotum"))
         data, _, _ = self.launch_settings(user={}, claude={"spinnerTipsOverride": {"tips": ["mine"]}})
         self.assertEqual(data["spinnerTipsOverride"], {"tips": ["mine"]})
+        data, _, _ = self.launch_settings(user={"spinnerTipsOverride": {"tips": ["yours"]}}, claude={"spinnerVerbs": {"verbs": ["Mine"]}})
+        self.assertEqual((data["spinnerVerbs"], data.get("spinnerTipsOverride")), ({"verbs": ["Mine"]}, None))
 
     def test_session_is_named_for_the_client_fresh_or_continued(self):
         self.make_client("acme")
