@@ -21,9 +21,10 @@ order:
    caught. this covers github commands, URLs, file edits and anything else that
    names the owner.
 2. **the repository the shell is in.** for shell commands, the remote URLs of
-   the git repository holding the working folder (`git remote -v`). if a remote
-   names a blocked owner, the call is denied even when the command text does
-   not. a folder outside a git repository adds nothing.
+   the git repository holding the working folder (`git remote -v`). this step runs
+   for shell (`Bash`) calls only. if a remote names a blocked owner, the call is
+   denied even when the command text does not. a folder outside a git repository
+   adds nothing.
 
 a denied call tells the agent which owner matched and not to retry or work
 around it. with no match, the hook prints nothing and the call goes on. an empty
@@ -33,7 +34,7 @@ list allows everything and never runs git.
 
 if the hook cannot do its job, it denies and says why. that includes a settings
 file that cannot be read, a `blocked_owners` value of the wrong type, an input
-that is not valid JSON, and `git` failing or taking longer than two seconds. the
+that is not valid JSON, and, for shell calls, `git` failing or taking longer than two seconds. the
 launch also writes the hook with a five second timeout and a block-on-failure
 flag, so a hook process that dies or hangs blocks the call too.
 
