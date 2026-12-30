@@ -23,7 +23,7 @@ STYLE = """<style>
 .fct-version a{color:inherit;opacity:.7;padding:.15rem .5rem;border-radius:.6rem;border:1px solid transparent}
 .fct-version a:hover{opacity:1}
 .fct-version a[aria-current]{opacity:1;font-weight:700;border-color:currentColor}
-.md-header__inner>.fct-version{flex-shrink:0;color:var(--md-primary-bg-color)}
+.md-header__inner>.fct-version{flex-shrink:0}
 </style>"""
 
 # The switcher moves into the header and, on a click, keeps the reader on the same page when the

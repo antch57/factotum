@@ -1368,6 +1368,14 @@ class DocsWorkflowTest(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("docs/beta", err)
 
+    def test_docs_site_switcher_style_follows_the_theme_palette(self):
+        style = self.load_docs_site().STYLE
+        # the header text color comes from the active palette; a fixed or primary-bg color is
+        # unreadable on the light header
+        self.assertNotRegex(style, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
+        self.assertNotIn("--md-primary-bg-color", style)
+        self.assertIn("color:inherit", style)
+
     def test_docs_site_switcher_script_keeps_clicks_safe(self):
         docs_site = self.load_docs_site()
         script = docs_site.SCRIPT
