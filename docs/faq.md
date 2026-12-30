@@ -126,7 +126,7 @@ a script or a pipe, on purpose.
 
 ### the lead does not use my new role
 
-the built-in lead names the seven standard groups. mention the new role in the
+the built-in lead names the eight standard groups. mention the new role in the
 client's `notes.md`. see [roles and models](guides/roles-and-models.md).
 
 ## still stuck?

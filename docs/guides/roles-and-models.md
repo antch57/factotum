@@ -24,8 +24,8 @@ factotum client --edit acme settings
 factotum config acme      # confirm: models.security should say opus, source acme
 ```
 
-built-in defaults: the lead `sonnet`; design `opus`; build, review, research and
-security `sonnet`; docs and triage `haiku`.
+built-in defaults: the lead `sonnet`; design `opus`; planner, build, review, research
+and security `sonnet`; docs and triage `haiku`.
 
 !!! note "claude code"
     values are the harness's model names or aliases, such as `opus`, `sonnet`
@@ -80,7 +80,7 @@ changed. the role's name comes from its file name.
 save a new file under `roles/` with the role's name, for example
 `~/.factotum/clients/acme/roles/release-notes.md`, or in `~/.factotum/roles/` to
 offer it to every client. the next launch makes it available to the lead as a
-sub-agent. the lead's built-in text lists the seven standard groups, so mention
+sub-agent. the lead's built-in text lists the eight standard groups, so mention
 the new role in `notes.md` so the lead knows when to use it:
 
 ```md

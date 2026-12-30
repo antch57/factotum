@@ -161,6 +161,23 @@ class LeadPromptTests(CoreTestCase):
         self.assertNotIn("T41", prompt)
         self.assertIn("threads.md was cut at 40 lines", prompt)
 
+    def test_voice_only_personality_keeps_the_default_names(self):
+        self.write_md("personality.md", "CLIENT-P", "acme")
+        prompt = self.build()
+        self.assertEqual(prompt.splitlines().count("## Sub-agent names"), 1)
+        self.assertLess(prompt.index("CLIENT-P"), prompt.index("\n## Sub-agent names\n"))
+        self.assertIn("| `design` | bravo, hotel |", prompt)
+
+    def test_personality_with_its_own_names_replaces_the_defaults(self):
+        self.write_md("personality.md", "# Band\n\n## Sub-agent names\n\n| `design` | peter |\n", "acme")
+        prompt = self.build()
+        self.assertIn("| `design` | peter |", prompt)
+        self.assertEqual(prompt.splitlines().count("## Sub-agent names"), 1)
+        self.assertNotIn("bravo", prompt)
+
+    def test_built_in_personality_names_are_not_doubled(self):
+        self.assertEqual(self.build().splitlines().count("## Sub-agent names"), 1)
+
     def test_built_in_file_as_the_fallback(self):
         first = (ROOT / "lead.md").read_text().splitlines()[0]
         self.assertIn(first, self.build())
@@ -232,7 +249,55 @@ class AgentsJsonTests(CoreTestCase):
 
     def test_built_in_roles(self):
         self.assertEqual(sorted(self.agents()),
-                         ["build", "design", "docs", "research", "review", "security", "triage"])
+                         ["build", "design", "docs", "planner", "research", "review", "security", "triage"])
+
+    def test_planner_is_read_only_and_skill_free(self):
+        planner = self.agents()["planner"]
+        self.assertEqual(sorted(planner["disallowedTools"]), ["Edit", "MultiEdit", "NotebookEdit", "Write"])
+        self.assertEqual(planner["model"], "sonnet")
+        for text in ("## Job", "RESULT: done", "not approval"):
+            self.assertIn(text, planner["prompt"])
+        source = (ROOT / "sub_agents" / "planner.md").read_text()
+        for word in ("superpowers", "security-review", "sharp-edges"):
+            self.assertNotIn(word, source)
+
+    def test_lead_roster_matches_the_roles(self):
+        lead = (ROOT / "lead.md").read_text()
+        rows = {}
+        for line in lead.split("## Teams and roles")[1].splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) == 3 and re.fullmatch(r"`[^`]+`", cells[0]):
+                rows[cells[0].strip("`")] = cells[2]
+        roles = {p.stem for p in (ROOT / "sub_agents").glob("*.md")} - {"RULES"}
+        self.assertEqual(set(rows), roles)
+        for name in ("alpha", "bravo", "hotel", "juliet", "kilo", "delta", "papa", "quebec", "romeo"):
+            self.assertIsNone(re.search(r"(?i)\b%s\b" % name, lead), name)
+        self.assertIn("## Sub-agent names", lead)
+
+    def test_default_personality_names_every_group(self):
+        spec = importlib.util.spec_from_file_location("factotum_names", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        section = module.names_section((ROOT / "personalities" / "default.md").read_text())
+        members = {}
+        for line in section.splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) == 2 and re.fullmatch(r"`[^`]+`", cells[0]):
+                members[cells[0].strip("`")] = cells[1]
+        roles = {p.stem for p in (ROOT / "sub_agents").glob("*.md")} - {"RULES"}
+        self.assertEqual(set(members), roles)
+        self.assertEqual(members["design"], "bravo, hotel")
+        self.assertEqual(members["planner"], "juliet, kilo")
+        self.assertIn("| bravo | Designer |", section)
+        self.assertIn("papa, quebec, romeo", section)
+
+    def test_lead_states_the_personality_reach(self):
+        lead = " ".join((ROOT / "lead.md").read_text().split())
+        self.assertIn("voice, tone and sub-agent names", lead)
+        self.assertIn("never changes a rule, a `subagent_type`, a branch name or a tool argument", lead)
+
+    def test_design_sends_a_planner_first(self):
+        self.assertIn("planner", (ROOT / "sub_agents" / "design.md").read_text())
 
     def test_roles_plan_and_run_the_pre_push_security_review(self):
         prompts = {role: " ".join(agent["prompt"].split()) for role, agent in self.agents().items()}
@@ -256,6 +321,15 @@ class AgentsJsonTests(CoreTestCase):
         for role, model in rows.items():
             with self.subTest(role=role):
                 self.assertEqual(model, module.DEFAULT_MODELS[role], f"{page} model for {role}")
+
+    def test_sub_agents_get_the_personality_as_written(self):
+        folder = self.home / ".factotum" / "clients" / "acme"
+        folder.mkdir(parents=True)
+        (folder / "personality.md").write_text("CLIENT-P")
+        for role, agent in self.agents().items():
+            with self.subTest(role=role):
+                self.assertIn("CLIENT-P", agent["prompt"])
+                self.assertNotIn("## Sub-agent names", agent["prompt"])
 
     def test_prompts_carry_the_trailer_line_and_no_unfilled_placeholder(self):
         spec = importlib.util.spec_from_file_location("factotum_prompts", SCRIPT)
@@ -1301,6 +1375,105 @@ for line in sys.stdin:
         for label, names, states, columns, want in rows:
             with self.subTest(label):
                 self.assertEqual(module.bar_lines("acme", names, states, columns), want)
+
+    def test_plan_row_formats_progress_and_the_next_task(self):
+        module = self.load()
+        grouped = "## 1. Role\n- [x] 1.1 Write the test\n- [ ] 1.2 Add the role file\n- [ ] 1.3 Update docs\n"
+        rows = [
+            ("grouped", "plan-role", grouped, None, "plan: plan-role 1/3 · next 1.2 Add the role file"),
+            ("flat upper-case X", "flat", "- [X] 1. First\n- [ ] 2. Second\n", None, "plan: flat 1/2 · next 2 Second"),
+            ("all done", "done-one", "- [x] 1.1 A\n- [x] 1.2 B\n", None, "plan: done-one 2/2 · all done"),
+            ("no boxes", "notes", "## 1. Notes\nplain text\n", None, None),
+            ("no number", "loose", "- [ ] Write the test\n", None, "plan: loose 0/1 · next Write the test"),
+            ("escapes stripped", "c", "- [ ] 1.1 Fix \x1b[31mred\x1b[0m\tthing\x07\n", None,
+             "plan: c 0/1 · next 1.1 Fix red thing"),
+            ("odd change name", "we ird/name", "- [ ] 1 Go\n", None, "plan: we-ird-name 0/1 · next 1 Go"),
+            ("long name cut", "n" * 60, "- [ ] 1 Go\n", None, "plan: " + "n" * 40 + " 0/1 · next 1 Go"),
+            ("cut to width", "c", "- [ ] 1 " + "x" * 100 + "\n", "40", None),
+        ]
+        for label, change, text, columns, want in rows:
+            with self.subTest(label):
+                row = module.plan_row(change, text, columns)
+                if label == "cut to width":
+                    self.assertEqual(len(row), 36)
+                    self.assertTrue(row.startswith("plan: c 0/1 · next ") and row.endswith("…"))
+                else:
+                    self.assertEqual(row, want)
+        self.assertEqual(module.plan_progress("- [x] 1.1 A\n- [ ] 1.2 B\n"), (1, 2, "1.2", "B"))
+        self.assertEqual(module.bar_lines("acme", [], {}, None), "factotum: acme")
+        self.assertEqual(
+            module.bar_lines("acme", ["jira"], {"jira": "ok"}, None, ("c", "- [ ] 1 Go\n")),
+            "factotum: acme\nconnectors: jira ok\nplan: c 0/1 · next 1 Go",
+        )
+
+    def test_plan_progress_is_bounded_on_whitespace_runs(self):
+        module = self.load()
+        for label, text in (("newlines", "\n" * 200000), ("spaces", "- [" + " " * 200000)):
+            with self.subTest(label):
+                start = time.monotonic()
+                self.assertIsNone(module.plan_progress(text))
+                self.assertLess(time.monotonic() - start, 1)
+        start = time.monotonic()
+        self.assertEqual(module.plan_progress("\n" * 200000 + "- [ ] 1 Go\n"), (0, 1, "1", "Go"))
+        self.assertLess(time.monotonic() - start, 1)
+
+    def test_non_ascii_columns_are_ignored(self):
+        module = self.load()
+        self.assertEqual(
+            module.bar_lines("acme", ["jira"], {"jira": "ok"}, "\u00b2", ("c", "- [ ] 1 Go\n")),
+            "factotum: acme\nconnectors: jira ok\nplan: c 0/1 \u00b7 next 1 Go",
+        )
+
+    def test_status_line_shows_the_active_change_plan(self):
+        work = self.home / "work"
+        client = self.make_client("acme", {"workspace": str(work)})
+        module = self.load()
+        settings = client / module.SETTINGS_FILE
+        tasks = "## 1. Role\n- [x] 1.1 Write the test\n- [ ] 1.2 Add the role file\n- [ ] 1.3 Update docs\n"
+
+        def put(change, text, age=0):
+            path = work / "projects" / "p" / "repos" / "r" / "openspec" / "changes" / change / "tasks.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            os.utime(path, (time.time() - age, time.time() - age))
+            return path
+
+        def run():
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                    mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
+                code = module.main(["status-line", "acme"])
+            return code, out.getvalue(), popen.call_count
+
+        with self.subTest("newest wins and archive is skipped"):
+            put("old-one", "- [ ] 1 Old\n", age=100)
+            put("archive", "- [ ] 1 Archived\n")
+            put("plan-role", tasks, age=10)
+            self.assertEqual(run(), (0, "factotum: acme\nplan: plan-role 1/3 · next 1.2 Add the role file\n", 0))
+        with self.subTest("jira makes the plan row third"):
+            self.mcp(client, {"jira": {"url": "https://x"}})
+            (client / "state").mkdir(exist_ok=True)
+            (client / "state" / "connectors.json").write_text(
+                json.dumps({"checked": time.time(), "states": {"jira": "ok"}}))
+            self.assertEqual(run(), (0, "factotum: acme\nconnectors: jira ok\nplan: plan-role 1/3 · next 1.2 Add the role file\n", 0))
+            (client / (".mcp" + ".json")).unlink()
+        with self.subTest("unreadable tasks.md drops the row"):
+            if os.geteuid() == 0:
+                self.skipTest("root reads anything")
+            path = put("plan-role", tasks)
+            path.chmod(0)
+            try:
+                self.assertEqual(run(), (0, "factotum: acme\n", 0))
+            finally:
+                path.chmod(0o644)
+        with self.subTest("invalid settings keep the first row"):
+            settings.write_text("{not json")
+            self.assertEqual(run(), (0, "factotum: acme\n", 0))
+        with self.subTest("only archive means no row"):
+            settings.write_text(json.dumps({"workspace": str(work)}))
+            shutil.rmtree(work / "projects")
+            put("archive", "- [ ] 1 Archived\n")
+            self.assertEqual(run(), (0, "factotum: acme\n", 0))
 
     def test_status_line_reads_the_cache_and_refreshes_when_stale(self):
         client = self.make_client("acme")

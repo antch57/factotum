@@ -9,7 +9,7 @@ where every file lives, who writes it and what it does.
 | `factotum.settings.json` | you | global [settings](settings.md). |
 | `.mcp.json` | you | connectors for every client. loads together with the client's file. |
 | `lead.md` | you | replaces the built-in lead for every client without its own. |
-| `personality.md` | you | voice for every client without its own. |
+| `personality.md` | you | voice, tone and sub-agent names for every client without its own. |
 | `style.md` | you | technical style for every client without its own. |
 | `RULES.md` | you | replaces the built-in sub-agent rules. |
 | `roles/<role>.md` | you | overrides a built-in role, or adds a role, for every client. |
@@ -42,14 +42,16 @@ client.
 
     the file also sets a status line at the bottom of the screen: `factotum:
     <client>`, then a row with the connectors and their states, read from
-    `state/connectors.json`. a `statusLine` object in the client's own claude settings
+    `state/connectors.json`, then a `plan:` row for the newest `tasks.md` of an
+    open change in the client's workspace (its `projects/*/repos/*/openspec/changes/`
+    folders, `archive` skipped), read live from that file. a `statusLine` object in the client's own claude settings
     (`.claude/settings.json` in the client folder) is kept as it is. if your own
     claude code settings (`~/.claude/settings.json`) set a `statusLine` object,
     factotum leaves yours showing and prints one `note:` line at launch. only an
     object counts as a status line: a `null` or other non-object `statusLine`
     in either file is ignored.
 
-    `status_line: false` in a factotum settings file turns off both rows
+    `status_line: false` in a factotum settings file turns off all rows
     and that note. a client's own `statusLine` is still passed through.
 
     a `statusLine` in the workspace's own `.claude/settings*.json` is hidden by
@@ -91,8 +93,8 @@ folder has its own copy. copy one into your folder to override it.
 |---|---|
 | `lead.md` | the lead's role. |
 | `sub_agents/RULES.md` | the shared sub-agent rules. |
-| `sub_agents/<role>.md` | the seven role files: `design`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
-| `personalities/default.md`, `focused.md`, `playful.md` | the built-in voices. |
+| `sub_agents/<role>.md` | the eight role files: `design`, `planner`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
+| `personalities/default.md`, `focused.md`, `playful.md` | the built-in voices. `default.md` also holds the default sub-agent names (`## Sub-agent names`), which the lead uses when a personality has no such section. |
 | `styles/conventional.md` | the built-in technical style. |
 
 on homebrew the install is under `$(brew --prefix factotum)/libexec`; on a

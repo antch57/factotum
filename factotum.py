@@ -37,6 +37,11 @@ PROBE_WAIT = 20
 PROBE_POLL = 2
 PROBE_LIMIT = 25
 CONNECTOR_NAME_MAX = 24
+NAMES_HEADING = "## Sub-agent names"
+PLAN_NAME_MAX = 40
+PLAN_READ_MAX = 256 * 1024
+PLAN_BOX = re.compile(r"^[ \t]*- \[[ \t]*(?:([xX])[ \t]*)?\]", re.M)
+PLAN_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b.?")
 STATE_TTL = 45
 STATE_SHOW = 180
 LOCK_STALE = PROBE_LIMIT + 5
@@ -60,7 +65,7 @@ RELIED_PLUGINS = {
 DEFAULT_ON_PLUGINS = ("cc-plugin-you-should-know@builtin",)
 OPENSPEC_INSTALL = "npm install -g @fission-ai/openspec@latest"
 DEFAULT_MODELS = {"design": "opus", "build": "sonnet", "review": "sonnet", "security": "sonnet",
-                  "docs": "haiku", "triage": "haiku", "research": "sonnet"}
+                  "docs": "haiku", "triage": "haiku", "research": "sonnet", "planner": "sonnet"}
 COMPACT_WINDOW = "150k"
 
 
@@ -191,6 +196,19 @@ def resolve_markdown(client, name, builtin):
     return None
 
 
+def names_section(text):
+    """The sub-agent names section of a personality (its heading to the next ## heading), or None."""
+    lines, found = [], False
+    for line in text.splitlines():
+        if found and line.startswith("## "):
+            break
+        if line.rstrip() == NAMES_HEADING and not found:
+            found = True
+        if found:
+            lines.append(line)
+    return "\n".join(lines).rstrip() if found else None
+
+
 def lead_prompt(client):
     """Build the lead prompt: lead, style, personality, then notes and threads when present."""
     parts = []
@@ -199,6 +217,10 @@ def lead_prompt(client):
         path = resolve_markdown(client, name, builtin)
         if path:
             parts.append(path.read_text().rstrip())
+            if name == "personality.md" and names_section(parts[-1]) is None:
+                default = names_section((Path(__file__).parent / "personalities/default.md").read_text())
+                if default:
+                    parts.append(default)
     for name in ("notes.md", "threads.md"):
         path = home_dir() / "clients" / client / name
         if not path.is_file():
@@ -554,8 +576,57 @@ def probe_states(client):
     return states
 
 
-def bar_lines(client, names, states, columns):
-    """The status line text: the client row, then the connectors row (right-aligned to columns when it fits)."""
+def plan_progress(text):
+    """Progress of a tasks.md as (done, total, number, title) for the first open box; None without boxes."""
+    boxes = list(PLAN_BOX.finditer(text))
+    if not boxes:
+        return None
+    done = sum(1 for box in boxes if box.group(1) in ("x", "X"))
+    for box in boxes:
+        if box.group(1) in ("x", "X"):
+            continue
+        line = text[box.end():].split("\n", 1)[0]
+        line = " ".join(PLAN_ESCAPE.sub("", line).split())
+        line = "".join(ch for ch in line if ch.isprintable()).strip()
+        first, _, rest = line.partition(" ")
+        if re.fullmatch(r"[0-9.]+", first):
+            return done, len(boxes), first.rstrip("."), rest.strip()
+        return done, len(boxes), "", line
+    return done, len(boxes), None, None
+
+
+def plan_row(change, text, columns):
+    """The plan row for a change's tasks.md text, cut to the terminal width; None without boxes."""
+    progress = plan_progress(text)
+    if progress is None:
+        return None
+    done, total, number, title = progress
+    nxt = "all done" if number is None else "next " + (number + " " + title if number else title)
+    row = "plan: %s %d/%d · %s" % (re.sub(r"[^A-Za-z0-9._-]+", "-", str(change)).strip("-")[:PLAN_NAME_MAX], done, total, nxt)
+    width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
+    return row[:max(width - 1, 0)] + "…" if width > 0 and len(row) > width else row
+
+
+def active_tasks(workspace):
+    """(change, text) of the newest tasks.md under the workspace's projects, archive skipped; None when there is none."""
+    best, best_time = None, None
+    for path in Path(workspace).expanduser().glob("projects/*/repos/*/openspec/changes/*/tasks.md"):
+        if path.parent.name == "archive" or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            stamp = path.stat().st_mtime
+        except OSError:
+            continue
+        if best_time is None or stamp > best_time:
+            best, best_time = path, stamp
+    if best is None:
+        return None
+    with open(best, "rb") as handle:
+        return best.parent.name, handle.read(PLAN_READ_MAX).decode("utf-8", "replace")
+
+
+def bar_lines(client, names, states, columns, plan=None):
+    """The status line text: the client row, the connectors row (right-aligned to columns when it fits), then the plan row from plan=(change, tasks text)."""
     rows = ["factotum: " + client]
     if names:
         words = set(STATE_WORDS.values())
@@ -565,8 +636,12 @@ def bar_lines(client, names, states, columns):
             entries.append(name + " " + word if word in words else name)
         extra = len(entries) - CONNECTORS_SHOWN
         row = "connectors: " + " · ".join(entries[:CONNECTORS_SHOWN]) + (" +%d more" % extra if extra > 0 else "")
-        width = int(columns) - 4 if columns and columns.isdigit() else 0
+        width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
         rows.append(row.rjust(width) if len(row) <= width else row)
+    if plan:
+        row = plan_row(plan[0], plan[1], columns)
+        if row:
+            rows.append(row)
     return "\n".join(rows)
 
 
@@ -597,7 +672,13 @@ def status_line(client):
         pass
     age = time.time() - checked if checked is not None else None
     shown = states if age is not None and 0 <= age < STATE_SHOW else {}
-    print(bar_lines(client, names, shown, os.environ.get("COLUMNS")), flush=True)
+    plan = None
+    if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir():
+        try:
+            plan = active_tasks(next(value for key, value, _ in resolve(client) if key == "workspace"))
+        except Exception:
+            plan = None
+    print(bar_lines(client, names, shown, os.environ.get("COLUMNS"), plan), flush=True)
     try:
         if not names or (age is not None and 0 <= age < STATE_TTL):
             return 0
