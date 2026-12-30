@@ -702,6 +702,23 @@ def themed_rows(client, names, states, columns):
     return [fit(badge, width), fit(" " * pad + row, width)]
 
 
+def themed_plan_row(change, text, columns):
+    """The themed plan row with a progress bar, cut to the terminal width; None without boxes."""
+    progress = plan_progress(text)
+    if progress is None:
+        return None
+    done, total, number, title = progress
+    nxt = "all done" if number is None else "next " + (number + " " + title if number else title)
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(change)).strip("-")[:PLAN_NAME_MAX]
+    filled = done * BAR_CELLS // total
+    bar = (paint("█" * filled, THEME_OK if number is None else THEME_ACTIVE) if filled else "")
+    bar += paint("░" * (BAR_CELLS - filled), THEME_DIM) if filled < BAR_CELLS else ""
+    row = " ".join([paint("plan", THEME_MUTED), paint(name, THEME_HEADING), bar, "%d/%d" % (done, total),
+                    paint("·", THEME_DIM), nxt]) + "\x1b[0m"
+    width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
+    return fit(row, width) if width else row
+
+
 def bar_lines(client, names, states, columns, plan=None, look="plain"):
     """The status line text: the client row, the connectors row (right-aligned to columns when it fits), then the plan row from plan=(change, tasks text)."""
     rows = themed_rows(client, names, states, columns) if look == "themed" else ["factotum: " + client]
@@ -718,7 +735,7 @@ def bar_lines(client, names, states, columns, plan=None, look="plain"):
         width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
         rows.append(row.rjust(width) if len(row) <= width else row)
     if plan:
-        row = plan_row(plan[0], plan[1], columns)
+        row = (themed_plan_row if look == "themed" else plan_row)(plan[0], plan[1], columns)
         if row:
             rows.append(row)
     return "\n".join(rows)
