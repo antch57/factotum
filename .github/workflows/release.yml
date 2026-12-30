@@ -372,7 +372,7 @@ jobs:
             fi
             link="$(git cat-file -p "$HEAD_SHA:$alias")"
             if [ "$link" != "$want" ]; then
-              echo "::error::Homebrew pull request $url: $alias points at $link, not $want; leaving it open."; exit 1
+              echo "::error::Homebrew pull request $url: $alias does not point at $want; leaving it open."; exit 1
             fi
           done
           if ! gh pr merge "$BRANCH" --repo "$TAP" --squash --delete-branch --match-head-commit "$HEAD_SHA"; then
