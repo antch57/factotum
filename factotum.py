@@ -6,6 +6,7 @@ Usage:
   factotum.py [--harness <name>] <client> [fresh]  Start the lead in the client's workspace
   factotum.py [--harness <name>] config <client>   Every setting, its value and source
   factotum.py setup                                Check the relied-on plugins and openspec; install plugins (asks)
+  factotum.py use [stable | beta | <version>]      List installed Homebrew versions, or put one on PATH
   factotum.py client --new <name> | --edit <name> [file] | --delete <name> | --list
   factotum.py hook <client> | hook-auto           PreToolUse guard (reads the payload on stdin)
   factotum.py --help | --version
@@ -65,7 +66,9 @@ THEME_BAD = "239;68;68"
 THEME_TEXT = "255;255;255"
 THEME_CODE = re.compile(r"\x1b\[[0-9;]*m")
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
-RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "version"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "use", "version"}
+SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z")
+TAP = "antch57/tap"
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
         "status_line", "visuals")
@@ -1105,6 +1108,83 @@ def setup_command():
     return code
 
 
+def brew_read(brew, *args):
+    """Run a read-only brew command; return its stdout, or None when it fails."""
+    try:
+        done = subprocess.run([brew, *args], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def brew_run(brew, *args):
+    """Print a brew command, run it, and return its exit code."""
+    print("brew " + " ".join(args))
+    try:
+        return subprocess.run([brew, *args]).returncode
+    except OSError:
+        return 1
+
+
+def use_command(args):
+    """List the installed factotum formulae, or link one into Homebrew's bin folder."""
+    target = None
+    if args:
+        word = args[0]
+        if len(args) > 1 or not (word in ("stable", "beta") or SEMVER.fullmatch(word)):
+            print("usage: %s use [stable | beta | <version>]" % NAME, file=sys.stderr)
+            return 2
+        target = {"stable": "factotum", "beta": "factotum-beta"}.get(word, "factotum@" + word)
+    brew = shutil.which("brew")
+    if not brew:
+        print("Homebrew is not installed or not on PATH; `%s use` only drives Homebrew." % NAME, file=sys.stderr)
+        return 1
+    prefix = (brew_read(brew, "--prefix") or "").strip()
+    listed = brew_read(brew, "list", "--formula")
+    if not prefix or listed is None:
+        print("Could not read Homebrew's formula list.", file=sys.stderr)
+        return 1
+    installed = []
+    for name in listed.split():
+        name = name.rpartition("/")[2]
+        if (name in ("factotum", "factotum-beta") or (name.startswith("factotum@") and SEMVER.fullmatch(name[9:]))) \
+                and name not in installed:
+            installed.append(name)
+    parts = Path(os.path.realpath(os.path.join(prefix, "bin", "factotum"))).parts
+    linked = parts[parts.index("Cellar") + 1] if "Cellar" in parts[:-1] and parts.index("Cellar") + 1 < len(parts) else None
+    linked = linked if linked in installed else None
+    if target is None:
+        for name in installed:
+            print("%s %s" % ("*" if name == linked else " ", name))
+        return 0
+    if target == linked:
+        print("%s is already linked." % target)
+        return 0
+    versioned = target.startswith("factotum@")
+    if versioned and target not in installed:
+        if brew_run(brew, "install", "%s/%s" % (TAP, target)):
+            print("Install failed; nothing was changed.", file=sys.stderr)
+            return 1
+        installed.append(target)
+    flag = ["--force"] if versioned else []
+    if linked:
+        back = ["--force"] if linked.startswith("factotum@") else []
+        print("to go back: brew unlink %s && brew link %s" % (target, " ".join(back + [linked])))
+        if brew_run(brew, "unlink", linked):
+            print("Unlink failed; nothing else was changed.", file=sys.stderr)
+            return 1
+    if target in installed:
+        failed = brew_run(brew, "link", *flag, target)
+    else:
+        failed = brew_run(brew, "install", "%s/%s" % (TAP, target))
+    if not failed:
+        return 0
+    print("Switching to %s failed." % target, file=sys.stderr)
+    if linked and brew_run(brew, "link", *back, linked):
+        print("Could not restore %s; run: brew link %s" % (linked, " ".join(back + [linked])), file=sys.stderr)
+    return 1
+
+
 def client_command(args):
     """Run `client --new|--edit|--delete|--list`; return the exit code."""
     try:
@@ -1523,6 +1603,8 @@ def main(argv):
         return run_guard(args[1] if len(args) == 2 else None)
     if args[0] == "setup" and len(args) == 1:
         return setup_command()
+    if args[0] == "use":
+        return use_command(args[1:])
     if args[0] == "status-line" and len(args) == 2:
         return status_line(args[1])
     if args[0] == "connector-state" and len(args) == 2:
@@ -1545,7 +1627,7 @@ def main(argv):
     if args[0] == "setup":
         print("usage: factotum.py setup (takes no arguments)", file=sys.stderr)
         return 2
-    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | setup", file=sys.stderr)
+    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | setup | use", file=sys.stderr)
     return 2
 
 
