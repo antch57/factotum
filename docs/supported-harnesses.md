@@ -40,7 +40,7 @@ claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
 | `--autocompact` | sets a 150k-token auto-compact window. left out when you have [chosen a size](reference/files.md#compact-window). |
 | `--agents` | one agent per role file, built from the built-in, global and client layers, with `models` applied. |
 | `--settings` | the client's `.claude/settings.json` plus the deny hook, the `plugins` setting, a status line with the client and its connectors, and (look on) the theme, spinner verbs and tips, written to `state/claude-settings.json`. |
-| `--plugin-dir` | the `look/` theme plugin that ships with factotum, so the purple and black theme loads in factotum launches only. left out with the look off, or when a `theme` of yours or the client's wins. |
+| `--plugin-dir` | the `look/` theme plugin that ships with factotum, so the purple and black theme loads in factotum launches only. left out with the look off (`visuals` false or `NO_COLOR` set). a `theme` of yours or the client's does not stop it. |
 | `--mcp-config` | the global `.mcp.json` and the client's, when they exist. |
 | `--append-system-prompt` | the lead, the technical style, the personality, plus the default sub-agent names when the personality has no `## Sub-agent names` section, then `notes.md` and `threads.md`. |
 
@@ -70,9 +70,11 @@ plan: plan-role 1/3 · next 1.2 Add the role file
 
 - **row 1** is `factotum: <client>`. it shows on every launch, unless the status
   line steps aside (see below).
-  - a client factotum does not know (an invalid name, or no client folder), or a
+  - a client name that is not valid (`factotum: bad name` in the plain look), or a
     run where reading the connector files fails unexpectedly, shows this row
-    alone, with no row 2. the one-row fallback in the launch settings does the same.
+    alone, with no row 2. a valid name with no client folder shows the badge
+    alone in the themed look, and this row alone in the plain look. the one-row
+    fallback in the launch settings does the same.
 - **row 2** lists the connectors from the global `.mcp.json` and the client's
   `.mcp.json`, in file order, without repeats. when there are none, row 2 reads
   `no connectors`, right-aligned like the connectors row; unlike the connectors
@@ -131,8 +133,8 @@ plain look, except for these rules:
 - **no connectors.** a known client with no connectors gets a row of `no
   connectors` in muted lavender, with no dot or glyph, on its own row below the
   badge. it is left-padded to the width minus 4 columns when that fits, and cut
-  with `…` when it does not. a client factotum does not know still shows the badge
-  alone.
+  with `…` when it does not. a valid client name with no client folder still shows
+  the badge alone.
 - **plan.** the plan row reads `plan <change> <bar> <done>/<total>`, with no colon
   after `plan`, and no next-task text. the bar is 10 cells: filled in purple for the done
   share, and dim for the rest. when every box is done the

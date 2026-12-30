@@ -1083,7 +1083,7 @@ class LaunchTests(CoreTestCase):
             path = module.write_launch_settings("acme")
         self.assertEqual(path, folder / "state" / "claude-settings.json")
         data = json.loads(path.read_text())
-        self.assertEqual(data["theme"], "dark")
+        self.assertEqual(data["theme"], self.THEME)
         self.assertEqual(data["hooks"]["Stop"][0]["hooks"][0]["command"], "echo done")
         pre = data["hooks"]["PreToolUse"]
         self.assertEqual(len(pre), 2)
@@ -1218,34 +1218,34 @@ class LaunchTests(CoreTestCase):
         at = argv.index("--plugin-dir")
         self.assertEqual(argv[at + 1], str(ROOT / "look"))
 
-    def test_theme_set_by_client_or_user_is_kept_without_plugin_folder(self):
-        for who, claude, user, want in (("client", {"theme": "light"}, None, "light"),
-                                        ("user", None, {"theme": "dark"}, None)):
+    def test_client_or_user_theme_is_overridden_in_the_launch(self):
+        for who, claude, user in (("client", {"theme": "light"}, None), ("user", None, {"theme": "dark"}),
+                                  ("user null", None, {"theme": None}), ("user unreadable", None, "not json")):
             with self.subTest(who=who):
                 self.home_reset()
                 self.make_client("acme")
                 folder = self.home / ".factotum" / "clients" / "acme" / ".claude"
+                client_text = user_text = None
                 if claude:
                     folder.mkdir(parents=True)
-                    (folder / "settings.json").write_text(json.dumps(claude))
-                if user:
+                    client_text = json.dumps(claude)
+                    (folder / "settings.json").write_text(client_text)
+                if user is not None:
                     (self.home / ".claude").mkdir()
-                    (self.home / ".claude" / "settings.json").write_text(json.dumps(user))
+                    user_text = user if isinstance(user, str) else json.dumps(user)
+                    (self.home / ".claude" / "settings.json").write_text(user_text)
                 argv, _ = self.command()
                 settings = json.loads(Path(argv[argv.index("--settings") + 1]).read_text())
-                self.assertEqual(settings.get("theme"), want)
-                self.assertNotIn("--plugin-dir", argv)
+                self.assertEqual(settings["theme"], self.THEME)
+                self.assertIn("--plugin-dir", argv)
+                if claude:
+                    self.assertEqual((folder / "settings.json").read_text(), client_text)
+                if user is not None:
+                    self.assertEqual((self.home / ".claude" / "settings.json").read_text(), user_text)
 
     def home_reset(self):
         shutil.rmtree(self.home / ".factotum", ignore_errors=True)
         shutil.rmtree(self.home / ".claude", ignore_errors=True)
-
-    def test_null_or_unreadable_user_theme_does_not_step_aside(self):
-        for user in ({"theme": None}, "not json"):
-            with self.subTest(user=user):
-                self.make_client("acme")
-                data, _, _ = self.launch_settings(user=user)
-                self.assertEqual(data["theme"], self.THEME)
 
     VERBS = {"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up",
                                           "Checking the spec", "Rounding up the group"]}
@@ -1260,15 +1260,25 @@ class LaunchTests(CoreTestCase):
             "Set visuals to false in your Factotum settings for the plain look"]})
         self.assertNotIn("spinnerTipsEnabled", data)
 
-    def test_verbs_and_tips_set_by_user_or_client_are_kept(self):
-        self.make_client("acme")
-        data, _, _ = self.launch_settings(user={"spinnerVerbs": {"mode": "replace", "verbs": ["Pondering"]}})
-        self.assertNotIn("spinnerVerbs", data)
-        self.assertEqual((data["theme"], data["spinnerTipsOverride"]["label"]), (self.THEME, "Factotum"))
-        data, _, _ = self.launch_settings(user={}, claude={"spinnerTipsOverride": {"tips": ["mine"]}})
-        self.assertEqual(data["spinnerTipsOverride"], {"tips": ["mine"]})
-        data, _, _ = self.launch_settings(user={"spinnerTipsOverride": {"tips": ["yours"]}}, claude={"spinnerVerbs": {"verbs": ["Mine"]}})
-        self.assertEqual((data["spinnerVerbs"], data.get("spinnerTipsOverride")), ({"verbs": ["Mine"]}, None))
+    def test_verbs_and_tips_set_by_user_or_client_are_replaced_in_the_launch(self):
+        mine = {"mode": "replace", "verbs": ["Pondering"]}
+        tips = {"label": "Mine", "tips": ["mine"]}
+        for who, user, claude in (("user verbs", {"spinnerVerbs": mine}, None),
+                                  ("client verbs", None, {"spinnerVerbs": mine}),
+                                  ("user tips", {"spinnerTipsOverride": tips}, None),
+                                  ("client tips", None, {"spinnerTipsOverride": tips})):
+            with self.subTest(who=who):
+                self.home_reset()
+                folder = self.make_client("acme")
+                data, _, _ = self.launch_settings(user=user, claude=claude)
+                self.assertEqual(data["spinnerVerbs"], self.VERBS)
+                self.assertEqual(data["spinnerTipsOverride"]["label"], "Factotum")
+                self.assertIn("factotum config acme shows every setting and where it comes from",
+                              data["spinnerTipsOverride"]["tips"])
+                if claude:
+                    self.assertEqual(json.loads((folder / ".claude" / "settings.json").read_text()), claude)
+                if user:
+                    self.assertEqual(json.loads((self.home / ".claude" / "settings.json").read_text()), user)
 
     def test_session_is_not_named_fresh_or_continued(self):
         self.make_client("acme")
@@ -1374,7 +1384,7 @@ class LaunchTests(CoreTestCase):
         folder = self.make_client("acme")
         data, _, _ = self.launch_settings(claude={"theme": "dark"})
         self.assertIn("statusLine", data)
-        self.assertEqual(data["theme"], "dark")
+        self.assertEqual(data["theme"], self.THEME)
         self.assertEqual(json.loads((folder / ".claude" / "settings.json").read_text()), {"theme": "dark"})
 
     def test_second_launch_gives_the_same_status_line(self):
@@ -1816,6 +1826,14 @@ for line in sys.stdin:
             self.assertEqual(run("bad name"), "factotum: bad name\n")
         with self.subTest("no client folder"):
             self.assertEqual(run("ghost"), "factotum: ghost\n")
+        with self.subTest("no client folder, themed"):
+            with mock.patch.object(module.subprocess, "Popen") as popen:
+                out = io.StringIO()
+                with mock.patch.dict(os.environ, {"HOME": str(self.home)}), contextlib.redirect_stdout(out):
+                    os.environ.pop("NO_COLOR", None)
+                    module.main(["status-line", "ghost"])
+            self.assertEqual(out.getvalue(), badge % "ghost")
+            popen.assert_not_called()
         with self.subTest("bar_names fails, plain"):
             self.assertEqual(run("acme", failing=True), "factotum: acme\n")
         with self.subTest("bar_names fails, themed"):
