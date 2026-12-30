@@ -9,9 +9,12 @@ you need python 3 and git. the code uses only the standard library.
 ```sh
 git clone https://github.com/antch57/factotum.git
 cd factotum
-python3 -m unittest discover -s tests
-python3 scripts/package.py --check
+make check
 ```
+
+`make check` runs the tests, `python3 scripts/package.py --check`, shell and json
+checks and the lowercase docs check. run `make` to list the other targets, and see
+[development](docs/development.md) for the local sandbox.
 
 tests must not touch your real `~/.factotum` or `~/.claude`: point `HOME` at a
 temporary folder, as the existing tests do. keep tests lean: one per
@@ -58,7 +61,7 @@ the test suite fails until the docs are lowercase.
 
 - [ ] the title follows the commit convention above.
 - [ ] a test covers the change (write it first and see it fail).
-- [ ] `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check` pass.
+- [ ] `make check` passes.
 - [ ] docs and README are updated when behavior changes.
 - [ ] `python3 scripts/lowercase_docs.py --check` passes.
 - [ ] no personal paths, account names or secrets in the diff.

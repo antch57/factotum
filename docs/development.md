@@ -6,7 +6,19 @@ history is on the repository's releases page on github.
 
 ## developer commands
 
-run these from the checkout:
+run these from the checkout. a `Makefile` wraps the common ones; run `make` to list them:
+
+| command | what it does |
+| --- | --- |
+| `make check` | run every ci check locally: release metadata, the tests, shell syntax, json validity and the lowercase docs check |
+| `make test` | run the tests; `make test T=tests.test_core` runs one module |
+| `make lowercase` | lowercase the docs prose |
+| `make docs` | preview the docs site with zensical; prints the install steps if it is missing |
+| `make sandbox` | open a shell in the fake-claude sandbox; `CMD=...` runs one command instead |
+| `make preview` | show the launch arguments for `CLIENT` (default `demo`) without starting claude |
+| `make sandbox-reset` | rebuild the sandbox from scratch |
+
+the raw commands, which `make` runs for you, are:
 
 ```sh
 python3 -m unittest discover -s tests      # run the test suite
@@ -99,6 +111,36 @@ the light or dark choice carries over between the channels, because the switcher
 the local preview runs the helper from your checkout, so it shows the helper's current output for
 both channels.
 
+## local sandbox
+
+`make sandbox` opens a shell with a throwaway `HOME` and a fake `claude` first on
+`PATH`, so you can try the launcher without touching your real `~/.factotum` or
+`~/.claude`. the sandbox lives in `${TMPDIR:-/tmp}/factotum-dev` by default; set
+`SANDBOX=` to use another folder. it links `factotum` and `fct` from your checkout,
+creates a `demo` client on first use, and refuses a folder that is your home, is
+inside `~/.factotum` or `~/.claude`, or is not empty and was not made by the sandbox.
+
+```sh
+make sandbox                              # an interactive shell inside the sandbox
+make sandbox CMD="fct demo"               # run one command there
+make sandbox CMD="fct config demo"        # quote a command that has spaces or flags
+make sandbox SANDBOX=~/scratch/fct-dev    # use another folder
+make preview                              # same as CMD="fct demo": shows the launch
+make preview CLIENT=work                  # preview another client (it must exist there)
+make sandbox-reset                        # wipe the sandbox and rebuild it
+```
+
+the sandbox never runs the real claude. `scripts/dev/fake-claude` answers `--version`
+and, when launched, prints the arguments it received and the contents of the settings
+file passed with `--settings`. two variables tune it:
+
+- `FAKE_CLAUDE_VERSION` sets the version it reports (default `2.1.999`).
+- `FAKE_CLAUDE_LOG` names a file; the fake writes the launch arguments there as json.
+
+`fct config demo` inside the sandbox shows what would be launched, without launching
+anything. a scratch tap (`make dev-tap`) for trying the update flow is planned but does
+not exist yet.
+
 ## how it is organized
 
 | path | purpose |
@@ -110,6 +152,8 @@ both channels.
 | `personalities/`, `styles/` | built-in personalities and technical style |
 | `hooks/`, `skills/`, `.claude-plugin/` | plugin metadata, the hook entry and the skill |
 | `install.sh`, `uninstall.sh` | the curl installer and the uninstaller |
+| `Makefile` | `make` targets for the checks, the docs preview and the sandbox |
+| `scripts/dev/` | `sandbox` and `fake-claude`, the local sandbox |
 | `scripts/` | release and packaging scripts, `lowercase_docs.py` for the docs prose rule, and `docs_site.py` to prepare each docs channel |
 | `.github/workflows/` | CI and release workflows |
 | `openspec/` | factotum's own living specs and openspec changes |
