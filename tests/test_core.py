@@ -1134,7 +1134,7 @@ class LaunchTests(CoreTestCase):
         return json.loads(path.read_text()), err.getvalue(), module
 
     def run_status(self, data, stdin="{}", env=None):
-        env = env or {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
+        env = env or {"PATH": "/usr/bin:/bin", "HOME": str(self.home), "NO_COLOR": "1"}
         return subprocess.run(["/bin/sh", "-c", data["statusLine"]["command"]], input=stdin,
                               capture_output=True, text=True, env=env)
 
@@ -1456,7 +1456,7 @@ for line in sys.stdin:
 
         def run():
             out = io.StringIO()
-            with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+            with mock.patch.dict(os.environ, {"HOME": str(self.home), "NO_COLOR": "1"}), \
                     mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
                 code = module.main(["status-line", "acme"])
             return code, out.getvalue(), popen.call_count
@@ -1520,7 +1520,7 @@ for line in sys.stdin:
                 if locked:
                     lock.write_text("")
                 out = io.StringIO()
-                with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                with mock.patch.dict(os.environ, {"HOME": str(self.home), "NO_COLOR": "1"}), \
                         mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
                     code = module.main(["status-line", "acme"])
                 self.assertEqual((code, out.getvalue()), (0, want))
@@ -1533,7 +1533,7 @@ for line in sys.stdin:
         with self.subTest("no connectors"):
             (client / (".mcp" + ".json")).unlink()
             out = io.StringIO()
-            with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+            with mock.patch.dict(os.environ, {"HOME": str(self.home), "NO_COLOR": "1"}), \
                     mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
                 module.main(["status-line", "acme"])
             self.assertEqual((out.getvalue(), popen.call_count), ("factotum: acme\n", 0))
