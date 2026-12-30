@@ -52,7 +52,7 @@ and only then lets the build group start. nothing is pushed until you say yes.
 
 !!! tip "what you need"
     macos, python 3, git, and a supported harness CLI. [harnesses](supported-harnesses.md)
-    says which one is supported today. the full list is in
+    says claude code is the only supported harness. the full list is in
     [getting started](getting-started.md).
 
 ## next steps
