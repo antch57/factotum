@@ -249,8 +249,10 @@ lives only in the tap, `antch57/homebrew-tap/`, and the workflow updates it in
 place. when the tap lacks a formula, the workflow copies its seed from this
 repository, then rewrites its `url`, `homepage` and checksum from the repository
 that made the release (the `OWNER/REPO` in the seed is a placeholder). if the tap
-lacks a formula and this repository has no seed for it, the `homebrew` job fails
-with an error that names the formula; add the formula to the tap by hand. the
+lacks a formula and this repository has no seed for it, a beta release fails the
+`homebrew` job with an error that names the formula; add the formula to the tap by
+hand. a stable release skips that formula with a warning, so a missing tap
+`factotum-beta.rb` cannot block the `factotum.rb` update. the
 seed is excluded from the release archives because it belongs in the tap. the
 formula installs the archive under `libexec`, exposes `bin/factotum` and the `fct`
 alias, and its `test` block checks that `factotum --version` prints `Factotum`
