@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How a Factotum launch dresses Claude Code itself when visuals are on: a purple and black custom theme shipped as a small theme-only plugin, Factotum spinner verbs and tips, and a session name for the tab title. Each piece steps aside when the client or the user already set it, and the one `visuals` switch (or `NO_COLOR`) turns every piece off.
+How a Factotum launch dresses Claude Code itself when visuals are on: a purple and black custom theme shipped as a small theme-only plugin, and Factotum spinner verbs and tips. Each piece steps aside when the client or the user already set it, and the one `visuals` switch (or `NO_COLOR`) turns every piece off.
 
 ## Requirements
 
@@ -58,22 +58,6 @@ When the look is on and neither the client's nor the user's Claude settings set 
 - **WHEN** the launch settings are written for `acme`
 - **THEN** `spinnerTipsOverride` has exactly the keys `label` and `tips`, `label` is `Factotum`, `tips` is the three strings of design decision 14 with `acme` in place of `<client>`, and there is no `spinnerTipsEnabled` key.
 
-### Requirement: The session is named for the client
-
-When the look is on, the launch command MUST carry `--name factotum:<client>` (two arguments), with or without `--continue`.
-
-#### Scenario: Name on a fresh launch
-
-- **GIVEN** a client `acme` with empty Factotum settings and `NO_COLOR` not set
-- **WHEN** the launch command is built for `acme` with `fresh` true
-- **THEN** the argv holds `--name` directly followed by `factotum:acme`.
-
-#### Scenario: Name on a continued launch
-
-- **GIVEN** a client `acme` with empty Factotum settings, a saved chat for its workspace, and `NO_COLOR` not set
-- **WHEN** the launch command is built for `acme` with `fresh` false
-- **THEN** the argv holds `--continue`, and `--name` directly followed by `factotum:acme`.
-
 ### Requirement: A key already set by the client or the user is left alone
 
 Each of `theme`, `spinnerVerbs` and `spinnerTipsOverride` MUST be left out of what Factotum adds when the client's Claude settings (`<client folder>/.claude/settings.json`) or the user's Claude settings (`~/.claude/settings.json`) hold that key with a non-null value; a client value stays in the launch settings as it is. When `theme` is left alone, `--plugin-dir` MUST be left out too. An unreadable or non-object user file counts as not set.
@@ -108,9 +92,25 @@ Each of `theme`, `spinnerVerbs` and `spinnerTipsOverride` MUST be left out of wh
 - **WHEN** the launch settings are written for `acme` each time
 - **THEN** each time they hold `"theme": "custom:factotum-look:factotum"`.
 
-### Requirement: One switch turns the whole look off
+### Requirement: The launch names no session
 
-When `visuals` resolves to `false`, or `NO_COLOR` is set to a non-empty value at launch, the launch MUST add none of the theme, `--plugin-dir`, `spinnerVerbs`, `spinnerTipsOverride` or `--name`, and the status line MUST show the plain look. An empty `NO_COLOR` counts as not set. There is no separate switch per piece. These pieces are read at launch, so a change applies at the next launch.
+The launch command MUST NOT carry `--name`, with the look on or off, with or without `--continue`. Claude Code then titles the session as it does any session.
+
+#### Scenario: No name on a fresh launch
+
+- **GIVEN** a client `acme` with empty Factotum settings and `NO_COLOR` not set
+- **WHEN** the launch command is built for `acme` with `fresh` true
+- **THEN** the argv has no `--name` and no argument starting `factotum:`.
+
+#### Scenario: No name on a continued launch
+
+- **GIVEN** a client `acme` with empty Factotum settings, a saved chat for its workspace, and `NO_COLOR` not set
+- **WHEN** the launch command is built for `acme` with `fresh` false
+- **THEN** the argv holds `--continue` and has no `--name`.
+
+### Requirement: One switch turns every look piece off
+
+When `visuals` resolves to `false`, or `NO_COLOR` is set to a non-empty value at launch, the launch MUST add none of the theme, `--plugin-dir`, `spinnerVerbs` or `spinnerTipsOverride`, and the status line MUST show the plain look. An empty `NO_COLOR` counts as not set. There is no separate switch per piece. These pieces are read at launch, so a change applies at the next launch.
 
 #### Scenario: Visuals false gives no theme and no plugin folder
 
@@ -124,12 +124,6 @@ When `visuals` resolves to `false`, or `NO_COLOR` is set to a non-empty value at
 - **WHEN** the launch settings are written for `acme`
 - **THEN** they have no `spinnerVerbs` and no `spinnerTipsOverride` key.
 
-#### Scenario: Visuals false gives no session name
-
-- **GIVEN** a client `acme` whose Factotum settings hold `{"visuals": false}` and `NO_COLOR` not set
-- **WHEN** the launch command is built for `acme`
-- **THEN** the argv has no `--name`.
-
 #### Scenario: Visuals false gives the plain status line
 
 - **GIVEN** a client `acme` whose Factotum settings hold `{"visuals": false}`, no connectors, no active change, and `NO_COLOR` not set
@@ -140,19 +134,19 @@ When `visuals` resolves to `false`, or `NO_COLOR` is set to a non-empty value at
 
 - **GIVEN** a client `acme` with empty Factotum settings, no Claude settings anywhere, and `NO_COLOR` set to `1`
 - **WHEN** the launch command is built for `acme`
-- **THEN** the launch settings have no `theme`, `spinnerVerbs` or `spinnerTipsOverride` key, and the argv has no `--plugin-dir` and no `--name`.
+- **THEN** the launch settings have no `theme`, `spinnerVerbs` or `spinnerTipsOverride` key, and the argv has no `--plugin-dir`.
 
 #### Scenario: An empty NO_COLOR keeps the look
 
 - **GIVEN** a client `acme` with empty Factotum settings, no Claude settings anywhere, and `NO_COLOR` set to the empty string
 - **WHEN** the launch command is built for `acme`
-- **THEN** the launch settings hold `theme`, `spinnerVerbs` and `spinnerTipsOverride`, and the argv holds `--plugin-dir` and `--name`.
+- **THEN** the launch settings hold `theme`, `spinnerVerbs` and `spinnerTipsOverride`, and the argv holds `--plugin-dir`.
 
 #### Scenario: Client true beats global false
 
 - **GIVEN** global Factotum settings holding `{"visuals": false}`, a client `acme` whose Factotum settings hold `{"visuals": true}`, no Claude settings anywhere, and `NO_COLOR` not set
 - **WHEN** the launch command is built for `acme`
-- **THEN** the launch settings hold `theme` and the argv holds `--name`.
+- **THEN** the launch settings hold `theme` and the argv holds `--plugin-dir`.
 
 #### Scenario: The status line still works with the look off
 
