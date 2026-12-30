@@ -59,7 +59,8 @@ factotum acme          # or the short form: fct acme
 
 the lead sends the design group to plan it with openspec, then asks you to
 approve the proposal. after you approve, the build group works through the
-tasks, a code review and a security review run in parallel, and nothing is
+tasks, a code review and a security review run once in parallel before the pull
+request opens, and nothing is
 pushed until you say yes.
 
 ## commands
