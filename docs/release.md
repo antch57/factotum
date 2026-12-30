@@ -11,7 +11,7 @@ opened.
 | channel | branch | version form | what a release is |
 |---|---|---|---|
 | stable | `main` | `X.Y.Z` | a tag, a github release, and a release commit that updates `VERSION`, the plugin manifests and `CHANGELOG.md` |
-| beta | `beta` | `X.Y.Z-beta.N` | a tag and a github prerelease only; no commit, no `CHANGELOG.md` entry, no change to `VERSION` or the manifests |
+| beta | `beta` | `X.Y.Z-beta.N` | a tag, the archives and a github prerelease; nothing is committed (no release commit, no `CHANGELOG.md` entry) |
 
 work flows feature branch -> `beta` -> `main`:
 
@@ -50,8 +50,10 @@ every push to `main` or `beta` runs `.github/workflows/release.yml`:
 
    on `beta` the workflow first rewrites `.releaserc.json` with
    `python3 scripts/release_config.py --branch beta --output .releaserc.json`
-   so the changelog and git-commit plugins are left out: a beta release only
-   tags, builds the archives and publishes a prerelease.
+   so the changelog and git-commit plugins are left out. the version step still
+   runs, so `VERSION` and the manifests are rewritten in the workflow checkout to
+   build the archives, but nothing is committed: a beta release tags, builds the
+   archives and publishes a prerelease.
 
    on `main`, when something is release-worthy, it writes the new version into
    `VERSION`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` (through
@@ -253,7 +255,7 @@ releases route by channel (`scripts/update_homebrew_formula.py --targets`):
 | release | formulas updated in the tap pull request |
 |---|---|
 | beta `X.Y.Z-beta.N` | `factotum-beta.rb` only |
-| stable `X.Y.Z` | `factotum.rb`, and `factotum-beta.rb` only when the stable version is newer than the version in the beta formula |
+| stable `X.Y.Z` | `factotum.rb`, and `factotum-beta.rb` only when the stable version is newer than the version in the beta formula (or when the tap has no beta formula yet, which then follows the missing-formula rule above) |
 
 so a beta user is never behind stable, and a hotfix older than the current
 beta cannot roll `factotum-beta` back.
@@ -263,5 +265,5 @@ the tap formulas declare `conflicts_with` each other, because both install
 workflow only rewrites a formula's `url`, `homepage` and checksum. a change
 to a formula's shape (deps, install, caveats, test) has to be made in both tap
 formulas by hand. for a local checksum of an archive built
-from the same commit, use `shasum -a 256 dist/factotum-<version>.tar.gz`; the
-tap update verifies the downloaded release asset on its own.
+from the same commit, use `shasum -a 256 dist/factotum-<version>.tar.gz`. the
+tap job does not use it: it computes the checksum from the downloaded release asset.
