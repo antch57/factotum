@@ -1,7 +1,5 @@
 clients/
 .mcp.json
 __pycache__/
-.last-update
-update.log
 dist/
 site/
