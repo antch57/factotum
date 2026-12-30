@@ -682,8 +682,8 @@ def plan_row(change, text, columns):
     done, total, number, title = progress
     nxt = "all done" if number is None else "next " + (number + " " + title if number else title)
     row = "plan: %s %d/%d · %s" % (re.sub(r"[^A-Za-z0-9._-]+", "-", str(change)).strip("-")[:PLAN_NAME_MAX], done, total, nxt)
-    width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
-    return row[:max(width - 1, 0)] + "…" if width > 0 and len(row) > width else row
+    width = usable_width(columns)
+    return row[:width - 1] + "…" if width and len(row) > width else row
 
 
 def active_tasks(workspace):
