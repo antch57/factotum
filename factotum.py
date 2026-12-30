@@ -33,6 +33,12 @@ NAME = "factotum"
 SETTINGS_FILE = NAME + ".settings.json"
 NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
+LOOK_THEME = "custom:factotum-look:factotum"  # look/themes/factotum.json, loaded with --plugin-dir
+SPINNER_VERBS = {"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up",
+                                             "Checking the spec", "Rounding up the group"]}
+FACTOTUM_TIPS = ['Ask "where do we stand?" for the plan\'s progress',
+                 "factotum config {client} shows every setting and where it comes from",
+                 "Set visuals to false in your Factotum settings for the plain look"]
 PROBE_WAIT = 20
 PROBE_POLL = 2
 PROBE_LIMIT = 25
@@ -47,11 +53,22 @@ STATE_SHOW = 180
 LOCK_STALE = PROBE_LIMIT + 5
 STATUS_REFRESH = 10
 CONNECTORS_SHOWN = 4
+BAR_CELLS = 10
+THEME_BRAND = "109;40;217"  # docs/stylesheets/extra.css --fct-primary, slate: badge background
+THEME_HEADING = "196;181;253"  # slate link color --md-typeset-a-color: client and change name
+THEME_ACTIVE = "139;92;246"  # --fct-accent, slate: plan bar fill
+THEME_MUTED = "169;159;201"  # --fct-dim, slate .fct-land: plan label, no-state dot, +N more
+THEME_DIM = "91;75;128"  # --fct-dim, light .fct-land: empty bar cells, separators
+THEME_OK = "20;184;166"
+THEME_WARN = "245;158;11"
+THEME_BAD = "239;68;68"
+THEME_TEXT = "255;255;255"
+THEME_CODE = re.compile(r"\x1b\[[0-9;]*m")
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
 RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
-        "status_line")
+        "status_line", "visuals")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
 MODEL_NAME = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 PROTECTED = "Factotum settings are changed by the user in their own terminal (factotum client --edit), not by the agent"
@@ -131,8 +148,9 @@ def load_settings(path, scope):
     for key in STRING_KEYS:
         if key in data and not isinstance(data[key], str):
             raise SettingsError("%s: %s must be a string" % (path, key))
-    if "status_line" in data and not isinstance(data["status_line"], bool):
-        raise SettingsError("%s: status_line must be true or false" % path)
+    for key in ("status_line", "visuals"):
+        if key in data and not isinstance(data[key], bool):
+            raise SettingsError("%s: %s must be true or false" % (path, key))
     owners = data.get("blocked_owners", [])
     if not isinstance(owners, str) and not (isinstance(owners, list) and all(isinstance(o, str) for o in owners)):
         raise SettingsError("%s: blocked_owners must be a string or a list of strings" % path)
@@ -168,6 +186,7 @@ def resolve(client, harness_flag=None):
     rows.append(("workspace",) + nearest("workspace", default))
     rows.append(("model",) + nearest("model", "sonnet"))
     rows.append(("status_line",) + nearest("status_line", True))
+    rows.append(("visuals",) + nearest("visuals", True))
     plugin_defaults = dict({"*": False}, **{key: False for key in RELIED_PLUGINS},
                           **{key: True for key in DEFAULT_ON_PLUGINS})
     for key, builtin in (("models", DEFAULT_MODELS), ("plugins", plugin_defaults)):
@@ -384,6 +403,20 @@ def user_status_line():
     return isinstance(data, dict) and isinstance(data.get("statusLine"), dict)
 
 
+def user_claude_setting(key):
+    """The user's own Claude settings value for key, or None when unset, null or unreadable."""
+    try:
+        data = json.loads((Path.home() / ".claude" / "settings.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return data.get(key) if isinstance(data, dict) else None
+
+
+def visuals_on(client):
+    """Is the look on: the client's visuals setting true and NO_COLOR unset or empty?"""
+    return not os.environ.get("NO_COLOR") and next(value for key, value, _ in resolve(client) if key == "visuals")
+
+
 def compact_window_chosen(client):
     """Does the client's or the user's own Claude settings file choose an auto-compact window?"""
     for folder in (home_dir() / "clients" / client, Path.home()):
@@ -455,6 +488,14 @@ def write_launch_settings(client):
                 shlex.quote(sys.executable), shlex.quote(str(factotum_script())), shlex.quote(client),
                 shlex.quote("factotum: " + client))
             data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
+    if visuals_on(client):
+        if data.get("theme") is None and user_claude_setting("theme") is None:
+            data["theme"] = LOOK_THEME
+        if data.get("spinnerVerbs") is None and user_claude_setting("spinnerVerbs") is None:
+            data["spinnerVerbs"] = SPINNER_VERBS
+        if data.get("spinnerTipsOverride") is None and user_claude_setting("spinnerTipsOverride") is None:
+            data["spinnerTipsOverride"] = {"label": "Factotum",
+                                           "tips": [t.format(client=client) for t in FACTOTUM_TIPS]}
     permissions = data.get("permissions") or {}
     if not isinstance(permissions, dict) or not isinstance(permissions.get("deny") or [], list):
         raise SettingsError("%s: permissions must be an object with a deny list" % base)
@@ -497,6 +538,37 @@ def mcp_files(client):
 def clean_connector(name):
     """A connector name that is safe to show: odd runs become one dash, cut short."""
     return re.sub(r"[^A-Za-z0-9._-]+", "-", str(name)).strip("-")[:CONNECTOR_NAME_MAX]
+
+
+def short_name(cleaned):
+    """The themed display name for a cleaned connector name: lowercase, no plugin-/claude.ai- prefix."""
+    name = cleaned.lower()
+    for prefix in ("plugin-", "claude.ai-"):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+    return name.replace("_", "-")
+
+
+def visible(text):
+    """The text with SGR color codes removed."""
+    return THEME_CODE.sub("", text)
+
+
+def fit(text, width):
+    """Cut text to width visible characters: keep width - 1, then an ellipsis and a reset."""
+    if len(visible(text)) <= width:
+        return text
+    out, seen, pos = [], 0, 0
+    while seen < width - 1 and pos < len(text):
+        match = THEME_CODE.match(text, pos)
+        if match:
+            out.append(match.group())
+            pos = match.end()
+        else:
+            out.append(text[pos])
+            pos += 1
+            seen += 1
+    return "".join(out) + "…\x1b[0m"
 
 
 def bar_names(client):
@@ -595,6 +667,13 @@ def plan_progress(text):
     return done, len(boxes), None, None
 
 
+def usable_width(columns):
+    """The row width for a COLUMNS value (columns minus 4), or None when it is unset, not a whole number or too small."""
+    if columns and columns.isascii() and columns.isdigit() and int(columns) > 4:
+        return int(columns) - 4
+    return None
+
+
 def plan_row(change, text, columns):
     """The plan row for a change's tasks.md text, cut to the terminal width; None without boxes."""
     progress = plan_progress(text)
@@ -603,8 +682,8 @@ def plan_row(change, text, columns):
     done, total, number, title = progress
     nxt = "all done" if number is None else "next " + (number + " " + title if number else title)
     row = "plan: %s %d/%d · %s" % (re.sub(r"[^A-Za-z0-9._-]+", "-", str(change)).strip("-")[:PLAN_NAME_MAX], done, total, nxt)
-    width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
-    return row[:max(width - 1, 0)] + "…" if width > 0 and len(row) > width else row
+    width = usable_width(columns)
+    return row[:width - 1] + "…" if width and len(row) > width else row
 
 
 def active_tasks(workspace):
@@ -625,9 +704,59 @@ def active_tasks(workspace):
         return best.parent.name, handle.read(PLAN_READ_MAX).decode("utf-8", "replace")
 
 
-def bar_lines(client, names, states, columns, plan=None):
+def paint(text, rgb, bold=False, bg=None):
+    """The text in a 24-bit foreground color (and optional background), reset after."""
+    codes = ("1;" if bold else "") + "38;2;" + rgb + (";48;2;" + bg if bg else "")
+    return "\x1b[" + codes + "m" + text + "\x1b[0m"
+
+
+def themed_rows(client, names, states, columns):
+    """The themed badge row and connectors, on one row when they fit, each cut to the terminal width."""
+    width = usable_width(columns)
+    badge = paint(" factotum ", THEME_TEXT, True, THEME_BRAND) + " " + paint(client, THEME_HEADING, True)
+    if not names:
+        return [fit(badge, width) if width else badge]
+    colors = {"ok": THEME_OK, "reauth": THEME_WARN, "not connected": THEME_BAD}
+    entries = []
+    for name in names[:CONNECTORS_SHOWN]:
+        word = states.get(name) if isinstance(states, dict) else None
+        label = short_name(name)
+        if word in colors:
+            entries.append(paint("●", colors[word]) + " " + label + " " + paint(word, colors[word]))
+        else:
+            entries.append(paint("○", THEME_MUTED) + " " + label)
+    extra = len(names) - CONNECTORS_SHOWN
+    row = "  ".join(entries) + ("  " + paint("+%d more" % extra, THEME_MUTED) if extra > 0 else "")
+    row += "" if row.endswith("\x1b[0m") else "\x1b[0m"
+    if not width:
+        return [badge, row]
+    gap = width - len(visible(badge)) - len(visible(row))
+    if gap >= 2:
+        return [badge + " " * gap + row]
+    pad = width - len(visible(row))
+    return [fit(badge, width), fit(" " * pad + row, width)]
+
+
+def themed_plan_row(change, text, columns):
+    """The themed plan row with a progress bar, cut to the terminal width; None without boxes."""
+    progress = plan_progress(text)
+    if progress is None:
+        return None
+    done, total, number, _ = progress
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(change)).strip("-")[:PLAN_NAME_MAX]
+    filled = done * BAR_CELLS // total
+    bar = (paint("█" * filled, THEME_OK if number is None else THEME_ACTIVE) if filled else "")
+    bar += paint("░" * (BAR_CELLS - filled), THEME_DIM) if filled < BAR_CELLS else ""
+    row = " ".join([paint("plan", THEME_MUTED), paint(name, THEME_HEADING), bar, "%d/%d" % (done, total)]) + "\x1b[0m"
+    width = usable_width(columns)
+    return fit(row, width) if width else row
+
+
+def bar_lines(client, names, states, columns, plan=None, look="plain"):
     """The status line text: the client row, the connectors row (right-aligned to columns when it fits), then the plan row from plan=(change, tasks text)."""
-    rows = ["factotum: " + client]
+    rows = themed_rows(client, names, states, columns) if look == "themed" else ["factotum: " + client]
+    if look == "themed":
+        names = []
     if names:
         words = set(STATE_WORDS.values())
         entries = []
@@ -636,10 +765,10 @@ def bar_lines(client, names, states, columns, plan=None):
             entries.append(name + " " + word if word in words else name)
         extra = len(entries) - CONNECTORS_SHOWN
         row = "connectors: " + " · ".join(entries[:CONNECTORS_SHOWN]) + (" +%d more" % extra if extra > 0 else "")
-        width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
-        rows.append(row.rjust(width) if len(row) <= width else row)
+        width = usable_width(columns)
+        rows.append(row.rjust(width) if width and len(row) <= width else row)
     if plan:
-        row = plan_row(plan[0], plan[1], columns)
+        row = (themed_plan_row if look == "themed" else plan_row)(plan[0], plan[1], columns)
         if row:
             rows.append(row)
     return "\n".join(rows)
@@ -678,7 +807,16 @@ def status_line(client):
             plan = active_tasks(next(value for key, value, _ in resolve(client) if key == "workspace"))
         except Exception:
             plan = None
-    print(bar_lines(client, names, shown, os.environ.get("COLUMNS"), plan), flush=True)
+    columns = os.environ.get("COLUMNS")
+    text = None
+    try:
+        if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir() and visuals_on(client):
+            text = bar_lines(client, names, shown, columns, plan, "themed")
+    except Exception:
+        text = None
+    if text is None:
+        text = bar_lines(client, names, shown, columns, plan)
+    print(text, flush=True)
     try:
         if not names or (age is not None and 0 <= age < STATE_TTL):
             return 0
@@ -756,7 +894,12 @@ def claude_launch(client, fresh=False):
         argv.append("--model=" + model)
     if not compact_window_chosen(client):  # the flag would beat the user's saved size
         argv += ["--autocompact", COMPACT_WINDOW]
-    argv += ["--agents", agents_json(client), "--settings", str(write_launch_settings(client))]
+    launch_settings = write_launch_settings(client)
+    argv += ["--agents", agents_json(client), "--settings", str(launch_settings)]
+    if visuals_on(client):
+        if json.loads(launch_settings.read_text()).get("theme") == LOOK_THEME:
+            argv += ["--plugin-dir", str(Path(__file__).resolve().parent / "look")]
+        argv += ["--name", "factotum:" + client]
     mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]
