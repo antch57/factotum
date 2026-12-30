@@ -203,7 +203,8 @@ def main() -> int:
                              "release missing from --tap")
     parser.add_argument("--tap", type=Path, help="with --missing-versions: the tap folder holding the formulae")
     parser.add_argument("--check-files", nargs="+", metavar="TARGET",
-                        help="read changed file names on stdin; allow only TARGET... and Aliases/fct")
+                        help="read changed file names on stdin; allow only the paths given as TARGET "
+                             "(formulae, versioned formulae, aliases) plus Aliases/fct, which is always allowed")
     parser.add_argument("--superseded", nargs="+", metavar="VERSION TARGET",
                         help="read branch names on stdin; print those VERSION supersedes for the TARGETs")
     args = parser.parse_args()
