@@ -9,11 +9,13 @@
 # several rulesets share a name it stops and lists their ids (fix it by hand).
 # Two more rulesets, protect-beta-from-deletion and protect-main-from-deletion,
 # only forbid deleting the branch and have no bypass actors.
-# Bypass (main and beta rulesets): the Repository admin role (actor_id 5), mode "always". RELEASE_TOKEN is
-# the owner's token, so release-commit pushes to main and the beta fast-forward
-# from sync-beta.yml bypass these rules. Tags are not covered by branch rulesets.
-# After applying, the resulting bypass_actors are printed: check that actor_id 5
-# really is the Repository admin role in your repository.
+# Duplicate names are checked for all four rulesets before anything is written.
+# Bypass (main and beta rulesets): the Repository admin role (actor_id 5), mode
+# "always". RELEASE_TOKEN is the owner's token, so release-commit pushes to main
+# and the beta fast-forward from sync-beta.yml bypass these rules. Tags are not
+# covered by branch rulesets. After applying, the resulting bypass_actors are
+# printed: check that actor_id 5 really is the Repository admin role in your
+# repository. The two deletion rulesets print an empty bypass list: expected.
 set -euo pipefail
 repo="${1:?usage: branch-protection.sh <owner>/<repo>}"
 
@@ -65,16 +67,23 @@ deletion_ruleset() {
 JSON
 }
 
-# apply <name> <body command> [args...]: the body command prints the ruleset JSON.
-apply() {
-  local name="$1" ids id count
-  shift
+# ruleset_ids <name>: print the ids of the rulesets with that name; stop if there are several.
+ruleset_ids() {
+  local name="$1" ids count
   ids="$(gh api "repos/${repo}/rulesets" --paginate --jq ".[] | select(.name == \"${name}\") | .id")"
   count="$(printf '%s' "$ids" | grep -c . || true)"
   if [ "$count" -gt 1 ]; then
     echo "error: ${count} rulesets are named ${name} (ids: $(echo $ids)); delete or rename the extras, then rerun" >&2
     exit 1
   fi
+  printf '%s' "$ids"
+}
+
+# apply <name> <body command> [args...]: the body command prints the ruleset JSON.
+apply() {
+  local name="$1" ids id
+  shift
+  ids="$(ruleset_ids "$name")"
   if [ -n "$ids" ]; then
     id="$ids"
     "$@" | gh api --method PUT "repos/${repo}/rulesets/${id}" --input - --jq .id >/dev/null
@@ -85,6 +94,11 @@ apply() {
   fi
   echo "bypass_actors ${name}: $(gh api "repos/${repo}/rulesets/${id}" --jq '.bypass_actors | tojson')"
 }
+
+# Check every name for duplicates first, so a duplicate never leaves a partial apply.
+for name in main beta protect-beta-from-deletion protect-main-from-deletion; do
+  ruleset_ids "$name" >/dev/null
+done
 
 # main: only beta promotions and hotfixes, always by merge commit.
 apply main ruleset main '["merge"]'
