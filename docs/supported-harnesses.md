@@ -45,9 +45,11 @@ claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
 | `--append-system-prompt` | the lead, the technical style, the personality, plus the default sub-agent names when the personality has no `## Sub-agent names` section, then `notes.md` and `threads.md`. |
 
 before launching, `claude --version` is checked. a missing `claude` stops with
-`claude was not found on PATH`; an older version stops with `Claude Code <x> is
-too old: Factotum needs 2.1.295 or later`; an unreadable version warns and
-continues.
+`claude was not found on PATH: install Claude Code 2.1.295 or later`; an older
+version stops with `Claude Code <x> is too old: Factotum needs 2.1.295 or later
+(the hook's onFailure block)`, where `<x>` is the version found. both stop with
+exit 1. an unreadable version prints `warning: could not read the Claude Code
+version; Factotum needs 2.1.295 or later` to stderr and the launch continues.
 
 ### the status line
 

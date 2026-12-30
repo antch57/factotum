@@ -75,7 +75,7 @@ factotum client --list
 | form | what it does |
 |---|---|
 | `--new <name>` | four skippable questions (workspace folder, a one-line note, copy personality and style, add an empty MCP file). writes only what you asked for plus `factotum.settings.json`. stops with exit 1 if the client already exists. ends with how to start and switch clients and a reminder to keep secrets out. |
-| `--edit <name> [file]` | opens one file in `$VISUAL`, else `$EDITOR`, else `vi`. `file` is one of `settings` (the default), `notes`, `threads`, `lead`, `personality`, `style` or `mcp`. a missing file is created first: `lead`, `personality` and `style` from the global or built-in copy, the others empty. the exit code is the editor's. |
+| `--edit <name> [file]` | opens one file in `$VISUAL`, else `$EDITOR`, else `vi`. `file` is one of `settings` (the default), `notes`, `threads`, `lead`, `personality`, `style` or `mcp`. an unknown file or client exits 1 before the editor opens. a missing file is created first: `lead`, `personality` and `style` copy the global file or the built-in one; `settings` starts as `{}`, `mcp` as `{"mcpServers": {}}`, and `notes` and `threads` start empty. otherwise the exit code is the editor's. |
 | `--delete <name>` | needs a terminal and the exact client name typed back; there is no option to skip it, so it will not run from a pipe. removes the whole client folder. |
 | `--list` | the same list as bare `factotum`: one client name per line. with no clients it prints a hint to stderr. |
 
@@ -85,11 +85,11 @@ factotum client --list
     the client's workspace.
 
 names match `[A-Za-z0-9][A-Za-z0-9._-]*` and cannot be `client`, `config`,
-`connector-state`, `fresh`, `hook`, `hook-auto`, `help`, `setup`, `status-line` or
-`version`. a client folder that is a symbolic link, or outside `~/.factotum/clients/`,
-is refused. a wrong
-`client` form prints `usage: factotum client --new <name> | --edit <name> [file]
-| --delete <name> | --list` and exits 2.
+`connector-state`, `fresh`, `help`, `hook`, `hook-auto`, `setup`, `status-line`,
+`upgrade`, `use` or `version`. a client folder that is a symbolic link, or outside
+`~/.factotum/clients/`, is refused. a wrong `client` form prints
+`usage: factotum client --new <name> | --edit <name> [file] | --delete <name> | --list`
+and exits 2.
 
 ## `setup`
 
@@ -122,8 +122,8 @@ Install now (this also enables the plugins for plain claude)? [y/N]
 - a marketplace already known to claude is not added again.
 - each command runs as a plain argument list, with no shell. a command that runs
   and fails stops `setup`, names it and exits with its code. a command that cannot
-  start (for example `claude` is not on PATH) prints the command and the error,
-  asks whether `claude` is on your PATH, and exits 1.
+  start (for example `claude` is not on PATH) prints the command, the error and a
+  hint to check that `claude` is on your PATH, then exits 1.
 - `claude plugin install` enables a plugin at user scope, so plain `claude`
   sessions load it too. factotum sessions keep the relied-on plugins off by
   default, and the groups read them from disk. the you-should-know builtin
@@ -161,14 +161,15 @@ homebrew, and needs `brew` on `PATH`.
 | command | what it does |
 |---|---|
 | `factotum use` | lists the installed factotum formulas, `*` marking the linked one. |
-| `factotum use <version>` | installs `factotum@<version>` if missing, unlinks the linked formula, then runs `brew link --force factotum@<version>`. |
-| `factotum use beta` | links `factotum-beta`. |
-| `factotum use stable` | links `factotum`. |
+| `factotum use <version>` | installs `antch57/tap/factotum@<version>` if it is missing, unlinks the linked formula, then runs `brew link --force factotum@<version>`. |
+| `factotum use beta` | unlinks the linked formula, then links `factotum-beta`, installing it first if it is missing. |
+| `factotum use stable` | unlinks the linked formula, then links `factotum`, installing it first if it is missing. |
 
 `<version>` is a plain semver such as `0.3.0` or `0.4.0-beta.2`, with no `v`
-prefix. each brew command is printed before it runs, and the commands that go back
-are printed before anything is unlinked. a failed switch relinks the previous
-formula. a target that is already linked changes nothing.
+prefix. a target that is already linked changes nothing. before anything is
+unlinked, the command prints the `brew unlink` and `brew link` commands that go back
+to the previous formula. a failed switch tries to relink the previous formula; if
+that also fails, it prints the `brew link` command to run by hand.
 
 exit codes: 0 on success, 1 when homebrew is missing or a brew step fails, 2 for a
 bad target or extra arguments. a client folder named `use` can no longer be
@@ -190,8 +191,7 @@ upgrades one homebrew formula. it only drives homebrew, and needs `brew` on `PAT
 
 the other channel, pinned `factotum@<version>` formulas are never named;
 switching stays with `factotum use`. the formula you ask for must already be installed:
-if it is not, the command prints `brew install antch57/tap/factotum` (or `factotum-beta`)
-and runs nothing. if `brew upgrade` fails, the message names the formula. an upgrade is an
+if it is not, the command prints `factotum is not installed; install it with: brew install antch57/tap/factotum` (or `factotum-beta`) to stderr and runs nothing. if `brew upgrade` fails, the message names the formula. an upgrade is an
 install, so the outward guard asks for the common forms (see [the outward guard](../concepts/outward-guard.md)).
 
 exit codes: 0 on success, 1 when homebrew is missing, its formula list cannot be read, the
@@ -251,7 +251,7 @@ which writes `state/connectors.json`. you do not run either by hand. see
 | code | meaning |
 |---|---|
 | 0 | success, including a hook that allows or denies the call (a deny is a printed decision, not a failure). |
-| 1 | a client, settings or version error: no such client, an unreadable settings file, an invalid harness, a harness that is not installed or is too old, or a `client` action that failed. |
+| 1 | a client, settings or version error: no such client, an unreadable settings file, an invalid harness, a harness that is not installed or is too old, or a `client`, `setup`, `use` or `upgrade` action that failed. |
 | 2 | a usage error (an unrecognized command line or a missing `--harness` name), or a hook that denied but could not print its decision, in which case the reason goes to stderr. |
 
 when a launch succeeds, `factotum` is replaced by the harness, so the exit code

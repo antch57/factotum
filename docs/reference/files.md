@@ -40,6 +40,11 @@ client.
     deny hook and the `plugins` setting. hook groups left by older factotum
     installs are dropped from it. a client's own file is only read.
 
+    the same file also gets: a `permissions.deny` entry for `Edit` and for
+    `Write` on factotum's settings file (so the lead cannot change it); the
+    `disableAllHooks` key removed; and `permissions.defaultMode` removed when it
+    is `bypassPermissions`. the other `permissions` entries are kept.
+
     the file also sets a status line at the bottom of the screen: `factotum:
     <client>`, then a row with the connectors and their states, read from
     `state/connectors.json` (or `no connectors` when a known client has none; a
