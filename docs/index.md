@@ -34,7 +34,7 @@ one command starts your AI lead agent, set up for the client you are working for
 <section class="fct-sec">
 <div class="fct-tag">02 / plan first</div>
 <h2>the lead plans, the groups build</h2>
-<p class="fct-sub">design, build, review, research, security, docs and triage each get one bounded job. it never pushes, merges or touches outside systems without your yes.</p>
+<p class="fct-sub">design, planner, build, review, research, security, docs and triage each get one bounded job. it never pushes, merges or touches outside systems without your yes.</p>
 <div class="fct-tl">
 <div class="fct-st" style="--i:0"><h3>plan</h3><p>openspec first, before any code.</p></div>
 <div class="fct-st" style="--i:1"><h3>build</h3><p>one task at a time, tests first.</p></div>

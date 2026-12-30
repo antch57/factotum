@@ -51,7 +51,7 @@ claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
 | `--agents` | one agent per role file, built from the built-in, global and client layers, with `models` applied. |
 | `--settings` | the client's `.claude/settings.json` plus the deny hook, the `plugins` setting and a status line with the client and its connectors, written to `state/claude-settings.json`. |
 | `--mcp-config` | the global `.mcp.json` and the client's, when they exist. |
-| `--append-system-prompt` | the lead, the technical style, the personality, then `notes.md` and `threads.md`. |
+| `--append-system-prompt` | the lead, the technical style, the personality, plus the default sub-agent names when the personality has no `## Sub-agent names` section, then `notes.md` and `threads.md`. |
 
 before launching, `claude --version` is checked. a missing `claude` stops with
 `claude was not found on PATH`; an older version stops with `Claude Code <x> is
@@ -61,11 +61,12 @@ continues.
 ### the status line
 
 factotum's status line is the factotum bar. it sits at the bottom of the claude
-code screen in two rows:
+code screen in up to three rows:
 
 ```text
 factotum: acme
 connectors: jira ok · github reauth · db not connected · notes ok +1 more
+plan: plan-role 1/3 · next 1.2 Add the role file
 ```
 
 - **row 1** is `factotum: <client>`. it shows on every launch, unless the status
@@ -82,6 +83,26 @@ connectors: jira ok · github reauth · db not connected · notes ok +1 more
 - **width.** when claude code gives the terminal width in `COLUMNS`, row 2 is
   right-aligned to that width minus 4 columns, if it fits. otherwise, or when the
   width is not known, row 2 starts at the left.
+- **row 3 (plan)** shows the active change's progress and its next task. it is
+  left out when there is no active change, or when its `tasks.md` has no
+  checkboxes. it is never right-aligned.
+  - the active change is the `tasks.md` with the newest modification time among
+    `<workspace>/projects/*/repos/*/openspec/changes/*/tasks.md`, where
+    `<workspace>` is the client's `workspace` setting. a change folder named
+    `archive` is skipped, and so is anything that is not a regular file.
+    touching a `tasks.md` makes its change the active one.
+  - the row reads `plan: <change> <done>/<total> · next <number> <title>`, for
+    example `plan: plan-role 1/3 · next 1.2 Add the role file`. a box is done
+    when it holds `x` or `X`. the number is the first word after the box when it
+    is digits and dots; without one, the row reads `· next <title>`.
+  - when every box is done, the row reads `plan: <change> <done>/<total> · all done`.
+  - the change name keeps letters, digits, `.`, `_` and `-` (any other run becomes
+    one `-`) and is cut to 40 characters. the title drops terminal escape codes
+    and control characters and collapses spaces.
+  - when the width is known, a row longer than the width minus 4 columns is cut
+    so that it is exactly that many columns long, ending with `…`.
+  - there is no setting for this row. `status_line` turns it off with the rest of
+    the bar. the row reads files only; it starts no process and writes nothing.
 
 **where the words come from.** the status line never runs claude code itself.
 the words come from a check that factotum starts in the background:
@@ -112,7 +133,7 @@ minutes at most.
   adds none.
 - a `statusLine` object in your own claude code settings also means factotum adds
   none. when `status_line` is on, factotum prints one `note:` line at launch.
-- `status_line: false` turns off both rows. see [settings](reference/settings.md).
+- `status_line: false` turns off all rows. see [settings](reference/settings.md).
 
 an old `bar` key does nothing. it is ignored with the unknown-key warning, printed
 once.

@@ -61,6 +61,7 @@ start the client and ask the harness to list its connectors. in claude code the
 the JSON, a missing environment variable, or sits in the wrong client's folder.
 
 the status line at the bottom of claude code (its second row) also shows each connector's state.
+the third row shows the active change's plan progress; see [harnesses](../supported-harnesses.md#the-status-line).
 its words come from claude code's own MCP status:
 
 | word in the bar | meaning |

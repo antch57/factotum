@@ -181,8 +181,9 @@ you can run them by hand to test a list; see
 
 two more internal commands serve the status line. claude code runs
 `factotum status-line <client>` every 10 seconds; it prints the status line rows
-from the client's cached connector check and starts a background check when the
-cache is stale. the background check runs `factotum connector-state <client>`,
+from the client's cached connector check, adds a `plan:` row for the newest
+`tasks.md` in the client's workspace when there is one, and starts a background
+check when the cache is stale. the background check runs `factotum connector-state <client>`,
 which writes `state/connectors.json`. you do not run either by hand. see
 [harnesses](../supported-harnesses.md#the-status-line).
 
