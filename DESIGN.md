@@ -6,10 +6,6 @@ own terminal. The lead plans work with OpenSpec and hands each piece to a
 focused sub-agent group (design, planner, build, review, research, security, docs and
 triage), then gives you a short readout.
 
-This file describes the current design. The older tmux dashboard, desktop
-notifier and self-update command are gone; there is no pane layout and no
-background process.
-
 ## Principles
 
 - One command, one terminal. The lead is a normal Claude Code session.

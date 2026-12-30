@@ -37,8 +37,8 @@ client.
 !!! note "claude code"
     `state/claude-settings.json` is the settings file passed to claude code at
     launch. it is the client's `.claude/settings.json` plus factotum's one
-    deny hook and the `plugins` setting. hook groups left by older factotum or
-    agentdeck installs are dropped from it. a client's own file is only read.
+    deny hook and the `plugins` setting. hook groups left by older factotum
+    installs are dropped from it. a client's own file is only read.
 
     the file also sets a status line at the bottom of the screen: `factotum:
     <client>`, then a row with the connectors and their states, read from
