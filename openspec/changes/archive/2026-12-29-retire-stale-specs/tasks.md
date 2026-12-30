@@ -16,7 +16,7 @@
 
 ## 4. Workflow follow-up: archive
 
-- [ ] 4.1 Run `openspec archive retire-stale-specs -y`. Verify: the output says "Retiring" for each of the six specs, and `ls openspec/specs` no longer shows board-layout, group-usage, self-update, open-threads, subagent-pane or release-automation (12 specs remain).
-- [ ] 4.2 In `openspec/specs/docs-site/spec.md`, replace the Purpose wording about "a three-line terminal snippet" with the three numbered landing sections (a delta cannot change Purpose). Verify: `grep -n "snippet" openspec/specs/docs-site/spec.md` finds nothing.
-- [ ] 4.3 Run `openspec validate --specs --strict`, the unit suite and `package.py --check`. Verify: 12 specs pass, 236 tests OK, and metadata is consistent. Commit `chore(openspec): archive retire-stale-specs`.
-- [ ] 4.4 No user docs change, so there is no `docs(...)` commit for user docs: `docs/` and `README.md` are not touched. Verify: `git diff origin/beta --stat -- docs README.md` is empty.
+- [x] 4.1 Run `openspec archive retire-stale-specs -y`. Verify: the output says "Retiring" for each of the six specs, and `ls openspec/specs` no longer shows board-layout, group-usage, self-update, open-threads, subagent-pane or release-automation (12 specs remain).
+- [x] 4.2 In `openspec/specs/docs-site/spec.md`, replace the Purpose wording about "a three-line terminal snippet" with the three numbered landing sections (a delta cannot change Purpose). Verify: `grep -n "snippet" openspec/specs/docs-site/spec.md` finds nothing.
+- [x] 4.3 Run `openspec validate --specs --strict`, the unit suite and `package.py --check`. Verify: 12 specs pass, 236 tests OK, and metadata is consistent. Commit `chore(openspec): archive retire-stale-specs`.
+- [x] 4.4 No user docs change, so there is no `docs(...)` commit for user docs: `docs/` and `README.md` are not touched. Verify: `git diff origin/beta --stat -- docs README.md` is empty.

@@ -6,184 +6,141 @@ How every Factotum setting is set by a CLI flag or a settings-file key, and whic
 
 ## Requirements
 
-### Requirement: Every setting is a flag and a config key
-
-Every user setting in `SETTINGS_SCHEMA` MUST be settable by a CLI flag and by
-a key in an `factotum.settings.json` file, and Factotum MUST NOT read the retired
-user-facing `AGENTDECK_*` variables (`HARNESS`, `PERSONALITY`, `HOME`,
-`WORKSPACES`, `CONFIG`, `NOTIFIER_APP`) as configuration. Internal variables
-are not settings and are not documented.
-
-#### Scenario: A flag overrides every file
-
-- **GIVEN** a global file with `"personality": "default"` and a client profile with `"personality": "calm"`
-- **WHEN** Factotum runs with `--personality terse`
-- **THEN** the effective personality is `terse` and `config` shows its source as `--personality`.
-
-#### Scenario: An old environment variable is ignored with a pointer
-
-- **GIVEN** `AGENTDECK_HARNESS=copilot` is set
-- **WHEN** Factotum starts
-- **THEN** it prints one stderr line naming `--harness` and the `harness` key as the replacement
-- **AND** the environment value has no effect.
-
-#### Scenario: Retired harness and personality variables are not read
-
-- **GIVEN** `AGENTDECK_HARNESS=copilot` and `AGENTDECK_PERSONALITY=terse` are set and no file or flag sets `harness` or `personality`
-- **WHEN** `config <client>` runs
-- **THEN** `harness` and `personality` show their built-in values with source `built-in`.
-
-#### Scenario: Retired notifier variable is not read
-
-- **GIVEN** `AGENTDECK_NOTIFIER_APP=/tmp/env.app` is set and the global file sets `"notifier_app": "/tmp/file.app"`
-- **WHEN** `config <client>` runs
-- **THEN** `notifier_app` is `/tmp/file.app` with the global file as its source.
-
-#### Scenario: Retired location variables are not read
-
-- **GIVEN** `AGENTDECK_HOME`, `AGENTDECK_WORKSPACES` and `AGENTDECK_CONFIG` point at temporary paths and the global file sets `home` and `workspaces` to other paths
-- **WHEN** `config <client>` runs
-- **THEN** `home` and `workspaces` come from the global file and no settings are read from the `AGENTDECK_CONFIG` path.
-
-#### Scenario: Config file comes from the flag
-
-- **GIVEN** a settings file at a temporary path setting `"quiet_minutes": 7`
-- **WHEN** Factotum runs with `--config <that path>` and `config <client>`
-- **THEN** `quiet_minutes` is `7` with that file as its source.
-
-### Requirement: Precedence is flag, directory, profile, global, built-in
-
-Factotum MUST resolve a setting from the first layer that sets it: CLI flag,
-nearest directory settings file, client profile, global file, built-in
-default. Object settings (`models`, `plugins`, `skills`) MUST merge key by key
-in that order.
-
-#### Scenario: Nearest layer wins per key
-
-- **GIVEN** global `models.build` is `sonnet` and the client profile sets `models.review` to `opus`
-- **WHEN** the models are resolved
-- **THEN** build is `sonnet` from the global file and review is `opus` from the profile.
-
-#### Scenario: Repeatable object flag
-
-- **GIVEN** a global file with `models.build` set to `sonnet`
-- **WHEN** Factotum runs with `--model build=opus`
-- **THEN** build resolves to `opus` from `--model` and other roles keep their values.
-
-### Requirement: Boolean and number flags
-
-Boolean settings MUST accept `--x` and `--no-x`, and number settings MUST
-reject non-numeric values with an error naming the key, value and source.
-
-#### Scenario: Negated boolean
-
-- **WHEN** Factotum runs with `--no-autopilot`
-- **THEN** `autopilot` resolves to false from the flag.
-
-#### Scenario: Bad number
-
-- **WHEN** Factotum runs with `--quiet-minutes soon`
-- **THEN** it exits non-zero with `invalid quiet_minutes soon from --quiet-minutes: expected a number`.
-
-### Requirement: Location keys have restricted sources
-
-`home` and `workspaces` MUST be accepted only from a flag or the global file,
-and `workspace` only from a flag or the client profile. When a directory or
-profile file sets a location key it may not set, Factotum MUST ignore that
-value, print one warning to stderr naming the file and the key and saying
-that only the global file or a flag counts there, and MUST continue
-normally. It MUST NOT treat this as an error.
-
-#### Scenario: Local file sets home
-
-- **GIVEN** a global file with no `home` key and a directory settings file containing `"home": "/tmp/x"`
-- **WHEN** an Factotum command that loads settings (for example `config <client>`) runs from that directory
-- **THEN** stderr carries one warning line naming that file and the key `home`, saying it is ignored there and only the global file or a flag counts
-- **AND** the command exits with code 0
-- **AND** the effective `home` is the built-in default, not `/tmp/x`.
-
-#### Scenario: Profile file sets workspaces
-
-- **GIVEN** a client profile settings file containing `"workspaces": "/tmp/y"` and a global file with `"workspaces": "/tmp/g"`
-- **WHEN** `config <client>` runs
-- **THEN** stderr carries one warning line naming the profile file and the key `workspaces`
-- **AND** the command exits with code 0
-- **AND** the effective `workspaces` is `/tmp/g` from the global file.
-
 ### Requirement: Config shows every setting and its source
 
-`factotum.py config <client>` MUST list every schema key, including
-`harness`, `notifier_app`, `home`,
-`workspaces` and `workspace`, with the source of each value (flag name, file
-path, `<client> profile`, `global <path>`, or `built-in`), and `(unset)` for an
-optional value with no value.
+`factotum.py config <client>` MUST print one row per setting: `harness`, `workspaces`, `workspace`, `model`, `status_line`, one `models.<role>` and `plugins.<entry>` row per entry, `blocked_owners` and `guard_allow`. Each row MUST show the key, the value and its source: the client name, `global`, `built-in` or `--harness`. A list setting MUST name every file that adds to it. A client that does not exist MUST stop the command with exit code 1.
 
 #### Scenario: Source is shown for a global value
 
-- **GIVEN** `quiet_minutes` is set only in the global file
-- **WHEN** `config` runs
-- **THEN** the quiet_minutes row names the global file path as its source.
+- **GIVEN** the global file sets `"model": "opus"` and client `acme`'s file does not set `model`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** the `model` row shows `opus` with source `global`.
 
-### Requirement: Flags reach subprocesses
+#### Scenario: Default rows
 
-Active flags MUST be passed to pane commands, the hook command and the
-`{factotum}` prompt placeholder, and the hook-group matcher MUST still match
-the old flag-less hook command.
+- **GIVEN** a client `acme` with no settings files
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it prints rows for `harness`, `workspaces`, `workspace`, `model`, `status_line`, `models.design` through `models.research`, `plugins.*`, `blocked_owners` and `guard_allow`, each with source `built-in`.
 
-#### Scenario: Pane command carries the flag
+#### Scenario: Unknown client
 
-- **WHEN** a dashboard starts with `--personality focused`
-- **THEN** the sub-agents pane command includes `--personality focused`.
+- **GIVEN** no client named `nobody`
+- **WHEN** `factotum.py config nobody` runs
+- **THEN** it exits 1 and stderr says to create it with `factotum client --new nobody`.
 
-#### Scenario: Old hook text still matches
+### Requirement: Two settings files are the only sources
 
-- **GIVEN** a settings file holding the old flag-less AgentDeck hook command
-- **WHEN** hooks are reinstalled
-- **THEN** the old group is replaced rather than duplicated.
+Factotum MUST read settings from exactly two JSON files: the global settings file in the Factotum home folder, and the client settings file in `clients/<client>/` under it. A missing file MUST count as empty. No directory file, profile file, config-path flag or environment variable MUST be read as a setting.
 
-### Requirement: Docs match the schema
+#### Scenario: No files means built-in values
 
-`--help` and the README settings tables MUST list each schema key with its
-flag, config key and default, and a test MUST fail when any of them drifts
-from `SETTINGS_SCHEMA`.
+- **GIVEN** a client `acme` with no global or client settings file
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 0 and every row shows source `built-in`.
 
-#### Scenario: Drift is caught
+#### Scenario: An old environment variable has no effect
 
-- **WHEN** a key is added to the schema without a README row
-- **THEN** the docs-parity test fails naming that key.
+- **GIVEN** a client `acme` with no settings files and `AGENTDECK_HARNESS=copilot` set
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 0 and the `harness` row shows `claude` with source `built-in`.
 
-#### Scenario: Agent instructions name no retired variable
+### Requirement: Nine keys; unknown keys warn once and are ignored
 
-- **WHEN** `CLAUDE.md` and `AGENTS.md` are searched for the retired names (`AGENTDECK_HARNESS`, `AGENTDECK_PERSONALITY`, `AGENTDECK_HOME`, `AGENTDECK_WORKSPACES`, `AGENTDECK_CONFIG`, `AGENTDECK_NOTIFIER_APP`)
-- **THEN** none is found.
+The settings keys MUST be `harness`, `workspaces`, `workspace`, `model`, `models`, `plugins`, `blocked_owners`, `guard_allow` and `status_line`. Any other key in a settings file MUST be ignored with one stderr line `warning: <path>: ignoring unknown key <key>`, printed once per run, and the command MUST go on.
 
-### Requirement: Retired settings are not schema settings
+#### Scenario: An unknown key warns and is ignored
 
-The key `harness_command` MUST NOT be in the settings schema, `--help`, `config` output or the settings docs table. The `harness` key stays a schema setting.
+- **GIVEN** client `acme`'s settings file sets `"autopilot": true`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 0, stdout has no `autopilot` row, and stderr names the file and `autopilot`.
 
-#### Scenario: Retired keys are not listed as settings
+#### Scenario: The warning is printed once
+
+- **GIVEN** client `acme`'s settings file holds an unknown key
+- **WHEN** one command reads that file more than once
+- **THEN** stderr carries the warning line exactly once.
+
+### Requirement: Precedence is client, global, built-in
+
+A setting MUST resolve from the client file, else the global file, else its built-in default. `models` and `plugins` MUST merge entry by entry in that order. `blocked_owners` and `guard_allow` MUST be the union of both files without duplicates, and a single string MUST count as a one-item list.
+
+#### Scenario: The client file wins
+
+- **GIVEN** the global file sets `"model": "opus"` and client `acme`'s file sets `"model": "haiku"`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** the `model` row shows `haiku` with source `acme`.
+
+#### Scenario: Object settings merge per entry
+
+- **GIVEN** the global file sets `models.build` to `opus` and client `acme`'s file sets `models.review` to `opus`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** `models.build` shows `opus` from `global`, `models.review` shows `opus` from `acme`, and `models.docs` shows `haiku` from `built-in`.
+
+#### Scenario: List settings are a union
+
+- **GIVEN** the global file sets `"blocked_owners": "blockedco"` and client `acme`'s file sets `"blocked_owners": ["otherorg"]`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** the `blocked_owners` row lists both `blockedco` and `otherorg`.
+
+### Requirement: Wrong-typed values stop the command with one line
+
+A settings file that is not valid JSON, is not a JSON object, or holds a wrong-typed value MUST stop the command with exit code 1 and one stderr line naming the file and the problem, without a traceback. `models` and `plugins` MUST be objects, `harness`, `workspaces`, `workspace` and `model` strings, `status_line` true or false, `blocked_owners` a string or list of strings, and `guard_allow` entries strings starting `mcp__`.
+
+#### Scenario: Invalid JSON
+
+- **GIVEN** client `acme`'s settings file holds `{not json`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 1, stderr names the file, and stderr has no `Traceback`.
+
+#### Scenario: Wrong-typed status_line
+
+- **GIVEN** client `acme`'s settings file sets `"status_line": "no"`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 1 and stderr has one line ending `status_line must be true or false`.
+
+#### Scenario: guard_allow entry outside the connector tools
+
+- **GIVEN** client `acme`'s settings file sets `"guard_allow": ["Bash"]`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 1 and stderr has one line ending `guard_allow must list connector tools, each starting with mcp__`.
+
+### Requirement: --harness is the only flag
+
+`--harness <name>` MUST be the only settings flag, and it MUST win over both files for `harness`. Every other setting MUST be set in a settings file only. `--harness` without a name MUST print `--harness needs a name` and exit 2.
+
+#### Scenario: The flag wins for harness
 
 - **GIVEN** a client `acme`
-- **WHEN** `factotum.py --help` runs, `factotum.py config acme` runs and the settings table in `docs/settings.md` is read
-- **THEN** `--help` has no `[key harness_command;` line and no `--claude, --copilot` line
-- **AND** `config` has no row whose key is `harness_command`
-- **AND** the table has no row for `harness_command`
-- **AND** all three still list `harness`.
+- **WHEN** `factotum.py --harness claude config acme` runs
+- **THEN** it exits 0 and the `harness` row shows `claude` with source `--harness`.
 
-### Requirement: Retired keys in settings files warn once and are ignored
+#### Scenario: A missing name
 
-A retired key in any settings file MUST print one stderr line per file and key naming it as retired, and MUST have no effect. The command MUST go on. The `hook` and `hook-auto` commands MUST NOT print these lines, so a hook's stderr stays clean.
+- **WHEN** `factotum.py --harness` runs
+- **THEN** it prints `--harness needs a name` to stderr and exits 2.
 
-#### Scenario: A retired key in the global file
+#### Scenario: Another settings flag is not accepted
 
-- **GIVEN** the global settings file sets `"harness_command": "my-ai {prompt}"`
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py --model opus config acme` runs
+- **THEN** it exits non-zero and no `model` value of `opus` is shown.
+
+### Requirement: Workspace keys are read from one file each
+
+`workspaces` MUST be read from the global file only, and `workspace` from the client file only. When the other file sets one of them, Factotum MUST ignore that value, print one stderr line `warning: <path>: ignoring <key>, it is read from the <global|client> file only`, and continue normally with exit code 0. It MUST NOT treat this as an error.
+
+#### Scenario: Client file sets workspaces
+
+- **GIVEN** client `acme`'s settings file sets `"workspaces": "/tmp/x"`
 - **WHEN** `factotum.py config acme` runs
 - **THEN** it exits 0
-- **AND** stderr has exactly one line, which contains `"harness_command"` (with the quotes) and says retired
-- **AND** stdout has no `harness_command` row.
+- **AND** stderr names that file and `workspaces`
+- **AND** the `workspaces` row does not show `/tmp/x`.
 
-#### Scenario: Hooks stay quiet about retired keys
+#### Scenario: Global file sets workspace
 
-- **GIVEN** client `acme`'s profile sets `"harness_command": "my-ai {prompt}"`
-- **WHEN** `factotum.py hook acme` reads a `SessionStart` payload
-- **THEN** it exits 0 and stderr is empty.
+- **GIVEN** the global settings file sets `"workspace": "/tmp/w"` and client `acme` has no settings file
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 0
+- **AND** stderr names the global file and `workspace` and says it is read from the client file only
+- **AND** the `workspace` row shows `<workspaces>/acme` with source `built-in`.

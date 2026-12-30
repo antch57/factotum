@@ -6,56 +6,26 @@ Factotum runs on Claude Code only. This capability covers how the head launches,
 
 ## Requirements
 
-### Requirement: The harness setting names Claude Code
-
-The `harness` setting and its `--harness` flag MUST stay in the settings schema, `--help`, `config` and the settings docs, with default `claude`. `claude` MUST be the only accepted value. Any other value MUST stop the command with `invalid harness <value> from <source>: expected claude` when the setting is resolved: at flag parsing for `--harness`, and when a command reads the setting from a file (`config`, `harness`, the head launch).
-
-#### Scenario: The default is claude
-
-- **GIVEN** a client `acme` and no file or flag that sets `harness`
-- **WHEN** `factotum.py config acme` runs
-- **THEN** it exits 0 and the `harness` row shows `claude` with source `built-in`.
-
-#### Scenario: claude is accepted from a flag
-
-- **GIVEN** a client `acme`
-- **WHEN** `factotum.py --harness claude config acme` runs
-- **THEN** it exits 0 and the `harness` row shows `claude` with source `--harness`.
-
-#### Scenario: Another harness from a flag is refused
-
-- **GIVEN** a client `acme`
-- **WHEN** `factotum.py --harness copilot config acme` runs
-- **THEN** it exits 1
-- **AND** stderr has the line `invalid harness copilot from --harness: expected claude` and no `Traceback`.
-
-#### Scenario: Another harness from a settings file is refused
-
-- **GIVEN** client `acme`'s profile sets `"harness": "copilot"`
-- **WHEN** `factotum.py config acme` runs
-- **THEN** it exits 1
-- **AND** stderr has one line starting `invalid harness copilot from acme profile` and ending `expected claude`.
-
-#### Scenario: The harness command prints the harness
-
-- **GIVEN** a client `acme`
-- **WHEN** `factotum.py harness acme` runs
-- **THEN** it prints `claude` and exits 0.
-
 ### Requirement: The head launches on Claude Code
 
 The head of every client MUST start with the `claude` command. Factotum MUST NOT write Copilot agent files or touch a Copilot home, except to remove its own old hook file (see "The old Copilot hook file is removed").
 
 #### Scenario: The launch command is Claude's
 
-- **GIVEN** a client `acme` with a profile and a prompt file
+- **GIVEN** a client `acme` with a connector file
 - **WHEN** the head command for `acme` is built
 - **THEN** its first word is `claude`
 - **AND** it contains `--agents`, `--settings`, `--mcp-config` and `--append-system-prompt`.
 
+#### Scenario: No connector file, no --mcp-config
+
+- **GIVEN** a client `acme` and no global or client connector file
+- **WHEN** the head command for `acme` is built
+- **THEN** its first word is `claude` and it does not contain `--mcp-config`.
+
 #### Scenario: A retired harness command is not run
 
-- **GIVEN** client `acme`'s profile sets `"harness_command": "my-ai {prompt}"`
+- **GIVEN** client `acme`'s settings file sets `"harness_command": "my-ai {prompt}"`
 - **WHEN** the head command for `acme` is built
 - **THEN** its first word is `claude` and it does not contain `my-ai`.
 
@@ -89,7 +59,7 @@ The head of every client MUST start with the `claude` command. Factotum MUST NOT
 #### Scenario: install.sh removes AgentDeck's Copilot hook file
 
 - **GIVEN** the same AgentDeck hook file under a temporary `COPILOT_HOME`, a temporary `HOME`, and a stub `uname` first on `PATH` that prints `Linux` (so the run stops at the macOS check)
-- **WHEN** `bash install.sh --no-notifier --prefix <temp bin>` runs
+- **WHEN** `bash install.sh --prefix <temp bin>` runs
 - **THEN** the file is gone, whatever the exit code, and stdout names the removed path.
 
 #### Scenario: install.sh --check removes nothing
@@ -109,41 +79,6 @@ The head of every client MUST start with the `claude` command. Factotum MUST NOT
 - **GIVEN** an empty temporary `COPILOT_HOME`
 - **WHEN** `bash uninstall.sh --prefix <temp bin>` runs
 - **THEN** it exits 0 and the `COPILOT_HOME` folder is still empty.
-
-### Requirement: Hook payloads are read in Claude Code's shape
-
-The hook MUST read Claude Code's snake_case payload fields (`hook_event_name`, `tool_name`, `tool_input`, `agent_id`, `agent_type`, `session_id`). It MUST NOT translate Copilot envelopes (`toolCalls`, `toolName`, `toolArgs`) or camelCase top-level keys.
-
-#### Scenario: A Copilot envelope is not translated
-
-- **GIVEN** a client `acme` with an empty event log
-- **WHEN** `factotum.py hook acme` reads `{"hookEventName": "preToolUse", "toolName": "bash", "toolArgs": "{\"command\": \"pytest\"}", "sessionId": "s1"}`
-- **THEN** it exits 0 and prints nothing
-- **AND** the event log is still empty.
-
-### Requirement: Sub-agent identity comes only from Claude's agent ids
-
-A sub-agent MUST be identified only by the `agent_id` in the payload, or by an agent id nested in a tool response (such as the `Agent` tool's `agentId`). Factotum MUST NOT derive an agent from a session id or synthesize a `copilot-N` id. A `SubagentStart` or `SubagentStop` with no agent id MUST be ignored.
-
-#### Scenario: An identifier-less start is ignored
-
-- **GIVEN** a client `acme` with one `launch` event in its log
-- **WHEN** `factotum.py hook acme` reads a `SubagentStart` payload with `hook_event_name`, `session_id` and `agent_type` `build` but no agent id anywhere in it
-- **THEN** it prints nothing
-- **AND** the event log still holds only the `launch` event.
-
-#### Scenario: An identifier-less stop is ignored
-
-- **GIVEN** a client `acme` whose only running sub-agent is `x1` (its `SubagentStart` with `agent_id` `x1` was handled)
-- **WHEN** `factotum.py hook acme` reads a `SubagentStop` payload with `hook_event_name`, `session_id` and a `last_assistant_message`, but no agent id anywhere in it
-- **THEN** it prints nothing
-- **AND** no `stop` event is appended, and `x1`'s row is still running.
-
-#### Scenario: A nested agent id in the Agent tool response is still read
-
-- **GIVEN** a client `acme` whose head launched `subagent: delta / repo: api / change: c / task 1: a`
-- **WHEN** `factotum.py hook acme` reads the head's `PostToolUse` for `Agent`, with no top-level `agent_id` and a `tool_response` holding `{"agentId": "x1"}`
-- **THEN** a `bind` event with `agent` `x1` and an empty `parent` is appended.
 
 ### Requirement: Plugins resolve from Claude's plugin folder
 
@@ -196,7 +131,7 @@ The package version MUST live in a root `VERSION` file: one line, `MAJOR.MINOR.P
 
 #### Scenario: The release tooling uses the three version files
 
-- **WHEN** the version-file lists of `scripts/package.py` and `scripts/release_version.py` and the `git add` line of `scripts/release_branch.sh` are read
+- **WHEN** the version-file lists of `scripts/package.py` and `scripts/release_version.py` are read
 - **THEN** each names `VERSION`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, and none names a root `plugin.json` or `.github/plugin/marketplace.json`
 - **AND** `python3 scripts/package.py --check` exits 0.
 
@@ -216,3 +151,39 @@ The package version MUST live in a root `VERSION` file: one line, `MAJOR.MINOR.P
 
 - **WHEN** `scripts/package.py` builds the release archives
 - **THEN** both the tarball and the zip contain `factotum-<version>/VERSION`.
+
+### Requirement: The harness setting accepts only claude
+
+The `harness` setting and its `--harness` flag MUST stay in `--help`, `config` and the settings docs, with default `claude`. `claude` MUST be the only accepted value. Any other value MUST stop the command with `invalid harness <value> from <source>: expected claude` when the setting is resolved (`config` and the head launch), where the source is `--harness`, `global` or the client name. There MUST be no `harness` command.
+
+#### Scenario: The default is claude
+
+- **GIVEN** a client `acme` and no file or flag that sets `harness`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 0 and the `harness` row shows `claude` with source `built-in`.
+
+#### Scenario: claude is accepted from a flag
+
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py --harness claude config acme` runs
+- **THEN** it exits 0 and the `harness` row shows `claude` with source `--harness`.
+
+#### Scenario: Another harness from a flag is refused
+
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py --harness copilot config acme` runs
+- **THEN** it exits 1
+- **AND** stderr has the line `invalid harness copilot from --harness: expected claude` and no `Traceback`.
+
+#### Scenario: Another harness from a settings file is refused
+
+- **GIVEN** client `acme`'s settings file sets `"harness": "copilot"`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 1
+- **AND** stderr has the line `invalid harness copilot from acme: expected claude`.
+
+#### Scenario: There is no harness command
+
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py harness acme` runs
+- **THEN** it prints the usage line to stderr and exits 2.

@@ -6,125 +6,93 @@ How Factotum generates the hooks and permission rules in a client's Claude Code 
 
 ## Requirements
 
-### Requirement: Generated Claude hooks use Claude Code's format
+### Requirement: Generated settings load in Claude Code
 
-`profile_hooks(client)` MUST return the Factotum hooks in Claude Code's nested format: each event maps to a list of matcher groups, each group has a `hooks` array of `{"type": "command", "command": ..., "timeout": 10}` entries, and no entry uses `timeoutSec` or carries `command` at the group level. The command MUST be `python3 <factotum_command()> hook <client>`, where `factotum_command()` is the shell-quoted script path followed by the active settings flags.
+A launch settings file produced by Factotum MUST load in the real Claude Code CLI (the minimum version Factotum checks) without a settings error.
 
-#### Scenario: All six events are nested
+#### Scenario: Manual check with the claude CLI
+
+- **GIVEN** a launch settings file generated for a scratch client
+- **WHEN** `claude --settings <file> -p "reply with ok"` is run
+- **THEN** the output contains no settings validation error (such as "Hook matcher 'hooks' must be an array of hook entries" or a "settings did not load" notice).
+
+### Requirement: The launch settings file is rebuilt at every launch
+
+At every head launch Factotum MUST write `clients/<client>/state/claude-settings.json` from the client's `.claude/settings.json` (an empty object when missing). It MUST keep every user hook group, drop every group that runs `factotum.py` or `agentdeck.py` `hook`, then add its guard group once. It MUST drop `disableAllHooks`. The stored client file MUST NOT be rewritten.
+
+#### Scenario: User hooks kept, Factotum hook added once
+
+- **GIVEN** client `acme`'s `.claude/settings.json` has a user `PreToolUse` group with matcher `Bash`, a user `Stop` hook, and an old group running `python3 /old/agentdeck.py hook acme`
+- **WHEN** the head command for `acme` is built twice
+- **THEN** the launch settings' `PreToolUse` is the user group followed by one Factotum guard group, `Stop` is unchanged, and the output contains no `/old/agentdeck.py`
+- **AND** the client's `.claude/settings.json` is unchanged.
+
+#### Scenario: Hooks cannot be switched off
+
+- **GIVEN** client `acme`'s `.claude/settings.json` sets `"disableAllHooks": true`
+- **WHEN** the head command for `acme` is built
+- **THEN** the launch settings file has no `disableAllHooks` key.
+
+### Requirement: Launch settings deny edits to Factotum's settings files
+
+The launch settings MUST add `Edit(...)` and `Write(...)` deny rules for every Factotum settings file under the Factotum home folder, keep the user's other deny rules, and remove `defaultMode` when it is `bypassPermissions`.
+
+#### Scenario: Deny rules added once
+
+- **GIVEN** client `acme`'s `.claude/settings.json` has `permissions.deny` of `["Bash(rm *)"]` and `defaultMode` `bypassPermissions`
+- **WHEN** the head command for `acme` is built twice
+- **THEN** `permissions.deny` is `Bash(rm *)` followed by one `Edit(/<factotum home>/**/<settings file>)` rule and one matching `Write(...)` rule
+- **AND** `permissions` has no `defaultMode`.
+
+### Requirement: The launch settings file is private
+
+The launch settings file MUST be written with mode 0600 in a `state` folder with mode 0700.
+
+#### Scenario: File and folder modes
 
 - **GIVEN** a client `acme`
-- **WHEN** `profile_hooks("acme")` is called
-- **THEN** it has the keys `PreToolUse`, `PostToolUse`, `SubagentStart`, `SubagentStop`, `SessionStart` and `UserPromptSubmit`
-- **AND** every group in every event has a `hooks` list whose entries have `type` `command`, the command `python3 <factotum_command()> hook acme` and `timeout` 10
-- **AND** no group or entry contains `timeoutSec`, and no group contains `command`.
+- **WHEN** the head command for `acme` is built
+- **THEN** `clients/acme/state/claude-settings.json` has mode 0600 and `clients/acme/state` has mode 0700.
 
-#### Scenario: Matchers are kept on the group
+### Requirement: Malformed Claude settings stop the launch with one line
 
-- **GIVEN** a client `acme`
-- **WHEN** `profile_hooks("acme")` is called
-- **THEN** the `PreToolUse` group has `matcher` `.*`
-- **AND** the `PostToolUse` group has `matcher` `Agent|Task`
-- **AND** the groups of the other four events have no `matcher`.
+When the client's `.claude/settings.json` is not valid JSON, is not an object, has `hooks` that do not map each event to a list, or has `permissions` that is not an object with a `deny` list, the launch MUST stop with exit code 1 and one stderr line naming the file, without a traceback.
 
-#### Scenario: The hook command carries the active flags
+#### Scenario: Wrong-typed hooks
 
-- **GIVEN** settings flags `--style conventional --personality "two words"` are active
-- **WHEN** `profile_hooks("acme")` is called
-- **THEN** the command is `python3 <factotum.py> --personality 'two words' --style conventional hook acme`, each word shell-quoted, in schema order.
+- **GIVEN** client `acme`'s `.claude/settings.json` sets `"hooks": []`, and a stub `claude` first on `PATH` that reports a supported version
+- **WHEN** `factotum.py acme` runs
+- **THEN** it exits 1, stderr has one line naming the file and saying hooks must map each event to a list, and stderr has no `Traceback`.
 
-#### Scenario: A new Claude profile stores no Factotum paths
+### Requirement: Launch settings carry one Factotum guard hook
 
-- **GIVEN** client `foobar` has no profile
-- **WHEN** `init_client("foobar")` runs
-- **THEN** `clients/foobar/.claude/settings.json` has no `hooks` key and does not contain `factotum.py`.
+The launch settings file MUST hold Factotum's guard as exactly one `PreToolUse` group in Claude Code's nested format: `{"matcher": "*", "hooks": [{"type": "command", "command": "python3 <factotum script> hook <client>", "timeout": 5, "onFailure": "block"}]}`, with the script path shell-quoted. Factotum MUST add no hook for any other event.
 
-### Requirement: New Claude profiles omit Write permission rules
+#### Scenario: One guard group
 
-`init_client()` MUST NOT emit `Write(...)` permission rules for new Claude profiles, and MUST keep the matching `Edit(...)` rules.
+- **GIVEN** a client `acme` with no `.claude/settings.json`
+- **WHEN** the head command for `acme` is built
+- **THEN** the launch settings file's `hooks` has only the key `PreToolUse`, holding one group with matcher `*`
+- **AND** that group's single entry has `type` `command`, a command ending `hook acme`, `timeout` 5 and `onFailure` `block`.
 
-#### Scenario: Only Edit rules for worktrees and openspec
+### Requirement: The guard hook path survives a Homebrew upgrade
 
-- **GIVEN** client `foobar` has no profile
-- **WHEN** `init_client("foobar")` runs
-- **THEN** no entry in `permissions.allow` starts with `Write(`
-- **AND** `permissions.allow` contains `Edit(<workspace>/projects/*/worktrees/**)` and `Edit(<workspace>/projects/*/repos/*/openspec/**)`.
-
-### Requirement: Factotum hooks and command rule are regenerated at every Claude launch
-
-`launch_settings(client)` MUST build the settings file passed with `--settings` from the client's `.claude/settings.json` (or an empty object when it is missing), drop every hook group whose command runs `factotum.py ... hook` and every `Bash(python3 <...>factotum.py *)` rule, then append `profile_hooks(client)` per event and `Bash(python3 <factotum_script()> *)`. Every other hook group, rule and key MUST be kept. The stored client file is not rewritten.
-
-#### Scenario: Stale Factotum hooks and rule are replaced and others kept
-
-- **GIVEN** a client settings file whose `PreToolUse` holds an Factotum group naming `/old/worktree/factotum.py` and a user group `{"matcher": "Bash", ...}`, a user `Stop` hook, and `permissions.allow` of `Bash(python3 /old/worktree/factotum.py *)` and `Bash(make *)`
-- **WHEN** `launch_settings("acme")` runs
-- **THEN** the output contains no `/old/worktree`
-- **AND** `PreToolUse` is the user group followed by `profile_hooks("acme")["PreToolUse"]`, and `Stop` is unchanged
-- **AND** `permissions.allow` is `Bash(make *)` followed by `Bash(python3 <factotum_script()> *)`.
-
-#### Scenario: Hooks exist without stored settings
-
-- **GIVEN** a client with no `.claude/settings.json`
-- **WHEN** `launch_settings("acme")` runs
-- **THEN** its `hooks` equal `profile_hooks("acme")`.
-
-#### Scenario: Launch is idempotent
-
-- **GIVEN** a client settings file equal to a previous `launch_settings` output
-- **WHEN** `launch_settings("acme")` runs again
-- **THEN** the output is unchanged, with one Factotum group per event.
-
-### Requirement: Fresh and restart launch when nothing is running
-
-`factotum <client> fresh` and `factotum <client> restart` MUST go on to start the client's session when no Factotum tmux session or server exists.
-
-#### Scenario: Fresh with no session
-
-- **GIVEN** a client profile and workspace, and a stub `tmux` first on `PATH` that exits 1 for `has-session` and `kill-session` and 0 otherwise, logging every call
-- **WHEN** `bin/factotum <client> fresh` runs with `TMUX` unset
-- **THEN** it exits 0
-- **AND** the stub log contains a `new-session` call and a `launch-head <client> ... --fresh` start command.
-
-#### Scenario: Restart with no session
-
-- **GIVEN** the same stub `tmux`
-- **WHEN** `bin/factotum <client> restart` runs
-- **THEN** it exits 0 and the stub log contains a `new-session` call without `--fresh`.
-
-### Requirement: Generated paths survive a Homebrew upgrade
-
-When Factotum runs from a versioned Homebrew path `<prefix>/Cellar/factotum/<version>/<rest>` and `<prefix>/opt/factotum/<rest>` resolves to the same file, every script path Factotum writes into launch settings, permissions and prompts MUST use the `opt` path. Launch-time files are rewritten at every launch, so none keeps a stale versioned path. Otherwise the resolved path MUST be used unchanged.
+When Factotum runs from a versioned Homebrew path `<prefix>/Cellar/<formula>/<version>/<rest>`, for any formula (such as `factotum` or `factotum-beta`), and `<prefix>/opt/<formula>/<rest>` resolves to the same file, every script path Factotum writes into the launch settings and prompts MUST use the `opt` path. Otherwise the resolved path MUST be used unchanged. The launch settings file is rewritten at every launch, so none keeps a stale versioned path.
 
 #### Scenario: Cellar path maps to opt
 
 - **GIVEN** a temp prefix with `Cellar/factotum/9.9.9/libexec/factotum.py` and `opt/factotum` symlinked to `../Cellar/factotum/9.9.9`
-- **WHEN** `factotum_script(<the Cellar path>)` is called
-- **THEN** it returns `<prefix>/opt/factotum/libexec/factotum.py`.
+- **WHEN** the stable script path for that Cellar path is computed
+- **THEN** it is `<prefix>/opt/factotum/libexec/factotum.py`.
+
+#### Scenario: The beta formula maps too
+
+- **GIVEN** a temp prefix with `Cellar/factotum-beta/9.9.9/libexec/factotum.py` and `opt/factotum-beta` symlinked to `../Cellar/factotum-beta/9.9.9`
+- **WHEN** the stable script path for that Cellar path is computed
+- **THEN** it is `<prefix>/opt/factotum-beta/libexec/factotum.py`.
 
 #### Scenario: Non-Homebrew path unchanged
 
 - **GIVEN** a checkout path such as `<tmp>/factotum/factotum.py`, or a Cellar path with no matching `opt` link
-- **WHEN** `factotum_script(path)` is called
-- **THEN** it returns the resolved input path.
-
-#### Scenario: Hooks, permission and prompts use the stable path
-
-- **GIVEN** `factotum_script()` returns a stable path different from the resolved script path (patched in the test)
-- **WHEN** `profile_hooks()`, `launch_settings()`, `role_prompt()`, `agents_json()` and `ledger_context()` are produced
-- **THEN** every command and the `Bash(python3 <path> *)` rule contain the stable path
-- **AND** none contains the resolved Cellar path.
-
-#### Scenario: Factotum self-edit detection sees both roots
-
-- **GIVEN** the same patched stable path
-- **WHEN** `edits_factotum("Bash", {"command": "python3 <stable path> board acme"})` and `edits_factotum("Edit", {"file_path": "<stable root>/factotum.py"})` are evaluated
-- **THEN** the first is False and the second is True.
-
-### Requirement: Generated settings load in Claude Code
-
-A settings file produced by `launch_settings()` MUST load in the real Claude Code CLI without a settings error.
-
-#### Scenario: Manual check with the claude CLI
-
-- **GIVEN** a settings file generated by `launch_settings()` for a scratch client created by `init_client()`
-- **WHEN** `claude --settings <file> -p "reply with ok"` is run
-- **THEN** the output contains no settings validation error (such as "Hook matcher 'hooks' must be an array of hook entries" or a "settings did not load" notice).
+- **WHEN** the stable script path is computed
+- **THEN** it is the resolved input path.
