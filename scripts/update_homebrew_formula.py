@@ -34,19 +34,23 @@ def formula_version(text: str) -> str:
     return match.group(1)
 
 
-def formula_targets(version: str, beta_version: str | None = None) -> list[str]:
+def formula_targets(version: str, beta_version: str | None = None, stable_version: str | None = None) -> list[str]:
     """Formula files a release version updates.
 
     A beta updates only the beta formula. A stable release updates the stable formula, and the
     beta formula too unless it already holds a newer version (a hotfix must not roll it back).
+    A stable release never selects the stable formula when it already holds a newer version.
     """
     if not SEMVER.fullmatch(version):
         raise ValueError(f"invalid semantic version: {version}")
     if "-beta." in version:
         return ["factotum-beta.rb"]
+    targets = ["factotum.rb", "factotum-beta.rb"]
     if beta_version is not None and not version_newer(version, beta_version):
-        return ["factotum.rb"]
-    return ["factotum.rb", "factotum-beta.rb"]
+        targets.remove("factotum-beta.rb")
+    if stable_version is not None and version_newer(stable_version, version):
+        targets.remove("factotum.rb")
+    return targets
 
 
 def update_formula_text(text: str, version: str, sha256: str, repository: str) -> str:
@@ -107,6 +111,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--targets", metavar="VERSION", help="print the formula files to update for VERSION")
     parser.add_argument("--beta-formula", type=Path, help="with --targets: the tap's beta formula, if it exists")
+    parser.add_argument("--stable-formula", type=Path, help="with --targets: the tap's stable formula, if it exists")
     parser.add_argument("--formula", type=Path)
     parser.add_argument("--version")
     parser.add_argument("--sha256")
@@ -136,11 +141,21 @@ def main() -> int:
         try:
             beta = args.beta_formula
             beta_version = formula_version(beta.read_text()) if beta is not None and beta.is_file() else None
-            targets = formula_targets(args.targets, beta_version)
+            stable = args.stable_formula
+            stable_version = formula_version(stable.read_text()) if stable is not None and stable.is_file() else None
+            targets = formula_targets(args.targets, beta_version, stable_version)
+            if "-beta." in args.targets and beta_version is not None and version_newer(beta_version, args.targets):
+                targets = []
+            held = {"factotum.rb": stable_version, "factotum-beta.rb": beta_version}
+            channel = "factotum-beta.rb" if "-beta." in args.targets else "factotum.rb"
+            if channel not in targets and held[channel] is not None and version_newer(held[channel], args.targets):
+                print(f"{channel} already holds {held[channel]}, newer than {args.targets}; not selecting it",
+                      file=sys.stderr)
             if beta is not None and not beta.is_file() and "factotum.rb" in targets:
                 targets.remove("factotum-beta.rb")
                 print(f"{beta} is missing; skipping factotum-beta.rb", file=sys.stderr)
-            print("\n".join(targets))
+            if targets:
+                print("\n".join(targets))
         except ValueError as error:
             parser.error(str(error))
         return 0

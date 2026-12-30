@@ -295,6 +295,29 @@ class PackageTest(unittest.TestCase):
                                           capture_output=True, text=True)
             self.assertEqual(beta_missing.stdout, "factotum-beta.rb\n")
 
+    def test_homebrew_targets_never_move_a_formula_back(self):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        rows = (
+            ("0.2.0", "0.2.1", "0.2.1", "", "factotum.rb", "0.2.1"),
+            ("0.3.0-beta.1", "0.2.1", "0.3.0-beta.2", "", "factotum-beta.rb", "0.3.0-beta.2"),
+            ("0.2.1", "0.2.1", "0.2.1-beta.3", "factotum.rb\nfactotum-beta.rb\n", None, None),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            for version, stable_version, beta_version, stdout, dropped, newer in rows:
+                for name, held in (("factotum.rb", stable_version), ("factotum-beta.rb", beta_version)):
+                    (Path(tmp) / name).write_text(update_homebrew_formula.update_formula_text(
+                        FORMULA, held, "a" * 64, "acme/factotum"))
+                with self.subTest(version=version):
+                    result = subprocess.run([sys.executable, str(script), "--targets", version,
+                                             "--beta-formula", str(Path(tmp) / "factotum-beta.rb"),
+                                             "--stable-formula", str(Path(tmp) / "factotum.rb")],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, stdout)
+                    if dropped:
+                        self.assertIn(dropped, result.stderr)
+                        self.assertIn(newer, result.stderr)
+
     def test_formula_update_fails_on_a_missing_formula(self):
         script = ROOT / "scripts" / "update_homebrew_formula.py"
         with tempfile.TemporaryDirectory() as tmp:
