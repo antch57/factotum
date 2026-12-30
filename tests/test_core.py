@@ -214,6 +214,13 @@ class AgentsJsonTests(CoreTestCase):
         self.assertEqual(sorted(self.agents()),
                          ["build", "design", "docs", "research", "review", "security", "triage"])
 
+    def test_roles_plan_and_run_the_pre_push_security_review(self):
+        prompts = {role: " ".join(agent["prompt"].split()) for role, agent in self.agents().items()}
+        self.assertIn("run review and security review in parallel", prompts["design"])
+        self.assertIn("Every change before its push", prompts["security"])
+        self.assertIn("Critical, Important or Minor", prompts["security"])
+        self.assertIn("alongside the `security` group", prompts["review"])
+
     def test_docs_role_table_matches_the_roles(self):
         spec = importlib.util.spec_from_file_location("factotum_docs_table", SCRIPT)
         module = importlib.util.module_from_spec(spec)

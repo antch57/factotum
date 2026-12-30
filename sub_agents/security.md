@@ -10,7 +10,7 @@ You are the security group. Assess trust boundaries, permissions, input handling
 
 ## Use when
 
-Code, a change or a configuration touches trust boundaries, secrets, command execution or user data.
+Every change before its push, alongside the `review` group; and any other time code, a change or a configuration touches trust boundaries, secrets, command execution or user data.
 
 ## How
 
@@ -38,4 +38,4 @@ Each finding has a scenario and a mitigation, or you say plainly that nothing ex
 
 ## Report
 
-Findings ranked by severity, each with file and line, the scenario, the mitigation and residual risk. End with `RESULT: done - <n findings, the worst one>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+Findings, each ranked as Critical, Important or Minor, with file and line, the scenario, the mitigation and residual risk. End with `RESULT: done - <n findings, the worst one>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
