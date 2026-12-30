@@ -1179,13 +1179,13 @@ class LaunchTests(CoreTestCase):
         self.assertEqual(data["statusLine"]["type"], "command")
         self.assertEqual(data["statusLine"]["refreshInterval"], 10)
         done = self.run_status(data, '{"model": {"display_name": "Opus"}}')
-        self.assertEqual((done.stdout, done.returncode), ("factotum: acme\n", 0))
+        self.assertEqual((done.stdout, done.returncode), ("factotum: acme\nno connectors\n", 0))
 
     def test_each_client_sees_its_own_name(self):
         for name in ("acme", "beta-2.dev"):
             self.make_client(name)
             data, _, _ = self.launch_settings(name)
-            self.assertEqual(self.run_status(data).stdout, "factotum: %s\n" % name)
+            self.assertEqual(self.run_status(data).stdout, "factotum: %s\nno connectors\n" % name)
 
     def test_status_line_command_needs_nothing_from_factotum(self):
         self.make_client("acme")
@@ -1199,7 +1199,7 @@ class LaunchTests(CoreTestCase):
     def test_unreadable_user_settings_do_not_stop_the_launch(self):
         self.make_client("acme")
         data, _, _ = self.launch_settings(user="not json")
-        self.assertEqual(self.run_status(data).stdout, "factotum: acme\n")
+        self.assertEqual(self.run_status(data).stdout, "factotum: acme\nno connectors\n")
 
     def test_client_status_line_wins_quietly(self):
         self.make_client("acme")
@@ -1313,7 +1313,7 @@ class LaunchTests(CoreTestCase):
         self.make_client("acme", {"visuals": False})
         data, _, _ = self.launch_settings()
         env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
-        self.assertEqual(self.run_status(data, env=env).stdout, "factotum: acme\n")
+        self.assertEqual(self.run_status(data, env=env).stdout, "factotum: acme\nno connectors\n")
 
     def test_user_status_line_is_not_overridden(self):
         self.make_client("acme")
@@ -1325,7 +1325,7 @@ class LaunchTests(CoreTestCase):
             with self.subTest(value=value):
                 self.make_client("acme")
                 data, err, _ = self.launch_settings(user={"statusLine": value})
-                self.assertEqual(self.run_status(data).stdout, "factotum: acme\n")
+                self.assertEqual(self.run_status(data).stdout, "factotum: acme\nno connectors\n")
                 self.assertEqual(err, "")
 
     def test_empty_client_status_line_does_not_hide_ours(self):
@@ -1333,7 +1333,7 @@ class LaunchTests(CoreTestCase):
             with self.subTest(value=value):
                 self.make_client("acme")
                 data, _, _ = self.launch_settings(claude={"statusLine": value})
-                self.assertEqual(self.run_status(data).stdout, "factotum: acme\n")
+                self.assertEqual(self.run_status(data).stdout, "factotum: acme\nno connectors\n")
 
     def test_stepping_aside_prints_one_note(self):
         self.make_client("acme")
@@ -1362,7 +1362,7 @@ class LaunchTests(CoreTestCase):
         self.make_client("acme", {"status_line": True})
         self.write_global({"status_line": False})
         data, _, _ = self.launch_settings()
-        self.assertEqual(self.run_status(data).stdout, "factotum: acme\n")
+        self.assertEqual(self.run_status(data).stdout, "factotum: acme\nno connectors\n")
 
     def test_status_line_off_keeps_the_clients_own(self):
         self.make_client("acme", {"status_line": False})
@@ -1671,7 +1671,7 @@ for line in sys.stdin:
                 else:
                     self.assertEqual(row, want)
         self.assertEqual(module.plan_progress("- [x] 1.1 A\n- [ ] 1.2 B\n"), (1, 2, "1.2", "B"))
-        self.assertEqual(module.bar_lines("acme", [], {}, None), "factotum: acme")
+        self.assertEqual(module.bar_lines("acme", [], {}, None), "factotum: acme\nno connectors")
         self.assertEqual(
             module.bar_lines("acme", ["jira"], {"jira": "ok"}, None, ("c", "- [ ] 1 Go\n")),
             "factotum: acme\nconnectors: jira ok\nplan: c 0/1 · next 1 Go",
@@ -1720,7 +1720,7 @@ for line in sys.stdin:
             put("old-one", "- [ ] 1 Old\n", age=100)
             put("archive", "- [ ] 1 Archived\n")
             put("plan-role", tasks, age=10)
-            self.assertEqual(run(), (0, "factotum: acme\nplan: plan-role 1/3 · next 1.2 Add the role file\n", 0))
+            self.assertEqual(run(), (0, "factotum: acme\nno connectors\nplan: plan-role 1/3 · next 1.2 Add the role file\n", 0))
         with self.subTest("jira makes the plan row third"):
             self.mcp(client, {"jira": {"url": "https://x"}})
             (client / "state").mkdir(exist_ok=True)
@@ -1734,23 +1734,23 @@ for line in sys.stdin:
             path = put("plan-role", tasks)
             path.chmod(0)
             try:
-                self.assertEqual(run(), (0, "factotum: acme\n", 0))
+                self.assertEqual(run(), (0, "factotum: acme\nno connectors\n", 0))
             finally:
                 path.chmod(0o644)
         with self.subTest("invalid settings keep the first row"):
             settings.write_text("{not json")
-            self.assertEqual(run(), (0, "factotum: acme\n", 0))
+            self.assertEqual(run(), (0, "factotum: acme\nno connectors\n", 0))
         with self.subTest("only archive means no row"):
             settings.write_text(json.dumps({"workspace": str(work)}))
             shutil.rmtree(work / "projects")
             put("archive", "- [ ] 1 Archived\n")
-            self.assertEqual(run(), (0, "factotum: acme\n", 0))
+            self.assertEqual(run(), (0, "factotum: acme\nno connectors\n", 0))
 
     def test_status_line_chooses_themed_or_plain_look(self):
         self.make_client("acme")
         module = self.load()
-        plain = "factotum: acme\n"
-        themed = "\x1b[1;38;2;255;255;255;48;2;109;40;217m factotum \x1b[0m \x1b[1;38;2;196;181;253macme\x1b[0m\n"
+        plain = "factotum: acme\nno connectors\n"
+        themed = "\x1b[1;38;2;255;255;255;48;2;109;40;217m factotum \x1b[0m \x1b[1;38;2;196;181;253macme\x1b[0m\n" + "\x1b[38;2;169;159;201mno connectors\x1b[0m\n"
 
         def run(no_color=None):
             out = io.StringIO()
@@ -1785,6 +1785,55 @@ for line in sys.stdin:
             self.write_client("acme", {})
             with mock.patch.object(module, "themed_rows", side_effect=RuntimeError("boom")):
                 self.assertEqual(run(), plain)
+
+    def test_status_line_shows_no_connectors_only_for_a_known_client(self):
+        client = self.make_client("acme")
+        module = self.load()
+        badge = "\x1b[1;38;2;255;255;255;48;2;109;40;217m factotum \x1b[0m \x1b[1;38;2;196;181;253m%s\x1b[0m\n"
+        muted = "\x1b[38;2;169;159;201mno connectors\x1b[0m\n"
+
+        def run(name, plain=True, failing=False):
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                    mock.patch.object(module.subprocess, "Popen"), contextlib.redirect_stdout(out):
+                os.environ.pop("NO_COLOR", None)
+                if plain:
+                    os.environ["NO_COLOR"] = "1"
+                if failing:
+                    with mock.patch.object(module, "bar_names", side_effect=OSError):
+                        module.main(["status-line", name])
+                else:
+                    module.main(["status-line", name])
+            return out.getvalue()
+
+        row = "factotum: acme\nno connectors\n"
+        with self.subTest("invalid name"):
+            self.assertEqual(run("bad name"), "factotum: bad name\n")
+        with self.subTest("no client folder"):
+            self.assertEqual(run("ghost"), "factotum: ghost\n")
+        with self.subTest("bar_names fails, plain"):
+            self.assertEqual(run("acme", failing=True), "factotum: acme\n")
+        with self.subTest("bar_names fails, themed"):
+            self.assertEqual(run("acme", plain=False, failing=True), badge % "acme")
+        with self.subTest("no connector file"):
+            self.assertEqual(run("acme"), row)
+        with self.subTest("an empty connector file"):
+            self.mcp(client, "")
+            self.assertEqual(run("acme"), row)
+        with self.subTest("a file with no servers"):
+            self.mcp(client, {})
+            self.assertEqual(run("acme"), row)
+        with self.subTest("broken connector file"):
+            self.mcp(client, "{not json")
+            self.assertEqual(run("acme"), row)
+        with self.subTest("themed without connectors"):
+            self.assertEqual(run("acme", plain=False), badge % "acme" + muted)
+        with self.subTest("a global connector"):
+            (client / (".mcp" + ".json")).unlink()
+            self.mcp(client.parents[1], {"jira": {"url": "https://x"}})
+            out = run("acme")
+            self.assertIn("connectors: jira", out)
+            self.assertNotIn("no connectors", out)
 
     def test_status_line_reads_the_cache_and_refreshes_when_stale(self):
         client = self.make_client("acme")
@@ -1831,7 +1880,7 @@ for line in sys.stdin:
             with mock.patch.dict(os.environ, {"HOME": str(self.home), "NO_COLOR": "1"}), \
                     mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
                 module.main(["status-line", "acme"])
-            self.assertEqual((out.getvalue(), popen.call_count), ("factotum: acme\n", 0))
+            self.assertEqual((out.getvalue(), popen.call_count), ("factotum: acme\nno connectors\n", 0))
 
     def test_one_check_at_a_time(self):
         client = self.make_client("acme")

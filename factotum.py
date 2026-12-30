@@ -796,12 +796,12 @@ def read_states(client):
 
 def status_line(client):
     """Print the status line rows from the cache, then start a detached check when it is stale; never raise."""
-    names = []
+    names = None
     if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir():
         try:
             names = bar_names(client)
         except Exception:
-            names = []
+            names = None
     states, checked = {}, None
     try:
         states, checked = read_states(client) if names else ({}, None)
