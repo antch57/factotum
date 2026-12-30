@@ -36,7 +36,7 @@ The last commit of the change. Every doc found by `git grep -n -i "factotum use\
 
 ## 4. Verify
 
-- [ ] 4.1 Check the branch: `make check` passes in a git checkout; `openspec validate upgrade-command --strict` passes; `git log beta..HEAD --format=%s` shows exactly the three commit titles above, each ending with the harness's co-author trailer.
+- [x] 4.1 Check the branch: `make check` passes in a git checkout; `openspec validate upgrade-command --strict` passes; `git log beta..HEAD --format=%s` shows exactly the three commit titles above, each ending with the harness's co-author trailer. (Verified before PR #82: make check green at 326 tests, openspec validate clean, both reviews clear; the branch-log check cannot be reproduced after the squash merge.)
 
 ## Workflow follow-up
 
