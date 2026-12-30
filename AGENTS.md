@@ -26,7 +26,7 @@ Patterns specific to this repo. `CLAUDE.md` is a symlink to this file. Details l
 ## Tests
 
 - Tests first, and keep them lean: one per behavior (rule in `sub_agents/build.md`).
-- Run `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check`.
+- Run `make check` (it runs `python3 -m unittest discover -s tests` and `python3 scripts/package.py --check`).
 - Take the baseline from a git checkout; on an exported tree one test errors:
   `test_build_contains_installable_source_files`.
 

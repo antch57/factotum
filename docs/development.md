@@ -117,8 +117,8 @@ both channels.
 `PATH`, so you can try the launcher without touching your real `~/.factotum` or
 `~/.claude`. the sandbox lives in `${TMPDIR:-/tmp}/factotum-dev` by default; set
 `SANDBOX=` to use another folder. it links `factotum` and `fct` from your checkout,
-creates a `demo` client on first use, and refuses a folder that is your home, is
-inside `~/.factotum` or `~/.claude`, or is not empty and was not made by the sandbox.
+creates a `demo` client on first use, and refuses your home or a folder containing it, a folder
+inside `~/.factotum` or `~/.claude`, and a folder that is not empty and was not made by the sandbox.
 
 ```sh
 make sandbox                              # an interactive shell inside the sandbox

@@ -25,8 +25,8 @@ or setting key).
 ## preview the docs
 
 the docs site is built with [zensical](https://zensical.org) from `docs/` and
-`zensical.toml`. a local preview is optional: in a throwaway virtual
-environment, `pip install zensical` then `zensical serve`.
+`zensical.toml`. a local preview is optional: `make docs` sets it up in a throwaway
+virtual environment.
 
 docs and readme prose is lowercase. acronyms (CLI, PRs, JSON) and code keep their case,
 and so do paths and file names such as `AGENTS.md`. put code in fences or code spans, and

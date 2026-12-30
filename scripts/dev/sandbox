@@ -52,6 +52,7 @@ physical() {
   (cd -P "$path" && printf '%s%s\n' "$(pwd -P)" "$tail")
 }
 
+[ -n "$dir" ] || die "--dir needs a folder"
 dir="$(physical "$dir")"
 dir="${dir%/}"
 [ -n "$dir" ] || die "refusing the filesystem root"
@@ -76,7 +77,7 @@ marker="$dir/.factotum-sandbox"
 if [ -d "$dir" ] && [ ! -e "$marker" ] && [ -n "$(ls -A "$dir")" ]; then
   die "refusing $dir: it is not empty and was not made by the sandbox"
 fi
-if [ "$reset" = 1 ] && [ -e "$marker" ]; then
+if [ "$reset" = 1 ] && [ -f "$marker" ] && [ ! -L "$marker" ]; then
   rm -rf "$dir"
 fi
 
@@ -89,7 +90,7 @@ if [ ! -e "$marker" ]; then
   touch "$marker"
 fi
 
-sandbox_env=(HOME="$dir/home" PATH="$dir/bin:$PATH" FACTOTUM_DEV_SANDBOX="$dir")
+sandbox_env=(HOME="$dir/home" ZDOTDIR="$dir/home" PATH="$dir/bin:$PATH" FACTOTUM_DEV_SANDBOX="$dir")
 
 if [ ! -d "$dir/home/.factotum/clients/demo" ]; then
   env "${sandbox_env[@]}" "$dir/bin/factotum" client --new demo </dev/null >/dev/null
