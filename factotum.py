@@ -1347,7 +1347,7 @@ JS_TOOLS = {"npm", "pnpm", "yarn", "bun"}
 OUTWARD_VERBS = dict({tool: {"add", "ci", "i", "install", "publish", "update", "upgrade"} for tool in JS_TOOLS}, **{
     "alembic": {"downgrade", "upgrade"}, "brew": {"install", "reinstall", "uninstall", "upgrade"},
     "cargo": {"add", "install", "publish"}, "cdk": {"deploy", "destroy"}, "docker": {"push"},
-    "flyway": {"clean", "migrate"}, "gem": {"install", "push"}, "go": {"get", "install"},
+    "factotum": {"upgrade"}, "fct": {"upgrade"}, "flyway": {"clean", "migrate"}, "gem": {"install", "push"}, "go": {"get", "install"},
     "helm": {"install", "push", "rollback", "uninstall", "upgrade"},
     "kubectl": {"apply", "create", "delete", "drain", "edit", "exec", "patch", "replace", "rollout", "scale", "set"},
     "liquibase": {"rollback", "update"}, "pip": {"install"}, "pip3": {"install"}, "podman": {"push"},

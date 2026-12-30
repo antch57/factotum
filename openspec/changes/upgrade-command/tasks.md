@@ -16,9 +16,9 @@ commits, in this order. Read `brief.md` first.
 
 ## 2. Guard (`feat(guard): ask before factotum upgrade`)
 
-- [ ] 2.1 Write a failing test in `tests/test_core.py` `OutwardGuardTests`, `test_factotum_upgrade_needs_a_yes`: with `self.decide("Bash", {"command": ...})`, `fct upgrade --beta` is `deny` for a sub-agent, `factotum upgrade` is `ask` for the lead (`sub=False`), `sudo fct upgrade` is `deny`; `fct --version` gives `None`. Verify: it fails because the calls pass today.
-- [ ] 2.2 Add `"factotum"` and `"fct"` entries with `{"upgrade"}` to `OUTWARD_VERBS` in `factotum.py`. Verify: `python3 -m unittest tests.test_core.OutwardGuardTests` passes.
-- [ ] 2.3 Run `make check`, then commit as `feat(guard): ask before factotum upgrade`. Verify: `make check` passes, 326 tests.
+- [x] 2.1 Write a failing test in `tests/test_core.py` `OutwardGuardTests`, `test_factotum_upgrade_needs_a_yes`: with `self.decide("Bash", {"command": ...})`, `fct upgrade --beta` is `deny` for a sub-agent, `factotum upgrade` is `ask` for the lead (`sub=False`), `sudo fct upgrade` is `deny`; `fct --version` gives `None`. Verify: it fails because the calls pass today.
+- [x] 2.2 Add `"factotum"` and `"fct"` entries with `{"upgrade"}` to `OUTWARD_VERBS` in `factotum.py`. Verify: `python3 -m unittest tests.test_core.OutwardGuardTests` passes.
+- [x] 2.3 Run `make check`, then commit as `feat(guard): ask before factotum upgrade`. Verify: `make check` passes, 326 tests.
 
 ## 3. Docs (`docs(install): document factotum upgrade`)
 

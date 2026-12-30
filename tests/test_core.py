@@ -775,6 +775,13 @@ class OutwardGuardTests(CoreTestCase):
                 self.assertEqual(self.decide(tool, tool_input), "deny")
                 self.assertEqual(self.decide(tool, tool_input, sub=False), "ask")
 
+    def test_factotum_upgrade_needs_a_yes(self):
+        """`factotum upgrade` changes the install like `brew upgrade`: sub-agents denied, the lead asks."""
+        self.assertEqual(self.decide("Bash", {"command": "fct upgrade --beta"}), "deny")
+        self.assertEqual(self.decide("Bash", {"command": "factotum upgrade"}, sub=False), "ask")
+        self.assertEqual(self.decide("Bash", {"command": "sudo fct upgrade"}), "deny")
+        self.assertIsNone(self.decide("Bash", {"command": "fct --version"}))
+
     def test_a_blocked_owner_is_denied_for_the_lead_too(self):
         self.write_client("acme", {"blocked_owners": ["blockedco"]})
         push = {"command": "git push git@github.com:blockedco/x.git"}
