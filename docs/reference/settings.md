@@ -1,7 +1,9 @@
 # settings
 
 factotum reads two settings files and nothing else: no environment variables,
-no other locations.
+no other locations. the one exception is display only: the status line reads
+`COLUMNS` for the width and `NO_COLOR` for the plain look (see `visuals`). neither
+is a setting.
 
 | scope | file |
 |---|---|
@@ -12,7 +14,7 @@ a missing file counts as `{}`. for a plain value the client file wins over the
 global file, which wins over the built-in default. there is no `home` key:
 client folders always live in `~/.factotum/clients/`.
 
-## the nine keys
+## the ten keys
 
 "global" means only the global file may set the key; "client" means only the
 client file; "both" means either, with the client overriding the global.
@@ -25,7 +27,8 @@ client file; "both" means either, with the client overriding the global.
 | `model` | both | `sonnet` | the lead's model. | `"opus"` |
 | `models` | both, merged per role | see below | model per role group. | `{"security": "opus"}` |
 | `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false, "cc-plugin-you-should-know@builtin": true}` | which installed plugins are on or off in the lead's session. the two plugins the groups rely on are off by default. the built-in you-should-know plugin is on by default. | `{"some-plugin@market": true}` |
-| `status_line` | both | `true` | show factotum's status line at the bottom of claude code: `factotum: <client>`, then a row with the client's connectors and their states (`ok`, `reauth`, `not connected`), right-aligned when the width is known, then a `plan:` row for the active change's progress when there is one. `false` turns off all rows and factotum's note; a client's own `statusLine` is still passed through. | `false` |
+| `status_line` | both | `true` | show factotum's status line at the bottom of claude code: a client row, then a row with the client's connectors and their states (`ok`, `reauth`, `not connected`), then a plan row for the active change's progress when there is one. the rows are themed by default (see `visuals`). `false` turns off all rows and factotum's note; a client's own `statusLine` is still passed through. | `false` |
+| `visuals` | both | `true` | the one switch for factotum's look: the status line (a purple badge, state dots in teal, amber and red, short connector names and a plan progress bar), and in claude code the purple and black theme, extra spinner verbs, `Factotum`-labelled tips and the session name `factotum:<client>`. `false` gives the plain rows as text only and none of the claude code pieces. `NO_COLOR` set to a non-empty value does the same, whatever this says. the status line reads it at each refresh; the theme, verbs, tips and name are read at launch, so a change there shows at the next launch. | `false` |
 | `blocked_owners` | both, union | `[]` | github owners nobody may touch. | `["blockedco"]` |
 | `guard_allow` | both, union | `[]` | connector tools the [outward guard](../concepts/outward-guard.md) lets through without asking. each starts with `mcp__`; `*` matches anything. | `["mcp__memory__save"]` |
 
@@ -57,19 +60,29 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
     `statusLine` in the client's own claude settings instead, or set
     `status_line: false`.
 
-    the second row of the status line, with the connectors and their states, and
-    the third row, `plan: <change> <done>/<total> · next <number> <title>`, are
-    under this same switch. the plan row reads the newest `tasks.md` in the
-    client's workspace and needs no setting of its own. see
-    [harnesses](../supported-harnesses.md).
+    the connectors row and the plan row are under this same switch. the plan row
+    reads the newest `tasks.md` in the client's workspace and needs no setting of
+    its own. in the plain look the plan row reads `plan: <change> <done>/<total> ·
+    next <number> <title>`. see [harnesses](../supported-harnesses.md).
 
     to turn the status line off for one client, set `status_line` to `false` in
     that client's settings; to turn it off everywhere, set it in the global
-    settings. an old `bar` key is ignored and prints the unknown-key warning once.
+    settings. to go back to the plain rows, set `visuals` to `false` the same way,
+    or set `NO_COLOR` in the environment that starts claude code. an old `bar` key
+    is ignored and prints the unknown-key warning once.
+
+    the claude code look is guarded the same way as `statusLine`: a `theme`,
+    `spinnerVerbs` or `spinnerTipsOverride` in the client's own claude settings
+    or in yours (`~/.claude/settings.json`) wins, and factotum adds none of
+    that key (a `null` or unreadable value does not count). when your `theme`
+    wins, the theme plugin is not loaded either. a `/theme` pick made inside a
+    factotum session is saved to your file but applies from the next launch. a
+    `theme` in the workspace's own project settings is overridden by factotum's,
+    because `--settings` outranks it.
 
 ## how values merge
 
-- `harness`, `workspaces`, `workspace`, `model` and `status_line` take the nearest value.
+- `harness`, `workspaces`, `workspace`, `model`, `status_line` and `visuals` take the nearest value.
 - `models` and `plugins` merge entry by entry, the nearest value winning per
   entry.
 - `blocked_owners` and `guard_allow` are the union of both lists. a client file
@@ -80,11 +93,12 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
 | mistake | result |
 |---|---|
 | a key in the wrong file (`workspaces` in a client file, `workspace` in the global file) | ignored, with one warning on stderr. |
-| a key outside the nine | ignored, with one warning on stderr. |
+| a key outside the ten | ignored, with one warning on stderr. |
 | a file that is not valid JSON, or not a JSON object | the command stops with exit 1 and a line naming the file. |
 | `models` or `plugins` that is not an object | the command stops with exit 1. |
 | `--harness <name>` or `harness` other than `claude` | stops with `invalid harness <value> from <source>: expected claude`. |
 | `status_line` that is not `true` or `false` | the command stops with exit 1. |
+| `visuals` that is not `true` or `false` | the command stops with exit 1 and one line ending `visuals must be true or false`. |
 | `blocked_owners` that is not a string or a list of strings | the deny hook denies every call and says why; fix the file. |
 | `guard_allow` with an entry that does not start with `mcp__` | the command stops with exit 1, and the hook denies every call until the file is fixed. |
 
@@ -126,6 +140,7 @@ workspaces                       ~/code/clients           global
 workspace                        ~/code/acme              acme
 model                            sonnet                   global
 status_line                      true                     built-in
+visuals                          true                     built-in
 models.design                    opus                     built-in
 models.build                     sonnet                   built-in
 models.review                    sonnet                   built-in

@@ -16,6 +16,14 @@ marketplace flow, using this repository as the plugin source.
 | the `factotum` skill | tells a session that a head agent coordinates focused sub-agent groups, that the user talks only to the head, and that external or irreversible actions need the user's approval. |
 | the blocked-owners hook | runs `hook-auto` before each tool call and denies calls that name a blocked owner or run in a repository whose remote names one. |
 
+## the look plugin
+
+the `look/` folder is a second, separate plugin that holds only the purple and
+black `Factotum` theme. it is not part of the plugin above: it has no skill or
+hook, and it is not listed in the marketplace. factotum passes it to claude code
+with `--plugin-dir` in its own launches only, and not when `visuals` is `false`
+or you have your own `theme`. see [settings](../reference/settings.md).
+
 ## what it does not load
 
 the plugin is not a replacement for the launcher. it does **not** give you:

@@ -1,0 +1,7 @@
+{
+  "name": "factotum-look",
+  "description": "The purple and black Factotum theme for Claude Code, loaded only in Factotum launches.",
+  "experimental": {
+    "themes": "./themes/"
+  }
+}

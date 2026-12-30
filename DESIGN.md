@@ -15,7 +15,7 @@ background process.
 - One command, one terminal. The lead is a normal Claude Code session.
 - A client is a folder, and only what differs from the global defaults lives
   there. Every file is optional.
-- Settings are plain JSON with nine keys; unknown keys warn and are ignored.
+- Settings are plain JSON with ten keys; unknown keys warn and are ignored.
 - The guard is a hook that denies tool calls reaching an owner on the
   `blocked_owners` list. It is a seatbelt for mistakes, not a security
   boundary.
@@ -80,9 +80,14 @@ built-in one. The global and client `.mcp.json` files both load.
    client row and the connectors row from `state/connectors.json`. When that check
    is 45 seconds old or more and no check is running (`state/connectors.lock`), it
    starts `factotum.py connector-state <client>` detached and returns at once.
-   After the connectors row, it adds a `plan:` row from the newest
-   `tasks.md` under the client's workspace projects, with the change's
-   done/total count and next task. The archive is skipped, no setting is
+   After the connectors row, it adds a plan row (`plan:` in the plain look)
+   from the newest `tasks.md` under the client's workspace projects, with the
+   change's done/total count (and next task in the plain look). The look is themed (purple badge,
+   state dots, short names, a plan bar) unless `visuals` is false or `NO_COLOR`
+   is set non-empty; the plain look is the rows above as text. The same switch
+   governs the Claude look at launch: a purple theme from the theme-only plugin
+   `look/` (`--plugin-dir`), spinner verbs and tips, and `--name factotum:<client>`,
+   each skipped when the client or the user already set that key. The archive is skipped, no setting is
    added, and nothing is cached or started for it.
 
 ## Where to read more

@@ -1,0 +1,23 @@
+{
+  "name": "Factotum",
+  "base": "dark",
+  "overrides": {
+    "claude": "#8b5cf6",
+    "claudeShimmer": "#c4b5fd",
+    "promptBorder": "#6d28d9",
+    "promptBorderShimmer": "#8b5cf6",
+    "planMode": "#c4b5fd",
+    "permission": "#8b5cf6",
+    "permissionShimmer": "#c4b5fd",
+    "suggestion": "#c4b5fd",
+    "remember": "#a99fc9",
+    "inactive": "#a99fc9",
+    "inactiveShimmer": "#c4b5fd",
+    "subtle": "#5b4b80",
+    "briefLabelClaude": "#c4b5fd",
+    "rate_limit_fill": "#8b5cf6",
+    "rate_limit_empty": "#5b4b80",
+    "userMessageBackground": "#1c1230",
+    "purple_FOR_SUBAGENTS_ONLY": "#8b5cf6"
+  }
+}

@@ -38,6 +38,9 @@ in order, a launch:
    version older than 2.1.295, and only warns if it cannot read the version;
 3. builds the lead's command from the client's settings, role files, notes and
    threads, and writes `state/claude-settings.json` in the client folder;
+   with `visuals` on, it also passes `--plugin-dir <factotum folder>/look` and
+   `--name factotum:<client>` to `claude`, unless a theme of yours or the
+   client's wins;
 4. creates the workspace folder if it is missing, changes into it and replaces
    itself with the harness.
 
@@ -181,9 +184,10 @@ you can run them by hand to test a list; see
 
 two more internal commands serve the status line. claude code runs
 `factotum status-line <client>` every 10 seconds; it prints the status line rows
-from the client's cached connector check, adds a `plan:` row for the newest
+from the client's cached connector check, adds a plan row for the newest
 `tasks.md` in the client's workspace when there is one, and starts a background
-check when the cache is stale. the background check runs `factotum connector-state <client>`,
+check when the cache is stale. it prints the themed look unless `visuals` is
+`false` or `NO_COLOR` is set to a non-empty value; then it prints the plain rows. the background check runs `factotum connector-state <client>`,
 which writes `state/connectors.json`. you do not run either by hand. see
 [harnesses](../supported-harnesses.md#the-status-line).
 

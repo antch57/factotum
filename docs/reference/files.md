@@ -42,7 +42,7 @@ client.
 
     the file also sets a status line at the bottom of the screen: `factotum:
     <client>`, then a row with the connectors and their states, read from
-    `state/connectors.json`, then a `plan:` row for the newest `tasks.md` of an
+    `state/connectors.json`, then a plan row for the newest `tasks.md` of an
     open change in the client's workspace (its `projects/*/repos/*/openspec/changes/`
     folders, `archive` skipped), read live from that file. a `statusLine` object in the client's own claude settings
     (`.claude/settings.json` in the client folder) is kept as it is. if your own
@@ -53,6 +53,13 @@ client.
 
     `status_line: false` in a factotum settings file turns off all rows
     and that note. a client's own `statusLine` is still passed through.
+    the rows are themed by default; `visuals: false` in a factotum settings
+    file, or `NO_COLOR` set to a non-empty value, prints the plain rows. with
+    the look on, the launch settings also hold a `theme`
+    (`custom:factotum-look:factotum`), `spinnerVerbs` and `spinnerTipsOverride`,
+    each only when neither the client's nor your claude settings set it; the
+    hook and status line are written either way. the theme comes from the
+    `look/` folder next to `factotum.py`.
 
     a `statusLine` in the workspace's own `.claude/settings*.json` is hidden by
     factotum's line, because `--settings` outranks project settings. to keep
