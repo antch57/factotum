@@ -4,14 +4,21 @@
 
 ### Requirement: The beta formula lives only in the tap
 
-The repository MUST NOT carry a beta formula file. The tap's `factotum-beta.rb` is its only copy, and the `homebrew` job keeps updating it in place. The job MUST copy a formula into the tap only from a seed that exists in the repository. When the tap lacks a target formula and no seed exists, the job MUST fail with an error that names the formula.
+The repository MUST NOT carry a beta formula file. The tap's `factotum-beta.rb` is its only copy, and the `homebrew` job keeps updating it in place. The job MUST copy a formula into the tap only from a seed that exists in the repository. When the tap lacks a target formula and no seed exists, a beta release MUST fail with an error that names the formula, and a stable release MUST skip that formula with a warning and leave it out of the update and the pull request.
 
 #### Scenario: The seed step copies only seeds that exist
 
 - **GIVEN** the `homebrew` job in `.github/workflows/release.yml`
 - **WHEN** its "Seed missing formulas" step is read
 - **THEN** it copies `$target` into `homebrew-tap/` only when the tap lacks it and `$target` exists in the repository
-- **AND** otherwise it prints a `::error::` line naming the missing formula and exits non-zero.
+- **AND** otherwise, on a beta release, it prints a `::error::` line naming the missing formula and exits non-zero.
+
+#### Scenario: A stable release skips a formula it cannot seed
+
+- **GIVEN** a stable release version and a target with neither a tap copy nor a seed
+- **WHEN** the "Seed missing formulas" step runs
+- **THEN** it prints a `::warning::` line naming the formula and ending "skipping it", and does not exit non-zero
+- **AND** the skipped formula is left out of the step's `list` output, so it is neither updated nor committed.
 
 #### Scenario: Release docs say the beta formula is kept in the tap
 

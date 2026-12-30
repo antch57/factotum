@@ -7,7 +7,7 @@ The tap `antch57/homebrew-tap` already holds the live `factotum-beta.rb`, and th
 ## What Changes
 
 - Delete `factotum-beta.rb` from the factotum repo. The tap's `factotum-beta.rb` becomes the only copy. `factotum.rb` stays as the stable seed.
-- The `homebrew` job's "Seed missing formulas" step copies a seed only when one exists in the repo. If the tap lacks a target formula and the repo has no seed, the job fails with an error naming the formula. Today it would fail on a bare `cp`.
+- The `homebrew` job's "Seed missing formulas" step copies a seed only when one exists in the repo. If the tap lacks a target formula and the repo has no seed, a beta release fails with an error naming the formula, while a stable release skips that formula with a warning so it cannot block `factotum.rb`. Today it would fail on a bare `cp`.
 - Routing is unchanged. A beta release still opens a tap PR that bumps `factotum-beta.rb`'s url, sha256 and homepage. A stable release still bumps it when stable is newer. The job still reads `homebrew-tap/factotum-beta.rb` for that check.
 - Drop `factotum-beta.rb` from `scripts/package.py`'s `ARCHIVE_EXCLUDED_FILES`. Drop the tests that compared the beta seed with the stable seed. Tests that used the beta seed as a fixture use the stable seed instead.
 - Add the caveats line `Run \`factotum setup\` once to check the plugins factotum relies on.` to `factotum.rb`'s caveats, next to the Claude Code version line. `docs/install.md` already tells users to run `factotum setup` after installing, and `brew` prints caveats right at that moment. The live formulas get the same line through one tap PR (see Impact).
