@@ -811,7 +811,7 @@ def status_line(client):
     columns = os.environ.get("COLUMNS")
     text = None
     try:
-        if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir() and visuals_on(client):
+        if CLIENT_NAME.match(client) and visuals_on(client):
             text = bar_lines(client, names, shown, columns, plan, "themed")
     except Exception:
         text = None

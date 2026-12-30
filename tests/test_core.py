@@ -1826,6 +1826,14 @@ for line in sys.stdin:
             self.assertEqual(run("bad name"), "factotum: bad name\n")
         with self.subTest("no client folder"):
             self.assertEqual(run("ghost"), "factotum: ghost\n")
+        with self.subTest("no client folder, themed"):
+            with mock.patch.object(module.subprocess, "Popen") as popen:
+                out = io.StringIO()
+                with mock.patch.dict(os.environ, {"HOME": str(self.home)}), contextlib.redirect_stdout(out):
+                    os.environ.pop("NO_COLOR", None)
+                    module.main(["status-line", "ghost"])
+            self.assertEqual(out.getvalue(), badge % "ghost")
+            popen.assert_not_called()
         with self.subTest("bar_names fails, plain"):
             self.assertEqual(run("acme", failing=True), "factotum: acme\n")
         with self.subTest("bar_names fails, themed"):
