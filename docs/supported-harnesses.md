@@ -39,7 +39,7 @@ factotum starts it as:
 ```text
 claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
        --settings <state/claude-settings.json>
-       [--plugin-dir <factotum folder>/look] [--name factotum:<client>]
+       [--plugin-dir <factotum folder>/look]
        [--mcp-config <global .mcp.json> <client .mcp.json>]
        --append-system-prompt <lead prompt>
 ```
@@ -52,7 +52,6 @@ claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
 | `--agents` | one agent per role file, built from the built-in, global and client layers, with `models` applied. |
 | `--settings` | the client's `.claude/settings.json` plus the deny hook, the `plugins` setting, a status line with the client and its connectors, and (look on) the theme, spinner verbs and tips, written to `state/claude-settings.json`. |
 | `--plugin-dir` | the `look/` theme plugin that ships with factotum, so the purple and black theme loads in factotum launches only. left out with the look off, or when a `theme` of yours or the client's wins. |
-| `--name` | `factotum:<client>`, shown in the prompt box, the `/resume` picker and the terminal title. left out with the look off. also passed with `--continue`. |
 | `--mcp-config` | the global `.mcp.json` and the client's, when they exist. |
 | `--append-system-prompt` | the lead, the technical style, the personality, plus the default sub-agent names when the personality has no `## Sub-agent names` section, then `notes.md` and `threads.md`. |
 
