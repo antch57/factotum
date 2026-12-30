@@ -1396,6 +1396,25 @@ for line in sys.stdin:
         self.assertEqual(self.state(stub), (0, "{}\n"))
         self.assertFalse((stub / "argv.json").exists())
 
+    def test_theme_fit_cuts_by_visible_width_and_never_splits_a_code(self):
+        module = self.load()
+        red = "\x1b[38;2;239;68;68m"
+        text = red + "abcdefghij" + "\x1b[0m"
+        self.assertEqual(module.visible(text), "abcdefghij")
+        self.assertEqual(module.fit(text, 10), text)
+        self.assertEqual(module.fit("short", 10), "short")
+        self.assertEqual(module.fit(text, 6), red + "abcde…\x1b[0m")
+        for width in range(2, 11):
+            cut = module.fit(text, width)
+            self.assertEqual(len(module.visible(cut)), width if width < 10 else 10)
+            self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", cut).count("\x1b"), 0)
+
+    def test_theme_short_names(self):
+        module = self.load()
+        for cleaned, short in (("plugin-Linear", "linear"), ("claude.ai-Gmail", "gmail"),
+                               ("My_Server", "my-server")):
+            self.assertEqual(module.short_name(cleaned), short)
+
     def test_bar_lines_format_the_rows(self):
         module = self.load()
         many = ["a", "b", "c", "d", "e", "f"]

@@ -47,6 +47,17 @@ STATE_SHOW = 180
 LOCK_STALE = PROBE_LIMIT + 5
 STATUS_REFRESH = 10
 CONNECTORS_SHOWN = 4
+BAR_CELLS = 10
+THEME_BRAND = "109;40;217"  # docs/stylesheets/extra.css --fct-primary, slate: badge background
+THEME_HEADING = "196;181;253"  # slate link color --md-typeset-a-color: client and change name
+THEME_ACTIVE = "139;92;246"  # --fct-accent, slate: plan bar fill
+THEME_MUTED = "169;159;201"  # --fct-dim, slate .fct-land: plan label, no-state dot, +N more
+THEME_DIM = "91;75;128"  # --fct-dim, light .fct-land: empty bar cells, separators
+THEME_OK = "20;184;166"
+THEME_WARN = "245;158;11"
+THEME_BAD = "239;68;68"
+THEME_TEXT = "255;255;255"
+THEME_CODE = re.compile(r"\x1b\[[0-9;]*m")
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
 RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -499,6 +510,37 @@ def mcp_files(client):
 def clean_connector(name):
     """A connector name that is safe to show: odd runs become one dash, cut short."""
     return re.sub(r"[^A-Za-z0-9._-]+", "-", str(name)).strip("-")[:CONNECTOR_NAME_MAX]
+
+
+def short_name(cleaned):
+    """The themed display name for a cleaned connector name: lowercase, no plugin-/claude.ai- prefix."""
+    name = cleaned.lower()
+    for prefix in ("plugin-", "claude.ai-"):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+    return name.replace("_", "-")
+
+
+def visible(text):
+    """The text with SGR color codes removed."""
+    return THEME_CODE.sub("", text)
+
+
+def fit(text, width):
+    """Cut text to width visible characters: keep width - 1, then an ellipsis and a reset."""
+    if len(visible(text)) <= width:
+        return text
+    out, seen, pos = [], 0, 0
+    while seen < width - 1 and pos < len(text):
+        match = THEME_CODE.match(text, pos)
+        if match:
+            out.append(match.group())
+            pos = match.end()
+        else:
+            out.append(text[pos])
+            pos += 1
+            seen += 1
+    return "".join(out) + "…\x1b[0m"
 
 
 def bar_names(client):
