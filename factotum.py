@@ -757,6 +757,9 @@ def bar_lines(client, names, states, columns, plan=None, look="plain"):
     rows = themed_rows(client, names, states, columns) if look == "themed" else ["factotum: " + client]
     if look == "themed":
         names = []
+    if names == [] and look != "themed":
+        width = usable_width(columns)
+        rows.append("no connectors".rjust(width) if width and len("no connectors") <= width else "no connectors")
     if names:
         words = set(STATE_WORDS.values())
         entries = []
