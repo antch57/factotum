@@ -1270,7 +1270,7 @@ class LaunchTests(CoreTestCase):
         data, _, _ = self.launch_settings(user={"spinnerTipsOverride": {"tips": ["yours"]}}, claude={"spinnerVerbs": {"verbs": ["Mine"]}})
         self.assertEqual((data["spinnerVerbs"], data.get("spinnerTipsOverride")), ({"verbs": ["Mine"]}, None))
 
-    def test_session_is_named_for_the_client_fresh_or_continued(self):
+    def test_session_is_not_named_fresh_or_continued(self):
         self.make_client("acme")
         module = self.load()
         workspace = self.home / "factotum" / "acme"
@@ -1282,18 +1282,19 @@ class LaunchTests(CoreTestCase):
             with self.subTest(fresh=fresh):
                 argv = self.command(fresh=fresh)[0]
                 self.assertEqual("--continue" in argv, not fresh)
-                self.assertEqual(argv[argv.index("--name") + 1], "factotum:acme")
+                self.assertNotIn("--name", argv)
+                self.assertFalse([a for a in argv if a.startswith("factotum:")])
 
     PIECES = ("theme", "spinnerVerbs", "spinnerTipsOverride")
 
     def look_pieces(self, no_color=None, **kwargs):
-        """The look pieces a launch carries: settings keys, then --plugin-dir and --name."""
+        """The look pieces a launch carries: settings keys, then --plugin-dir; --name is scanned so every case shows it absent."""
         argv, _ = self.command(no_color=no_color, **kwargs)
         data = json.loads(Path(argv[argv.index("--settings") + 1]).read_text())
         return [k for k in self.PIECES if k in data], [a for a in ("--plugin-dir", "--name") if a in argv], data
 
     def test_look_is_off_with_visuals_false_or_no_color_and_on_otherwise(self):
-        full = (list(self.PIECES), ["--plugin-dir", "--name"])
+        full = (list(self.PIECES), ["--plugin-dir"])
         for label, global_, client, no_color, want in (
                 ("visuals false", {}, {"visuals": False}, None, ([], [])),
                 ("NO_COLOR 1", {}, {}, "1", ([], [])),
