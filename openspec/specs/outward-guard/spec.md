@@ -1,0 +1,64 @@
+# outward-guard Specification
+
+## Purpose
+
+The PreToolUse guard (`factotum.py guard`) that backs up the instruction not to change anything outside the machine without the user's yes: it denies calls that reach a blocked owner or name a protected settings file, and for a launched client it refuses a sub-agent's outward call or makes the harness ask the user about the lead's.
+
+## Requirements
+
+### Requirement: Blocked owners and protected settings files are denied
+
+The guard SHALL read the hook payload as JSON from stdin and deny the call when the tool name plus the JSON of its `tool_input` names a Factotum settings file, or a client's Claude settings file or MCP config file inside the Factotum home. It SHALL also deny the call when that text contains any entry of `blocked_owners`, matched case-insensitively and also against the percent-decoded text. For a `Bash` call, it SHALL also deny when the `git remote -v` output of the repository holding the payload's `cwd` contains a blocked owner. The entries SHALL be the union of the global settings file and, when a client is given, that client's settings file. The denial reason SHALL tell the agent not to retry or work around it.
+
+#### Scenario: A call naming a blocked owner is denied
+
+- **GIVEN** `blocked_owners` lists `blockedco`
+- **WHEN** a payload whose `tool_input` mentions `BlockedCo/repo` reaches the guard
+- **THEN** the guard prints a `deny` decision naming the owner.
+
+#### Scenario: A repository remote naming a blocked owner is denied
+
+- **GIVEN** `blocked_owners` lists `blockedco` and the `cwd` repository has a remote naming it
+- **WHEN** a `Bash` payload that does not itself name the owner reaches the guard
+- **THEN** the guard prints a `deny` decision naming the remote's owner.
+
+### Requirement: Outward calls are denied for sub-agents and asked for the lead
+
+When a client is given and the call is not denied for an owner, the guard SHALL check whether the call changes something outside the machine or is hard to undo, for `mcp__` tools by their name and for any tool input with a string `command` by the shell command. A match SHALL be denied when the payload has an `agent_id` (a sub-agent), with a reason telling it to put the exact action in its report. A match without an `agent_id` (the lead) SHALL produce an `ask` decision, so the harness prompts the user for that one call. A call that is not outward, including reads, SHALL print nothing and exit 0. Without a client the guard SHALL check owners and protected files only.
+
+#### Scenario: A sub-agent's push is denied
+
+- **GIVEN** a client is given
+- **WHEN** a `Bash` payload running `git push` with an `agent_id` reaches the guard
+- **THEN** the guard prints a `deny` decision.
+
+#### Scenario: The lead's push is asked
+
+- **GIVEN** a client is given
+- **WHEN** a `Bash` payload running `git push` with no `agent_id` reaches the guard
+- **THEN** the guard prints an `ask` decision.
+
+#### Scenario: A read passes silently
+
+- **GIVEN** a client is given
+- **WHEN** a `Bash` payload running `gh pr view` reaches the guard
+- **THEN** the guard prints nothing and exits 0.
+
+### Requirement: guard_allow lets named connector tools through
+
+`guard_allow` SHALL be a list of connector tool names, each starting with `mcp__`, where `*` matches anything, taken from the global and the client settings files together. A connector tool matching an entry SHALL not be treated as outward, for the lead and for sub-agents. Shell commands SHALL not be listable.
+
+#### Scenario: An allowed connector write passes
+
+- **GIVEN** `guard_allow` lists `mcp__memory__save`
+- **WHEN** a payload for the tool `mcp__memory__save` reaches the guard
+- **THEN** the guard prints nothing and exits 0.
+
+### Requirement: The guard fails closed
+
+If the guard cannot do its job, it SHALL print a `deny` decision that gives the error and says not to retry. That includes an invalid client name, a settings file that cannot be read or has a wrongly typed `blocked_owners` or `guard_allow`, a payload that is not a JSON object, a `cwd` that is not a string, and a failing `git remote -v`. If the decision cannot be printed, the guard SHALL write the reason to stderr and exit 2.
+
+#### Scenario: Invalid input is denied
+
+- **WHEN** the guard receives a payload that is not valid JSON
+- **THEN** it prints a `deny` decision whose reason starts with "the guard hit an error".
