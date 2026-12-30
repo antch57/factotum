@@ -28,13 +28,18 @@ one command starts your AI lead agent, set up for the client you are working for
 <div class="fct-cl fct-ks"><h3>side-project</h3><p class="fct-cn">connectors: github ok</p><p class="fct-cp">no standup required.</p></div>
 </div>
 <div class="fct-track"><div class="fct-dot"></div></div>
-<div class="fct-sl"><span>fct work &nbsp;→&nbsp; factotum: work</span><span>fct personal &nbsp;→&nbsp; factotum: personal</span><span>fct side-project &nbsp;→&nbsp; factotum: side-project</span></div>
+<div class="fct-sl">
+<span>fct work &nbsp;→&nbsp; factotum: work</span>
+<span>fct personal &nbsp;→&nbsp; factotum: personal</span>
+<span>fct side-project &nbsp;→&nbsp; factotum: side-project</span>
+</div>
 </section>
 
 <section class="fct-sec">
 <div class="fct-tag">02 / plan first</div>
 <h2>the lead plans, the groups build</h2>
-<p class="fct-sub">design, planner, build, review, research, security, docs and triage each get one bounded job. it never pushes, merges or touches outside systems without your yes.</p>
+<p class="fct-sub">design, planner, build, review, research, security, docs and triage each get one bounded job.
+it never pushes, merges or touches outside systems without your yes.</p>
 <div class="fct-tl">
 <div class="fct-st" style="--i:0"><h3>plan</h3><p>openspec first, before any code.</p></div>
 <div class="fct-st" style="--i:1"><h3>build</h3><p>one task at a time, tests first.</p></div>
@@ -49,10 +54,12 @@ one command starts your AI lead agent, set up for the client you are working for
 <h2>three commands</h2>
 <p class="fct-sub">then <code>fct work</code>, <code>fct personal</code>, or any client you name.</p>
 <div class="fct-two">
-<div class="fct-term"><div class="fct-bar"><i></i><i></i><i></i><span>stable</span></div><pre class="fct-pre"><span class="fct-pr">$ </span>brew install antch57/tap/factotum
+<div class="fct-term"><div class="fct-bar"><i></i><i></i><i></i><span>stable</span></div>
+<pre class="fct-pre"><span class="fct-pr">$ </span>brew install antch57/tap/factotum
 <span class="fct-pr">$ </span>factotum setup
 <span class="fct-pr">$ </span>fct &lt;client&gt;</pre></div>
-<div class="fct-term"><div class="fct-bar"><i></i><i></i><i></i><span>beta</span></div><pre class="fct-pre"><span class="fct-pr">$ </span>brew install antch57/tap/factotum-beta
+<div class="fct-term"><div class="fct-bar"><i></i><i></i><i></i><span>beta</span></div>
+<pre class="fct-pre"><span class="fct-pr">$ </span>brew install antch57/tap/factotum-beta
 <span class="fct-pr">$ </span>factotum setup
 <span class="fct-pr">$ </span>fct &lt;client&gt;</pre></div>
 </div>

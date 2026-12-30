@@ -1,6 +1,8 @@
 # how releases ship
 
-for contributors: how a merge to `main` becomes a release. commit conventions are in [contributing](https://github.com/antch57/factotum/blob/main/CONTRIBUTING.md); published versions are on the repository's releases page on github.
+for contributors: how a merge to `main` becomes a release. commit conventions are in
+[contributing](https://github.com/antch57/factotum/blob/main/CONTRIBUTING.md); published versions are on the
+repository's releases page on github.
 
 releases are cut by [semantic-release](https://semantic-release.gitbook.io) from
 conventional commits; nothing is tagged by hand and no release pull request is
@@ -255,7 +257,9 @@ python3 scripts/package.py --output-dir dist
 if the github release is already published but the homebrew job needs a retry,
 use the `release.yml` **run workflow** action and enter the existing
 `release_tag` (for example, `v0.1.0` or `v0.2.0-beta.1`), run from `main`. that path downloads only that tagged
-asset, opens or updates the formula pull request, then verifies and merges it. if an open pull request is already there, the retry verifies and merges that one, and when the tap already holds the version the retry passes without opening anything.
+asset, opens or updates the formula pull request, then verifies and merges it. if an open pull
+request is already there, the retry verifies and merges that one, and when the tap already holds
+the version the retry passes without opening anything.
 
 ## homebrew formulas
 
