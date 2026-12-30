@@ -60,8 +60,9 @@ start the client and ask the harness to list its connectors. in claude code the
 `/mcp` command does this. a connector that does not appear usually has a typo in
 the JSON, a missing environment variable, or sits in the wrong client's folder.
 
-the status line at the bottom of claude code (its second row) also shows each connector's state.
-the third row shows the active change's plan progress; see [harnesses](../supported-harnesses.md#the-status-line).
+the status line at the bottom of claude code also shows each connector's state. the
+connectors sit on the second row, or beside the badge when the width allows, and the
+plan progress is on the row after them; see [harnesses](../supported-harnesses.md#the-status-line).
 its words come from claude code's own MCP status:
 
 | word in the bar | meaning |
@@ -71,11 +72,16 @@ its words come from claude code's own MCP status:
 | `not connected` | claude code could not start or connect to the connector. check its command, URL and environment variables above. |
 | no word | the state is not known yet, or the check failed. the status line shows the name alone. |
 
-the bar shows each connector as `name word`, for example `jira ok`, separated by
-` · `. at most four connectors are shown, then `+N more`.
+the plain look shows each connector as `name word`, for example `jira ok`, separated
+by ` · `. the themed look (the default) shows a colored dot, the short name and the
+word, for example `● jira ok`, separated by two spaces; a connector with no known state
+gets a muted `○`. the short name is the connector's name in lowercase, without a
+leading `plugin-` or `claude.ai-`, with each `_` as `-`, so `plugin:Linear` shows as
+`linear`. at most four connectors are shown, then `+N more`.
 
 the status line starts a check about 45 seconds after the last one was saved, so a
 word can take about a minute to appear or change. the words are kept for three
 minutes after a check, and checks run only while a session of the client is open.
 to turn the status line off, set `status_line` to `false` in the
-[settings](../reference/settings.md). see also [harnesses](../supported-harnesses.md).
+[settings](../reference/settings.md). to see the plain text rows instead of the themed
+look, set `visuals` to `false` there. see also [harnesses](../supported-harnesses.md).

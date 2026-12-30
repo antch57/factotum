@@ -61,7 +61,15 @@ continues.
 ### the status line
 
 factotum's status line is the factotum bar. it sits at the bottom of the claude
-code screen in up to three rows:
+code screen. it has two looks with the same information:
+
+- **themed** (the default): a purple badge, a colored state dot for each
+  connector, short connector names, and a progress bar on the plan row.
+- **plain**: the same rows as text only, with no color, dot or bar.
+
+the plain look is used when `visuals` is `false` in a factotum settings file, or
+when `NO_COLOR` is set to a non-empty value. the rows below are the plain look,
+in up to three rows:
 
 ```text
 factotum: acme
@@ -79,7 +87,7 @@ plan: plan-role 1/3 · next 1.2 Add the role file
   shows `ok`, `needs-auth` shows `reauth`, and `failed` shows `not connected`.
   any other status, or a state not known yet, shows the name alone. names beyond
   the fourth are counted as ` +N more`.
-  the bar prints the words only, with no symbols.
+  in the plain look the bar prints the words only, with no symbols.
 - **width.** when claude code gives the terminal width in `COLUMNS`, row 2 is
   right-aligned to that width minus 4 columns, if it fits. otherwise, or when the
   width is not known, row 2 starts at the left.
@@ -103,6 +111,44 @@ plan: plan-role 1/3 · next 1.2 Add the role file
     so that it is exactly that many columns long, ending with `…`.
   - there is no setting for this row. `status_line` turns it off with the rest of
     the bar. the row reads files only; it starts no process and writes nothing.
+
+### the themed look
+
+the themed look shows the same three kinds of row, in purple and black with
+state colors. the colors are the purple of the factotum docs site, with teal for
+ok, amber for reauth and red for not connected. the text reads the same as the
+plain look, except for these rules:
+
+- **badge.** the first row starts with ` factotum ` in white on purple, then the
+  client name in bold lavender. with no connectors it is the whole first row.
+- **connectors.** each connector is a dot, then its short name, then its state
+  word in the same color. a dot is `●` when the state is known, and a muted `○`
+  with the name alone when it is not. entries are joined by two spaces, up to four
+  are shown, and the rest are a muted `+N more`. the row has no `connectors:` label.
+- **short names.** the short name is the cleaned name in lowercase, with one
+  leading `plugin-` and then one leading `claude.ai-` removed, and each `_` as `-`.
+  so `plugin:Linear` shows as `linear`, and `claude.ai Gmail` as `gmail`.
+- **one row or two.** when the badge and the connectors fit in the width (`COLUMNS`
+  minus 4 columns), they share one row. otherwise the connectors go on their own row,
+  so the connectors row is then the second row.
+- **plan.** the plan row reads `plan <change> <bar> <done>/<total> · next <number> <title>`,
+  with no colon after `plan`. the bar is 10 cells: filled in purple for the done
+  share, and dim for the rest. when every box is done it reads `· all done` and the
+  bar turns teal.
+- **width.** no themed row is wider than the width minus 4 columns. a longer row is
+  cut and ends with `…`.
+
+with four connectors at `COLUMNS` 80, the connectors do not fit beside the badge,
+so they take the second row. the themed look reads, with the colors removed:
+
+```text
+ factotum  acme
+                ● jira ok  ● datadog reauth  ● github not connected  ○ slack
+plan plan-role ███░░░░░░░ 1/3 · next 1.2 Add the role file
+```
+
+the themed look starts no process and reads no file beyond the plain look does.
+if building it fails for any reason, the plain rows are printed for that run.
 
 **where the words come from.** the status line never runs claude code itself.
 the words come from a check that factotum starts in the background:
