@@ -7,6 +7,7 @@ hands each piece to the sub-agent group that does that kind of job.
 You
 └── Lead (Factotum)
     ├── design    plans, requirements, OpenSpec changes, acceptance criteria
+    ├── planner   orders a goal into steps, dependencies and risks (read-only)
     ├── build     implementation, tests and commits, one task at a time
     ├── review    correctness, safety and maintainability checks (read-only)
     ├── research  facts, lookups and read-only investigation
@@ -29,8 +30,8 @@ the lead's behaviour comes from `lead.md`. in short, it:
 - never pushes, merges, deploys or touches a real external system without your
   yes in the chat.
 
-its voice comes from `personality.md` and its git conventions from `style.md`;
-neither can change the rules above. see [personality](../guides/personality.md).
+its voice and sub-agent names come from `personality.md` and its git conventions
+from `style.md`; neither can change the rules above. see [personality](../guides/personality.md).
 
 ## the roles
 
@@ -40,6 +41,7 @@ and any tool limits) and a body that says what the group does.
 | role | does | writes | default model | the lead calls it when |
 |---|---|---|---|---|
 | `design` | turns a goal into an openspec change: proposal, design, specs, tasks | the change folder only | `opus` | a goal needs a plan before anything is built |
+| `planner` | orders a goal into steps, dependencies and risks, and splits an oversized goal into ordered changes | nothing | `sonnet` | a goal needs its work ordered before a change is written, or is too big for one change |
 | `build` | builds exactly one `tasks.md` task, test first, with one commit | its worktree | `sonnet` | an approved task is ready |
 | `review` | reviews a branch and ranks findings by severity | nothing | `sonnet` | a change is finished and needs a second look |
 | `research` | looks things up in code, git, connectors and the web | nothing | `sonnet` | a question needs sourced facts |
