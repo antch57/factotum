@@ -198,7 +198,6 @@ class PackageTest(unittest.TestCase):
                 self.assertIn(root + "VERSION", nameset)
                 self.assertFalse([n for n in nameset if n.startswith(root + "mods/")])
                 self.assertNotIn(root + "factotum.rb", nameset)
-                self.assertNotIn(root + "factotum-beta.rb", nameset)
         finally:
             shutil.rmtree(output, ignore_errors=True)
 
@@ -218,6 +217,10 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn('depends_on "tmux"', formula)
         self.assertIn("def caveats", formula)
         self.assertIn("2.1.295", formula)
+        self.assertIn(
+            "Run `factotum setup` once to check the plugins factotum relies on.",
+            formula,
+        )
         self.assertIn("def install", formula)
         self.assertIn("test do", formula)
 
@@ -244,38 +247,21 @@ class PackageTest(unittest.TestCase):
         self.assertIn('bin.install_symlink libexec/"bin/factotum"\n', formula)
         self.assertIn('bin.install_symlink libexec/"bin/factotum" => "fct"', formula)
 
-    def test_beta_formula_seed_matches_the_stable_seed(self):
-        stable = (ROOT / "factotum.rb").read_text()
-        beta = (ROOT / "factotum-beta.rb").read_text()
-        self.assertIn("class FactotumBeta < Formula", beta)
-        self.assertIn('homepage "https://github.com/OWNER/REPO"', beta)
-        self.assertRegex(beta, r'sha256 "[0-9a-f]{64}"')
+    def test_the_beta_formula_lives_only_in_the_tap(self):
+        self.assertFalse((ROOT / "factotum-beta.rb").exists())
+        self.assertTrue((ROOT / "factotum.rb").exists())
 
-        def block(text, start):
-            return text[text.index(start):].split("\n  end\n", 1)[0]
+    def test_seed_formula_links_both_commands(self):
+        formula = (ROOT / "factotum.rb").read_text()
+        self.assertIn('bin.install_symlink libexec/"bin/factotum"\n', formula)
+        self.assertIn('bin.install_symlink libexec/"bin/factotum" => "fct"', formula)
 
-        self.assertEqual(
-            re.findall(r'(?m)^  depends_on .*$', stable),
-            re.findall(r'(?m)^  depends_on .*$', beta),
-        )
-        for start in ("def caveats", "def install"):
-            self.assertEqual(block(stable, start), block(beta, start), start)
-        self.assertEqual(stable[stable.index("  test do"):], beta[beta.index("  test do"):])
-
-    def test_both_formulas_link_both_commands(self):
-        for name in ("factotum.rb", "factotum-beta.rb"):
-            formula = (ROOT / name).read_text()
-            self.assertIn('bin.install_symlink libexec/"bin/factotum"\n', formula, name)
-            self.assertIn('bin.install_symlink libexec/"bin/factotum" => "fct"', formula, name)
-
-    def test_each_formula_declares_its_conflict(self):
+    def test_seed_formula_declares_its_conflict(self):
         self.assertRegex((ROOT / "factotum.rb").read_text(), r'(?m)^  conflicts_with "factotum-beta", because: ".+"$')
-        self.assertRegex((ROOT / "factotum-beta.rb").read_text(), r'(?m)^  conflicts_with "factotum", because: ".+"$')
 
-    def test_both_formula_tests_compare_fct_with_factotum(self):
+    def test_seed_formula_test_compares_fct_with_factotum(self):
         line = 'assert_equal shell_output("#{bin}/factotum --version"), shell_output("#{bin}/fct --version")'
-        for name in ("factotum.rb", "factotum-beta.rb"):
-            self.assertIn(line, (ROOT / name).read_text(), name)
+        self.assertIn(line, (ROOT / "factotum.rb").read_text())
 
     def test_formula_names_load_in_homebrew(self):
         def class_s(name):
@@ -289,16 +275,9 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(class_s("factotum-beta"), "FactotumBeta")
         self.assertEqual(class_s("factotum@beta"), "Factotum@beta")
         self.assertEqual(class_s("factotum@2"), "FactotumAT2")
-        for name in ("factotum.rb", "factotum-beta.rb"):
-            text = (ROOT / name).read_text()
-            self.assertIn(f"class {class_s(Path(name).stem)} < Formula", text, name)
+        text = (ROOT / "factotum.rb").read_text()
+        self.assertIn(f"class {class_s('factotum')} < Formula", text)
         self.assertFalse((ROOT / "factotum@beta.rb").exists())
-
-    def test_the_beta_formula_seed_is_not_packaged(self):
-        self.assertIn("factotum-beta.rb", package.ARCHIVE_EXCLUDED_FILES)
-
-    def test_the_beta_formula_seed_has_no_real_owner_name(self):
-        self.assertNotIn("antch57", (ROOT / "factotum-beta.rb").read_text())
 
     def test_homebrew_formula_update_rewrites_release_url_and_checksum(self):
         formula = (ROOT / "factotum.rb").read_text()
@@ -342,7 +321,7 @@ class PackageTest(unittest.TestCase):
         self.assertFalse(newer("0.3.0", "0.3.0"))
 
     def test_formula_version_reads_the_url(self):
-        text = (ROOT / "factotum-beta.rb").read_text()
+        text = (ROOT / "factotum.rb").read_text()
         self.assertEqual(update_homebrew_formula.formula_version(text), "0.0.0")
         updated = update_homebrew_formula.update_formula_text(text, "0.3.0-beta.2", "b" * 64, "acme/factotum")
         self.assertEqual(update_homebrew_formula.formula_version(updated), "0.3.0-beta.2")
@@ -354,7 +333,7 @@ class PackageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             beta = Path(tmp) / "factotum-beta.rb"
             beta.write_text(update_homebrew_formula.update_formula_text(
-                (ROOT / "factotum-beta.rb").read_text(), "0.3.0-beta.2", "b" * 64, "acme/factotum"))
+                (ROOT / "factotum.rb").read_text(), "0.3.0-beta.2", "b" * 64, "acme/factotum"))
             for version, expected in (("0.2.1", "factotum.rb\n"), ("0.3.0", "factotum.rb\nfactotum-beta.rb\n")):
                 result = subprocess.run([sys.executable, str(script), "--targets", version,
                                          "--beta-formula", str(beta)], capture_output=True, text=True)
@@ -380,7 +359,7 @@ class PackageTest(unittest.TestCase):
 
     def test_homebrew_formula_update_accepts_beta_versions(self):
         updated = update_homebrew_formula.update_formula_text(
-            (ROOT / "factotum-beta.rb").read_text(), "0.2.0-beta.1", "b" * 64, "acme/factotum"
+            (ROOT / "factotum.rb").read_text(), "0.2.0-beta.1", "b" * 64, "acme/factotum"
         )
         self.assertIn(
             "https://github.com/acme/factotum/releases/download/v0.2.0-beta.1/factotum-0.2.0-beta.1.tar.gz",
@@ -426,6 +405,27 @@ class PackageTest(unittest.TestCase):
         self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
         self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
+
+    def test_seed_step_requires_a_tap_copy_or_a_seed(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Seed missing formulas", 1)[1].split("- name:", 1)[0]
+        self.assertIn('if [ -f "$target" ]; then', step)
+        self.assertIn('cp "$target" "homebrew-tap/$target"', step)
+        self.assertIn("::error::homebrew-tap has no $target and this repository has no seed for it; add it to the tap by hand", step)
+        positions = [step.index(s) for s in ('if [ -f', 'cp "$target"', "::error::", "exit 1")]
+        self.assertEqual(positions, sorted(positions))
+        # A stable release skips a formula it cannot seed; a beta release still fails.
+        self.assertIn('if [[ "$VERSION" == *-beta.* ]]; then', step)
+        self.assertIn(
+            "::warning::homebrew-tap has no $target and this repository has no seed for it; skipping it", step
+        )
+        self.assertLess(step.index("::error::"), step.index("::warning::"))
+        self.assertLess(step.index("::warning::"), step.index("continue"))
+        self.assertIn('echo "list=${kept# }" >> "$GITHUB_OUTPUT"', step)
+        self.assertIn("id: seed", workflow.split("- name: Seed missing formulas", 1)[1].split("run:", 1)[0])
+        later = workflow.split("- name: Add the fct alias when missing", 1)[1]
+        self.assertEqual(later.count("TARGETS: ${{ steps.seed.outputs.list }}"), 2)
+        self.assertNotIn("steps.targets.outputs.list", later)
 
     def test_release_workflow_uses_new_release_tag_script_and_serializes_runs(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
