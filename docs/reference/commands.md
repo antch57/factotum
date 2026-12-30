@@ -238,6 +238,13 @@ lead. otherwise they print nothing.
 | `factotum hook <client>` | the global and that client's `blocked_owners` and `guard_allow`. written into each launch's settings for you. |
 | `factotum hook-auto` | the global `blocked_owners` only. used by the plugin. |
 
+one rule does not depend on the owner lists: `hook <client>` denies every tool
+call whose text names a factotum settings file (`factotum.settings.json`), or
+names the `.factotum` folder together with a claude `.claude/settings.json` or a
+`.mcp.json`. it applies to the lead and to sub-agents alike, even when
+`blocked_owners` is empty. change those files yourself in your own terminal, not
+through the agent.
+
 you can run them by hand to test a list; see
 [block github owners](../guides/blocked-owners.md). details of the check are in
 [blocked owners](../concepts/blocked-owners.md).
