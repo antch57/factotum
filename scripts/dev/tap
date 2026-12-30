@@ -159,7 +159,7 @@ dev tap installed: factotum-beta {BETA} is linked.
   factotum use stable
   factotum use beta
   factotum --version
-  (factotum use needs a checkout with version-switch; a ~/bin/factotum earlier on PATH wins over brew's)
+  (a source-clone ~/bin/factotum earlier on PATH shadows brew's factotum; check with: command -v factotum)
 remove it with: make dev-tap-clean""")
 
 
