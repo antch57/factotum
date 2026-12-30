@@ -45,7 +45,7 @@ built-in one. The global and client `.mcp.json` files both load.
 
 | Path | Role |
 | --- | --- |
-| `factotum.py` | The core: settings, launch, client commands, the guard |
+| `factotum.py` | The core: settings, launch, client commands, `use`, `upgrade`, the guard |
 | `bin/factotum` | Launcher that resolves symlinks (so `fct` works) and runs the core |
 | `hooks/` | The guard hook script and its `hooks.json` |
 | `lead.md` | The built-in lead prompt |
@@ -54,7 +54,7 @@ built-in one. The global and client `.mcp.json` files both load.
 | `skills/factotum/` | The skill that explains the tool to the lead |
 | `.claude-plugin/` | Plugin and marketplace manifests |
 | `scripts/` | Packaging and release helpers |
-| `install.sh`, `uninstall.sh` | The curl installer and the uninstaller |
+| `install.sh`, `uninstall.sh` | The macOS installer, which needs Homebrew and links `~/bin/factotum` to `bin/factotum` in this clone, and the uninstaller |
 | `docs/` | The user and developer guides, published as the docs site |
 | `openspec/` | Living specs and change history |
 
@@ -67,8 +67,9 @@ built-in one. The global and client `.mcp.json` files both load.
    client's `notes.md` and `threads.md`. Build each sub-agent's prompt from its
    role file, then the shared rules, style and personality as written.
 4. Write the client's Claude settings to `state/claude-settings.json` (the
-   guard hook, the plugins the client enables and a status line with the
-   client and its connectors).
+   guard hook, the plugins the client enables, a status line with the
+   client and its connectors, and deny rules that block Edit and Write on the
+   Factotum settings file).
 5. Start `claude` in the client's workspace with those files, and a 150k-token
    auto-compact window unless the user has chosen a size. `factotum
    <client> fresh` starts a new chat; otherwise the last chat continues.
@@ -77,15 +78,18 @@ built-in one. The global and client `.mcp.json` files both load.
    is 45 seconds old or more and no check is running (`state/connectors.lock`), it
    starts `factotum.py connector-state <client>` detached and returns at once.
    After the connectors row, it adds a plan row (`plan:` in the plain look)
-   from the newest `tasks.md` under the client's workspace projects, with the
-   change's done/total count (and next task in the plain look). The look is themed (purple badge,
+   from the newest `projects/*/repos/*/openspec/changes/*/tasks.md` under the
+   client's workspace, skipping `archive`, with the change's done/total count
+   (and next task in the plain look). The look is themed (purple badge,
    state dots, short names, a plan bar) unless `visuals` is false or `NO_COLOR`
    is set non-empty; the plain look is the rows above as text. The same switch
-   governs the Claude look at launch: a purple theme from the theme-only plugin
-   `look/` (`--plugin-dir`), and spinner verbs and tips. The look keys are always
-   set in factotum's launches, whatever the client's or the user's Claude settings
-   hold; those files are read, never written. The archive is skipped, no setting is
-   added, and nothing is cached or started for it.
+   governs the Claude look at launch: when visuals are on, the launch settings
+   set the `theme`, `spinnerVerbs` and `spinnerTipsOverride` keys, and
+   `--plugin-dir look/` loads the theme-only plugin. When visuals are off, factotum
+   does not set those keys, but the launch settings start from the client's own
+   `.claude/settings.json`, so any `theme` or `spinnerVerbs` set there still
+   applies. Factotum reads the user's and client's Claude settings and never
+   writes them.
 
 ## Where to read more
 

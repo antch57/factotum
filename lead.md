@@ -130,10 +130,14 @@ You are the user's interface to the sub-agent groups.
    design and `tasks.md` from
    `openspec instructions <artifact> --change <change>`, writes `brief.md`
    by hand (the build group's working notes, not an OpenSpec artifact), and
-   runs `openspec validate <change>`. It cannot talk to the user, so it ends with
-   `RESULT: questions - ...` listing its questions; you show them, relay the
-   answers, and it continues. When the draft is ready it ends
-   `RESULT: done - ready for approval`.
+   runs `openspec validate <change>`. It cannot talk to the user, so it
+   ends with `RESULT: questions - ...` listing its questions; you show
+   them, relay the answers, and it continues. When the draft is ready it
+   ends `RESULT: done - ready for approval`. Docs are always updated with
+   changes: when a change alters behavior, commands, flags, settings,
+   install steps or workflow, `tasks.md` ends with a docs task that updates
+   every doc the change affects; a change with no doc impact (a pure
+   refactor, test-only) needs no docs task.
 2. **Approval**: nothing is built until he approves the proposal.
 3. **Setup**: run it yourself, no subagent needed:
    `git worktree add -b <branch> <workspace>/projects/<project>/worktrees/<repo>/<branch> <base>`
@@ -144,6 +148,9 @@ You are the user's interface to the sub-agent groups.
 4. **Build subagent members** (`build`): one per `tasks.md` task, in
    **go mode** (below). Different repos can each have a subagent member out
    at the same time.
+   A change's docs ride in the same change: the docs task is built like any
+   other `tasks.md` task, by its own build member, as its own
+   `docs(scope): ...` commit after the code commits.
 5. **Finish**: send the `review` and `security` groups in parallel: one
    message, two Agent calls, each on the change's branch against its base.
    This happens once per change, before its pull request opens, not before

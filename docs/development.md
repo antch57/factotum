@@ -15,7 +15,7 @@ run these from the checkout. a `Makefile` wraps the common ones; run `make` to l
 | `make lowercase` | lowercase the docs prose |
 | `make docs` | preview the docs site with zensical; prints the install steps if it is missing |
 | `make sandbox` | open a shell in the fake-claude sandbox; `CMD=...` runs one command instead |
-| `make preview` | show the launch arguments for `CLIENT` (default `demo`) without starting claude |
+| `make preview` | run `fct CLIENT` (default `demo`) in the test harness, where a fake claude prints the launch arguments instead of starting claude |
 | `make sandbox-reset` | rebuild the sandbox from scratch |
 | `make dev-tap` | build a local homebrew tap from the working tree and install it with your real `brew` |
 | `make dev-tap-clean` | remove the dev tap and the kegs it installed |
@@ -167,8 +167,9 @@ make dev-tap-clean          # uninstall its kegs, untap it and delete $SANDBOX/t
 `factotum upgrade` and `factotum upgrade --beta` work against the dev tap too, because they
 call `brew upgrade` with the bare formula name, which brew resolves to whichever tap installed it.
 
-`factotum use` is available on beta; a `~/bin/factotum` earlier on `PATH` wins over
-brew's. only tracked files are packaged, so `git add` new files before `make dev-tap`.
+a source-clone `~/bin/factotum` earlier on `PATH` shadows brew's `factotum`. to see which one runs,
+use `command -v factotum`.
+only tracked files are packaged, so `git add` new files before `make dev-tap`.
 
 ## how it is organized
 
@@ -180,7 +181,7 @@ brew's. only tracked files are packaged, so `git add` new files before `make dev
 | `sub_agents/` | `RULES.md` and one markdown file per role |
 | `personalities/`, `styles/` | built-in personalities and technical style |
 | `hooks/`, `skills/`, `.claude-plugin/` | plugin metadata, the hook entry and the skill |
-| `install.sh`, `uninstall.sh` | the curl installer and the uninstaller |
+| `install.sh`, `uninstall.sh` | the source-clone installer (macos, needs homebrew) and the launcher-link remover |
 | `Makefile` | `make` targets for the checks, the docs preview, the sandbox and the dev tap |
 | `scripts/dev/` | `sandbox` and `fake-claude`, the local sandbox, and `tap` with its `formula/` files, the local dev tap |
 | `scripts/` | release and packaging scripts, `lowercase_docs.py` for the docs prose rule, and `docs_site.py` to prepare each docs channel |

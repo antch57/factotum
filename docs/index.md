@@ -63,6 +63,7 @@ it never pushes, merges or touches outside systems without your yes.</p>
 <span class="fct-pr">$ </span>factotum setup
 <span class="fct-pr">$ </span>fct &lt;client&gt;</pre></div>
 </div>
+<p class="fct-sub">update with <code>factotum upgrade</code> (stable) or <code>factotum upgrade --beta</code>. list or switch installed versions with <code>factotum use</code>.</p>
 <nav class="fct-foot" aria-label="more">
 <a href="getting-started/">docs</a>
 <a href="https://github.com/antch57/factotum">github</a>

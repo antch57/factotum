@@ -1,9 +1,10 @@
 # settings
 
-factotum reads two settings files and nothing else: no environment variables,
-no other locations. the one exception is display only: the status line reads
-`COLUMNS` for the width and `NO_COLOR` for the plain look (see `visuals`). neither
-is a setting.
+factotum reads two settings files and no other settings source: no other
+locations, and no environment variable sets a value. the environment is read for
+display and for editing only: the status line reads `COLUMNS` for the width and
+`NO_COLOR` for the plain look (see `visuals`), and `client --edit` reads `VISUAL`
+or `EDITOR` for the editor. none of these is a setting.
 
 | scope | file |
 |---|---|
@@ -101,6 +102,8 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
 | `--harness <name>` or `harness` other than `claude` | stops with `invalid harness <value> from <source>: expected claude`. |
 | `status_line` that is not `true` or `false` | the command stops with exit 1. |
 | `visuals` that is not `true` or `false` | the command stops with exit 1 and one line ending `visuals must be true or false`. |
+| `harness`, `workspaces`, `workspace` or `model` that is not a string | the command stops with exit 1 and a line `<file>: <key> must be a string`. |
+| `model` with characters other than letters, digits and `. _ : [ ] -` | a launch stops with exit 1 and `invalid model '<value>': use letters, digits and . _ : [ ] - only`. `config` still prints it. |
 | `blocked_owners` that is not a string or a list of strings | the deny hook denies every call and says why; fix the file. |
 | `guard_allow` with an entry that does not start with `mcp__` | the command stops with exit 1, and the hook denies every call until the file is fixed. |
 
