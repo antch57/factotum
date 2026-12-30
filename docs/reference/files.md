@@ -42,7 +42,9 @@ client.
 
     the file also sets a status line at the bottom of the screen: `factotum:
     <client>`, then a row with the connectors and their states, read from
-    `state/connectors.json`, then a plan row for the newest `tasks.md` of an
+    `state/connectors.json` (or `no connectors` when a known client has none; a
+    client factotum does not know, and the one-row fallback, show the first row
+    alone), then a plan row for the newest `tasks.md` of an
     open change in the client's workspace (its `projects/*/repos/*/openspec/changes/`
     folders, `archive` skipped), read live from that file. a `statusLine` object in the client's own claude settings
     (`.claude/settings.json` in the client folder) is kept as it is. if your own
