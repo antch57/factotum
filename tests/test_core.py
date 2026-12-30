@@ -1503,20 +1503,20 @@ for line in sys.stdin:
         part = "- [x] 1.1 A\n- [x] 1.2 B\n- [ ] 1.3 C\n- [ ] 1.4 D\n"
         out = module.bar_lines("acme", [], {}, None, plan=("c", part), look="themed")
         row = out.split("\n")[1]
-        self.assertEqual(module.visible(row), "plan c \u2588\u2588\u2588\u2588\u2588\u2591\u2591\u2591\u2591\u2591 2/4 \u00b7 next 1.3 C")
+        self.assertEqual(module.visible(row), "plan c \u2588\u2588\u2588\u2588\u2588\u2591\u2591\u2591\u2591\u2591 2/4")
         self.assertIn("\x1b[38;2;139;92;246m\u2588\u2588\u2588\u2588\u2588\x1b[0m\x1b[38;2;91;75;128m\u2591\u2591\u2591\u2591\u2591\x1b[0m", row)
-        self.assertIn("\x1b[38;2;91;75;128m\u00b7\x1b[0m", row)
+        self.assertNotIn("next", row)
         self.assertIn("\x1b[38;2;169;159;201mplan\x1b[0m", row)
         self.assertIn("\x1b[38;2;196;181;253mc\x1b[0m", row)
         self.assertTrue(row.endswith("\x1b[0m"))
         out = module.bar_lines("acme", [], {}, None, plan=("d", "- [x] 1 A\n"), look="themed")
         row = out.split("\n")[1]
-        self.assertEqual(module.visible(row), "plan d " + "\u2588" * 10 + " 1/1 \u00b7 all done")
+        self.assertEqual(module.visible(row), "plan d " + "\u2588" * 10 + " 1/1")
         self.assertIn("\x1b[38;2;20;184;166m" + "\u2588" * 10 + "\x1b[0m", row)
-        out = module.bar_lines("acme", [], {}, "40", plan=("c", "- [ ] 1 " + "x" * 100 + "\n"), look="themed")
+        out = module.bar_lines("acme", [], {}, "20", plan=("c", "- [ ] 1 x\n"), look="themed")
         row = module.visible(out.split("\n")[1])
-        self.assertEqual(len(row), 36)
-        self.assertTrue(row.startswith("plan c " + "\u2591" * 10 + " 0/1 \u00b7 next ") and row.endswith("\u2026"))
+        self.assertEqual(len(row), 16)
+        self.assertTrue(row.startswith("plan c " + "\u2591" * 8) and row.endswith("\u2026"))
         self.assertTrue(out.endswith("\x1b[0m"))
 
     def test_plan_row_formats_progress_and_the_next_task(self):

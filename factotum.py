@@ -714,14 +714,12 @@ def themed_plan_row(change, text, columns):
     progress = plan_progress(text)
     if progress is None:
         return None
-    done, total, number, title = progress
-    nxt = "all done" if number is None else "next " + (number + " " + title if number else title)
+    done, total, number, _ = progress
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(change)).strip("-")[:PLAN_NAME_MAX]
     filled = done * BAR_CELLS // total
     bar = (paint("█" * filled, THEME_OK if number is None else THEME_ACTIVE) if filled else "")
     bar += paint("░" * (BAR_CELLS - filled), THEME_DIM) if filled < BAR_CELLS else ""
-    row = " ".join([paint("plan", THEME_MUTED), paint(name, THEME_HEADING), bar, "%d/%d" % (done, total),
-                    paint("·", THEME_DIM), nxt]) + "\x1b[0m"
+    row = " ".join([paint("plan", THEME_MUTED), paint(name, THEME_HEADING), bar, "%d/%d" % (done, total)]) + "\x1b[0m"
     width = usable_width(columns)
     return fit(row, width) if width else row
 
