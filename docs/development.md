@@ -154,6 +154,8 @@ it refuses to run while a factotum from another tap is installed, and prints the
 `brew uninstall` command to free it and the `brew install antch57/tap/<name>` command to
 reinstall the real one afterwards. it only removes kegs that came from `factotum-dev/tap`.
 
+the private brew cache lives in `$SANDBOX/tap/cache`, and the first run downloads brew's dependencies into it. after a partial failure, `make dev-tap-clean` cleans up.
+
 ```sh
 make dev-tap                # build the tap and install it
 factotum use                # show the installed versions
