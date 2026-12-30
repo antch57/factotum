@@ -267,8 +267,14 @@ jobs:
           if git diff --cached --quiet; then
             echo "Homebrew formula already matches v$VERSION."
           else
-            git commit -m "factotum $VERSION"
-            git push --set-upstream origin "$branch"
+            if ! git commit -m "factotum $VERSION"; then
+              echo "::error::Homebrew formula commit failed on $branch."
+              exit 1
+            fi
+            if ! git push --set-upstream origin "$branch"; then
+              echo "::error::Homebrew formula push failed for $branch."
+              exit 1
+            fi
           fi
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
