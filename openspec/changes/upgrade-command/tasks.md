@@ -24,15 +24,15 @@ commits, in this order. Read `brief.md` first.
 
 The last commit of the change. Every doc found by `git grep -n -i "factotum use\|brew upgrade\|factotum-beta\|fct-beta" -- '*.md'` was checked; the ones below change. `docs/index.md`, `docs/release.md`, `AGENTS.md` and `CHANGELOG.md` mention the beta formula but no upgrade steps, so they stay as they are. No page is added, so `zensical.toml` nav and its nav test in `tests/test_package.py` do not change. The launcher's usage text in `factotum.py` changed in task 1.2.
 
-- [ ] 3.1 Extend `VersionedFormulaDocsTest.test_docs_describe_versioned_formulae` in `tests/test_package.py`: add `factotum upgrade` and `factotum upgrade --beta` to the `docs/install.md`, `README.md` and `docs/reference/commands.md` needles, and add a `("docs", "concepts", "outward-guard.md")` entry with `fct upgrade`. Keep the existing needles (install.md keeps `brew upgrade antch57/tap/factotum-beta`) and the `factotum@beta` ban. Verify: `python3 -m unittest tests.test_package.VersionedFormulaDocsTest` fails on the new needles.
-- [ ] 3.2 Update the docs:
+- [x] 3.1 Extend `VersionedFormulaDocsTest.test_docs_describe_versioned_formulae` in `tests/test_package.py`: add `factotum upgrade` and `factotum upgrade --beta` to the `docs/install.md`, `README.md` and `docs/reference/commands.md` needles, and add a `("docs", "concepts", "outward-guard.md")` entry with `fct upgrade`. Keep the existing needles (install.md keeps `brew upgrade antch57/tap/factotum-beta`) and the `factotum@beta` ban. Verify: `python3 -m unittest tests.test_package.VersionedFormulaDocsTest` fails on the new needles.
+- [x] 3.2 Update the docs:
   - `docs/install.md`: the mode table (homebrew and homebrew beta rows mention `factotum upgrade` / `factotum upgrade --beta`); the "homebrew" and "beta channel" code blocks show `factotum upgrade` / `factotum upgrade --beta`, with the `brew upgrade antch57/tap/...` lines kept as the fallback for older versions; "a specific version" says pinned `factotum@<version>` formulae are never upgraded; the "update" table gets the new commands, keeps the brew lines, and notes `brew update` first when `HOMEBREW_NO_AUTO_UPDATE` is set.
   - `docs/reference/commands.md`: an "at a glance" row for `factotum upgrade [--beta]`; a new `## upgrade` section after `## use` with what it runs, how the channel is picked (stable by default, `--beta` for beta, never the other channel, pinned versions or links), failure handling, exit codes (0, 1, 2), the reserved-name note, that switching stays with `factotum use`, and that agents need the user's yes.
   - `README.md`: the tap paragraph names `factotum upgrade` and `factotum upgrade --beta`.
   - `docs/concepts/outward-guard.md`: the "installs and migrations" row adds `fct upgrade`.
   - `docs/development.md`, "local tap": `factotum upgrade` and `factotum upgrade --beta` work against the dev tap (bare formula names).
   - Verify: `python3 -m unittest tests.test_package.VersionedFormulaDocsTest` passes.
-- [ ] 3.3 Run `python3 scripts/lowercase_docs.py`, then `python3 scripts/lowercase_docs.py --check` and `make check`, then commit as `docs(install): document factotum upgrade`. Verify: all pass, 326 tests.
+- [x] 3.3 Run `python3 scripts/lowercase_docs.py`, then `python3 scripts/lowercase_docs.py --check` and `make check`, then commit as `docs(install): document factotum upgrade`. Verify: all pass, 326 tests.
 
 ## 4. Verify
 

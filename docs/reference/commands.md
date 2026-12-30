@@ -181,18 +181,18 @@ factotum upgrade
 factotum upgrade --beta
 ```
 
-upgrades one homebrew formula. it only drives homebrew, and needs `brew` on `PATH`.
+upgrades one homebrew formula. it only drives homebrew, and needs `brew` on `PATH`. brew's own side effects (tap auto-update, dependencies, relinking the upgraded keg) still apply.
 
 | command | what it does |
 |---|---|
-| `factotum upgrade` | runs `brew upgrade factotum`: the stable formula only. |
-| `factotum upgrade --beta` | runs `brew upgrade factotum-beta`: the beta formula only. |
+| `factotum upgrade` | invokes only `brew upgrade factotum`: the stable formula. |
+| `factotum upgrade --beta` | invokes only `brew upgrade factotum-beta`: the beta formula. |
 
-the other channel, pinned `factotum@<version>` formulas and the links are never touched;
+the other channel, pinned `factotum@<version>` formulas are never named;
 switching stays with `factotum use`. the formula you ask for must already be installed:
 if it is not, the command prints `brew install antch57/tap/factotum` (or `factotum-beta`)
 and runs nothing. if `brew upgrade` fails, the message names the formula. an upgrade is an
-install, so an agent needs the user's yes first (see [the outward guard](../concepts/outward-guard.md)).
+install, so the outward guard asks for the common forms (see [the outward guard](../concepts/outward-guard.md)).
 
 exit codes: 0 on success, 1 when homebrew is missing, its formula list cannot be read, the
 formula is not installed or the upgrade fails, 2 for any other argument. a client folder
