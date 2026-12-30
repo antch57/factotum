@@ -110,12 +110,20 @@ jobs:
       (github.event_name == 'release' ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'push' && needs.release.outputs.tag != '' && needs.release.outputs.pat != 'true'))
+    concurrency:
+      group: homebrew-tap
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || needs.release.outputs.tag }}
     steps:
+      - name: Check the tap token
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          [ -n "$TAP_TOKEN" ] || { echo "::error::HOMEBREW_TAP_TOKEN is not set; add the tap token secret (contents and pull requests read/write on the tap)."; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -136,9 +144,13 @@ jobs:
           downloaded=false
           for attempt in $(seq 1 "$max_attempts"); do
             echo "Locating release archive (attempt $attempt/$max_attempts): $asset_name"
-            asset_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
-              --jq ".assets[] | select(.name == \"$asset_name\") | .id" \
+            asset_info="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+              --jq ".assets[] | select(.name == \"$asset_name\") | \"\(.id) \(.digest // \"\")\"" \
               2>/dev/null || true)"
+            asset_id="${asset_info%% *}"
+            asset_digest="${asset_info#* }"
+            [ "$asset_digest" != "$asset_info" ] || asset_digest=""
+            asset_digest="${asset_digest#sha256:}"
             asset_endpoint="/repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"
             if [ -n "$asset_id" ] && gh api \
               --header "Accept: application/octet-stream" \
@@ -158,8 +170,15 @@ jobs:
             echo "::error::Release archive download failed unexpectedly: $asset_name"
             exit 1
           fi
+          computed="$(sha256sum factotum.tar.gz | cut -d' ' -f1)"
+          if [ -z "$asset_digest" ]; then
+            echo "::warning::release asset $asset_name has no recorded digest; using the computed SHA-256"
+          elif [ "$asset_digest" != "$computed" ]; then
+            echo "::error::release asset $asset_name digest $asset_digest does not match the downloaded archive $computed"
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(sha256sum factotum.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "sha256=$computed" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/homebrew-tap
@@ -171,15 +190,18 @@ jobs:
           VERSION: ${{ steps.checksum.outputs.version }}
         run: |
           # Chosen once: a stable release leaves a newer beta formula alone.
-          list="$(python3 scripts/update_homebrew_formula.py --targets "$VERSION" --beta-formula homebrew-tap/factotum-beta.rb | paste -sd' ' -)"
+          list="$(python3 scripts/update_homebrew_formula.py --targets "$VERSION" --beta-formula homebrew-tap/factotum-beta.rb --stable-formula homebrew-tap/factotum.rb | paste -sd' ' -)"
           echo "list=$list" >> "$GITHUB_OUTPUT"
+          [ -n "$list" ] || echo "::warning::Homebrew tap already holds a newer version; skipping v$VERSION."
       - name: Add the fct alias when missing
+        if: steps.targets.outputs.list != ''
         run: |
           mkdir -p homebrew-tap/Aliases
           if [ ! -e homebrew-tap/Aliases/fct ] && [ ! -L homebrew-tap/Aliases/fct ]; then
             ln -s ../factotum.rb homebrew-tap/Aliases/fct
           fi
       - name: Update Homebrew formula
+        if: steps.targets.outputs.list != ''
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
@@ -193,6 +215,8 @@ jobs:
               --repository "$GITHUB_REPOSITORY"
           done
       - name: Open Homebrew formula pull request
+        id: pr
+        if: steps.targets.outputs.list != ''
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.checksum.outputs.version }}
@@ -217,13 +241,94 @@ jobs:
             git commit -m "factotum $VERSION"
             git push --set-upstream origin "$branch"
           fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if [ "$(gh pr list --repo "$TAP" --head "$branch" --json number --jq 'length')" -gt 0 ]; then
             echo "Homebrew formula PR already exists for $branch; updated branch if needed."
+          elif git diff --quiet origin/main HEAD -- "${targets[@]}" Aliases/fct; then
+            echo "Homebrew tap is already at v$VERSION."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
           else
             gh pr create --repo "$TAP" --base main --head "$branch" \
               --title "factotum $VERSION" \
               --body "Update Factotum to v$VERSION and refresh the release archive checksum."
           fi
+      - name: Verify and merge the Homebrew pull request
+        id: merge
+        if: steps.targets.outputs.list != '' && steps.pr.outputs.skipped != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP: ${{ github.repository_owner }}/homebrew-tap
+          VERSION: ${{ steps.checksum.outputs.version }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+          TARGETS: ${{ steps.targets.outputs.list }}
+          BRANCH: ${{ steps.pr.outputs.branch }}
+          HEAD_SHA: ${{ steps.pr.outputs.head }}
+        working-directory: homebrew-tap
+        run: |
+          # GitHub reports UNKNOWN right after the pull request opens; wait it out, and fail if it never settles.
+          for attempt in $(seq 1 6); do
+            state="$(gh pr view "$BRANCH" --repo "$TAP" --json mergeStateStatus --jq .mergeStateStatus)"
+            [ "$state" = "UNKNOWN" ] || break
+            sleep 5
+          done
+          [ "$state" != "UNKNOWN" ] || { echo "::error::Homebrew pull request $BRANCH merge state is still UNKNOWN; leaving it open."; exit 1; }
+          info="$(gh pr view "$BRANCH" --repo "$TAP" --json number,url,headRefOid --jq '"\(.number) \(.url) \(.headRefOid)"')"
+          number="${info%% *}"
+          rest="${info#* }"
+          url="${rest%% *}"
+          remote_head="${rest#* }"
+          if [ "$remote_head" != "$HEAD_SHA" ]; then
+            echo "::error::Homebrew pull request $url head $remote_head is not the pushed commit $HEAD_SHA; leaving it open."; exit 1
+          fi
+          read -r -a targets <<< "$TARGETS"
+          if ! gh pr diff "$BRANCH" --repo "$TAP" --name-only | python3 ../scripts/update_homebrew_formula.py --check-files "${targets[@]}"; then
+            echo "::error::Homebrew pull request $url changes files other than the release targets; leaving it open."; exit 1
+          fi
+          base="$(mktemp)"
+          for target in "${targets[@]}"; do
+            if ! git show "origin/main:$target" > "$base"; then
+              echo "::error::Homebrew pull request $url: $target is not on the tap's main branch; leaving it open."; exit 1
+            fi
+            if ! python3 ../scripts/update_homebrew_formula.py --verify --formula "$target" --base "$base" --version "$VERSION" --sha256 "$SHA256" --repository "$GITHUB_REPOSITORY"; then
+              echo "::error::Homebrew pull request $url holds a $target that does not match v$VERSION; leaving it open."; exit 1
+            fi
+          done
+          if ! gh pr merge "$BRANCH" --repo "$TAP" --squash --delete-branch --match-head-commit "$HEAD_SHA"; then
+            echo "::error::Homebrew pull request $url could not be merged; leaving it open."; exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Close superseded Homebrew pull requests
+        if: steps.targets.outputs.list != ''
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP: ${{ github.repository_owner }}/homebrew-tap
+          VERSION: ${{ steps.checksum.outputs.version }}
+          TARGETS: ${{ steps.targets.outputs.list }}
+          MERGED: ${{ steps.merge.outputs.number }}
+        working-directory: homebrew-tap
+        run: |
+          # Cleanup never fails the job: any problem here is a warning. Fork pull requests are never touched.
+          if [ -n "$MERGED" ]; then
+            comment="Superseded by #$MERGED (factotum $VERSION)."
+          else
+            comment="Superseded by factotum $VERSION, already in the tap."
+          fi
+          if ! prs="$(gh pr list --repo "$TAP" --state open --limit 200 --json number,headRefName,isCrossRepository)"; then
+            echo "::warning::could not list open tap pull requests; skipping cleanup."; exit 0
+          fi
+          branches="$(jq -r '.[] | select(.isCrossRepository | not) | .headRefName' <<< "$prs")"
+          stale="$(python3 ../scripts/update_homebrew_formula.py --superseded "$VERSION" $TARGETS <<< "$branches")" || {
+            echo "::warning::could not work out superseded tap pull requests; skipping cleanup."; exit 0
+          }
+          for branch in $stale; do
+            number="$(jq -r --arg branch "$branch" '.[] | select(.headRefName == $branch and (.isCrossRepository | not)) | .number' <<< "$prs")"
+            if ! gh pr close "$number" --repo "$TAP" --delete-branch --comment "$comment"; then
+              echo "::warning::could not close superseded Homebrew pull request #$number ($branch)."
+              continue
+            fi
+          done
 
   deployment:
     # Records each new release as a deployment to its channel's environment,
