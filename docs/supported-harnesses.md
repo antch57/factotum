@@ -82,13 +82,14 @@ plan: plan-role 1/3 · next 1.2 Add the role file
 - **row 1** is `factotum: <client>`. it shows on every launch, unless the status
   line steps aside (see below).
   - a client factotum does not know (an invalid name, or no client folder), or a
-    run where the connector files cannot be read, shows this row alone, with no
-    row 2. the one-row fallback in the launch settings does the same.
+    run where reading the connector files fails unexpectedly, shows this row
+    alone, with no row 2. the one-row fallback in the launch settings does the same.
 - **row 2** lists the connectors from the global `.mcp.json` and the client's
   `.mcp.json`, in file order, without repeats. when there are none, row 2 reads
-  `no connectors`, right-aligned like the connectors row. it is the only row 2
-  with no `connectors:` label. each name keeps letters, digits, `.`, `_` and `-`; any other run of
-  characters becomes one `-`, and a name is cut to 24 characters.
+  `no connectors`, right-aligned like the connectors row; unlike the connectors
+  row, it has no `connectors:` label. each name keeps letters, digits, `.`, `_`
+  and `-`; any other run of characters becomes one `-`, and a name is cut to 24
+  characters.
 - **words.** up to four names are shown, each with its state word: `connected`
   shows `ok`, `needs-auth` shows `reauth`, and `failed` shows `not connected`.
   any other status, or a state not known yet, shows the name alone. names beyond
