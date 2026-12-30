@@ -930,7 +930,7 @@ class PackageTest(unittest.TestCase):
         result, calls, sent = self._branch_protection([])
         self.assertEqual(result.returncode, 0, result.stderr)
         posts = [c for c in calls if "--method POST" in c]
-        self.assertEqual(len(posts), 2)
+        self.assertEqual(len(posts), 4)
         self.assertFalse([c for c in calls if "--method PUT" in c])
         self.assertIn("created ruleset main", result.stdout)
         self.assertIn("created ruleset beta", result.stdout)
@@ -941,15 +941,31 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         puts = [c for c in calls if "--method PUT" in c]
         self.assertEqual(len(puts), 2)
+        self.assertEqual(len([c for c in calls if "--method POST" in c]), 2)
         self.assertIn("repos/acme/widget/rulesets/11", puts[0])
         self.assertIn("repos/acme/widget/rulesets/12", puts[1])
-        self.assertFalse([c for c in calls if "--method POST" in c])
         self.assertIn("updated ruleset main (11)", result.stdout)
         body = sent["PUT-repos_acme_widget_rulesets_12.json"]
         self.assertEqual(body["name"], "beta")
         self.assertEqual(body["conditions"]["ref_name"]["include"], ["refs/heads/beta"])
         pr = next(r for r in body["rules"] if r["type"] == "pull_request")
         self.assertEqual(pr["parameters"]["allowed_merge_methods"], ["squash", "merge"])
+
+    def test_branch_protection_manages_the_deletion_rulesets(self):
+        result, calls, sent = self._branch_protection(
+            [{"id": 31, "name": "protect-beta-from-deletion"}])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("updated ruleset protect-beta-from-deletion (31)", result.stdout)
+        self.assertIn("created ruleset protect-main-from-deletion", result.stdout)
+        # The POST file is overwritten per call, so it holds the last created ruleset: main's.
+        for body, branch in ((sent["PUT-repos_acme_widget_rulesets_31.json"], "beta"),
+                             (sent["POST-repos_acme_widget_rulesets.json"], "main")):
+            self.assertEqual(body["name"], f"protect-{branch}-from-deletion")
+            self.assertEqual(body["target"], "branch")
+            self.assertEqual(body["conditions"]["ref_name"]["include"], [f"refs/heads/{branch}"])
+            self.assertEqual(body["enforcement"], "active")
+            self.assertEqual(body["bypass_actors"], [])
+            self.assertEqual(body["rules"], [{"type": "deletion"}])
 
     def test_branch_protection_pages_through_the_ruleset_list(self):
         result, calls, sent = self._branch_protection([])
@@ -972,7 +988,9 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("bypass_actors main:", result.stdout)
         self.assertIn("bypass_actors beta:", result.stdout)
-        self.assertEqual(result.stdout.count('"actor_id":5'), 2)
+        self.assertIn("bypass_actors protect-main-from-deletion:", result.stdout)
+        # The fake gh returns the admin actor for all four rulesets.
+        self.assertEqual(result.stdout.count('"actor_id":5'), 4)
         self.assertIn("RepositoryRole", result.stdout)
 
     def test_branch_protection_requires_a_repository_argument(self):
