@@ -71,14 +71,16 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
     or set `NO_COLOR` in the environment that starts claude code. an old `bar` key
     is ignored and prints the unknown-key warning once.
 
-    the claude code look is guarded the same way as `statusLine`: a `theme`,
-    `spinnerVerbs` or `spinnerTipsOverride` in the client's own claude settings
-    or in yours (`~/.claude/settings.json`) wins, and factotum adds none of
-    that key (a `null` or unreadable value does not count). when your `theme`
-    wins, the theme plugin is not loaded either. a `/theme` pick made inside a
-    factotum session is saved to your file but applies from the next launch. a
-    `theme` in the workspace's own project settings is overridden by factotum's,
-    because `--settings` outranks it.
+    with `visuals` on, the claude code look is always set in factotum's launches:
+    `theme`, `spinnerVerbs` and `spinnerTipsOverride` win over any of those keys in
+    the client's own claude settings or in yours (`~/.claude/settings.json`), and
+    the theme plugin is always loaded. those files are read, never written. to keep
+    your own theme, verbs and tips in factotum sessions, set `visuals` to `false`
+    (globally or for one client) or set `NO_COLOR`; either one also turns off the
+    verbs, the tips and the themed status line. a `/theme` pick made inside a
+    factotum session does not stick there; the next factotum launch sets the look
+    again. a `theme` in the workspace's own project settings is overridden by
+    factotum's, because `--settings` outranks it.
 
 ## how values merge
 

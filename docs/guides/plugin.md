@@ -22,7 +22,8 @@ the `look/` folder is a second, separate plugin that holds only the purple and
 black `Factotum` theme. it is not part of the plugin above: it has no skill or
 hook, and it is not listed in the marketplace. factotum passes it to claude code
 with `--plugin-dir` in its own launches only, and not when `visuals` is `false`
-or you have your own `theme`. see [settings](../reference/settings.md).
+or `NO_COLOR` is set. a `theme` of yours or the client's does not stop it. see
+[settings](../reference/settings.md).
 
 ## what it does not load
 

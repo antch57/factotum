@@ -39,8 +39,8 @@ in order, a launch:
 3. builds the lead's command from the client's settings, role files, notes and
    threads, and writes `state/claude-settings.json` in the client folder;
    with `visuals` on, it also passes `--plugin-dir <factotum folder>/look`
-   to `claude`, unless a theme of yours or the
-   client's wins;
+   to `claude`, and sets the look in the launch settings whatever a theme of
+   yours or the client's says;
 4. creates the workspace folder if it is missing, changes into it and replaces
    itself with the harness.
 
