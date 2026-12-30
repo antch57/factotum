@@ -43,9 +43,9 @@ and any tool limits) and a body that says what the group does.
 | `design` | turns a goal into an openspec change: proposal, design, specs, tasks | the change folder only | `opus` | a goal needs a plan before anything is built |
 | `planner` | orders a goal into steps, dependencies and risks, and splits an oversized goal into ordered changes | nothing | `sonnet` | a goal needs its work ordered before a change is written, or is too big for one change |
 | `build` | builds exactly one `tasks.md` task, test first, with one commit | its worktree | `sonnet` | an approved task is ready |
-| `review` | reviews a branch and ranks findings by severity | nothing | `sonnet` | before every push, alongside `security` |
+| `review` | reviews a branch and ranks findings by severity | nothing | `sonnet` | once per change, before its pull request opens, alongside `security` |
 | `research` | looks things up in code, git, connectors and the web | nothing | `sonnet` | a question needs sourced facts |
-| `security` | finds exploitable risks and suggests mitigations, using capped, pinned review skills and local scans | nothing | `sonnet` | every change before its push, and work touching secrets, trust boundaries or user data |
+| `security` | finds exploitable risks and suggests mitigations, using capped, pinned review skills and local scans | nothing | `sonnet` | every change before its pull request opens, and work touching secrets, trust boundaries or user data |
 | `docs` | writes docs checked against the code | docs paths in its brief | `haiku` | docs or a README need writing or fixing |
 | `triage` | reproduces and classifies a report, then recommends a next step | nothing (it may run repro commands) | `haiku` | an incoming report is vague or unranked |
 

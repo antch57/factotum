@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Before a change's branch is pushed and its pull request opened, the lead runs a code review and a security review in parallel, each by its own specialized group, and offers the push only when both are clear. Once the pull request has merged and every task is ticked, the lead always archives the change. This capability states that gate, the archive step, and how the lead, the roles and the docs carry them.
+Once per change, before its pull request is opened, the lead runs a code review and a security review in parallel, each by its own specialized group, and opens the pull request only when both are clear; later pushes of fixes that address review or CI findings do not run them again. Once the pull request has merged and every task is ticked, the lead always archives the change. This capability states that gate, the archive step, and how the lead, the roles and the docs carry them.
 
 ## Requirements
 
@@ -25,15 +25,27 @@ The built-in `lead.md` Finish step SHALL state that the security review runs on 
 - **WHEN** the built-in `lead.md` is read with whitespace collapsed
 - **THEN** it contains `it runs on every change`
 
-### Requirement: The push waits for both reviews to be clear
+### Requirement: The pull request waits for both reviews to be clear
 
-The built-in `lead.md` SHALL make the push wait until both groups have reported `RESULT: done` with no Critical or Important finding left, and SHALL send such a finding to a build member as a fix that the raising group then checks.
+The built-in `lead.md` SHALL make the pull request wait until both groups have reported `RESULT: done` with no Critical or Important finding left, and SHALL send such a finding to a build member as a fix that the raising group then checks. The push of the pull request SHALL still wait for the user's yes.
 
 #### Scenario: Clear condition stated
 
 - **WHEN** the built-in `lead.md` is read with whitespace collapsed
 - **THEN** it contains `no Critical or Important finding left`
 - **AND** it contains `the group that raised it checks the fix`
+- **AND** it contains `once per change, before its pull request opens`
+- **AND** it contains `later pushes of fixes to an open pull request do not run them again`
+
+### Requirement: Pushes of the branch wait for the reviews, with a narrow fix exception
+
+The built-in `lead.md` SHALL state that no push of a change's branch happens before both reviews are clear. After the pull request opens, pushes of fixes that address review or CI findings within the reviewed files and behavior SHALL NOT re-run the reviews. Anything beyond that, or touching secrets, trust boundaries, command execution, dependencies or CI config, SHALL re-run both groups on the new changes before the push is offered.
+
+#### Scenario: Push gate and exception bounded
+
+- **WHEN** the built-in `lead.md` is read with whitespace collapsed
+- **THEN** it contains `No push of a change's branch, for a pull request or otherwise, before both reviews are clear`
+- **AND** it contains `re-runs the `security` and `review` groups on the new changes before the push is offered`
 
 ### Requirement: The pull request records both reviews
 
@@ -56,45 +68,45 @@ When every task of a change is ticked, the built-in `lead.md` Go mode SHALL tell
 
 ### Requirement: The design role plans the step
 
-The built-in design role SHALL tell the design group to put, in each change's `tasks.md`, a `## Workflow follow-up` bullet (not a checkbox) saying the lead will run review and security review in parallel before the push.
+The built-in design role SHALL tell the design group to put, in each change's `tasks.md`, a `## Workflow follow-up` bullet (not a checkbox) saying the lead will run review and security review in parallel once, before the pull request opens.
 
 #### Scenario: Design prompt carries the step
 
 - **GIVEN** a temporary home with no client role overrides
 - **WHEN** the agents JSON is built for client `acme`
-- **THEN** the `design` prompt, whitespace collapsed, contains `run review and security review in parallel`
+- **THEN** the `design` prompt, whitespace collapsed, contains `run review and security review in parallel once, before the pull request opens`
 
 ### Requirement: The security role covers every change and uses the shared scale
 
-The built-in security role SHALL list every change before its push as a time it is used, and SHALL rank its findings as Critical, Important or Minor.
+The built-in security role SHALL list every change before its pull request opens as a time it is used, and SHALL rank its findings as Critical, Important or Minor.
 
 #### Scenario: Security prompt carries the rule and the scale
 
 - **GIVEN** a temporary home with no client role overrides
 - **WHEN** the agents JSON is built for client `acme`
-- **THEN** the `security` prompt, whitespace collapsed, contains `Every change before its push`
+- **THEN** the `security` prompt, whitespace collapsed, contains `Every change before its pull request opens`
 - **AND** it contains `Critical, Important or Minor`
 
 ### Requirement: The review role knows it runs alongside security
 
-The built-in review role SHALL say it runs alongside the security group before every push and leaves exploit analysis to it.
+The built-in review role SHALL say it runs alongside the security group once per change, before its pull request opens, and leaves exploit analysis to it.
 
 #### Scenario: Review prompt names its partner
 
 - **GIVEN** a temporary home with no client role overrides
 - **WHEN** the agents JSON is built for client `acme`
-- **THEN** the `review` prompt, whitespace collapsed, contains ``alongside the `security` group``
+- **THEN** the `review` prompt, whitespace collapsed, contains ``Once per change, before its pull request opens, you run alongside the `security` group``
 
 ### Requirement: User docs describe both reviews
 
-The user docs SHALL describe the step before a push as a code review and a security review run in parallel by the `review` and `security` groups, on every change. These are checked in review, not by wording tests.
+The user docs SHALL describe the step before a pull request opens as a code review and a security review run in parallel by the `review` and `security` groups, on every change. These are checked in review, not by wording tests.
 
 #### Scenario: A reviewer finds the step in the docs
 
 - **GIVEN** the branch's `docs/concepts/workflow.md`, `docs/concepts/lead-and-roles.md`, `docs/security.md` and `README.md`
 - **WHEN** the reviewer reads them
-- **THEN** the workflow's review step names both groups running in parallel before pushes, pull requests and merges wait for the user
-- **AND** the `security` row's "the lead calls it when" cell includes every change before its push
+- **THEN** the workflow's review step names both groups running in parallel once per change, before its pull request opens, and pushes, pull requests and merges wait for the user
+- **AND** the `security` row's "the lead calls it when" cell includes every change before its pull request opens
 - **AND** no page says security review runs only when work touches secrets, trust boundaries or user data
 
 ### Requirement: The lead always archives a finished change

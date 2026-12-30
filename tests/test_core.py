@@ -203,6 +203,11 @@ class LeadPromptTests(CoreTestCase):
             "the group that raised it checks the fix",
             "the pull request summary names both reviews and their results",
             "offer the code and security reviews",
+            "once per change, before its pull request opens",
+            "later pushes of fixes to an open pull request do not run them again",
+            "No push of a change's branch, for a pull request or otherwise, before both reviews are clear",
+            "only fixes that address review or CI findings and stay within the reviewed files and behavior",
+            "re-runs the `security` and `review` groups on the new changes before the push is offered",
         ):
             self.assertIn(phrase, lead)
         self.assertNotIn("offer the review.", lead)
@@ -310,12 +315,12 @@ class AgentsJsonTests(CoreTestCase):
     def test_design_sends_a_planner_first(self):
         self.assertIn("planner", (ROOT / "sub_agents" / "design.md").read_text())
 
-    def test_roles_plan_and_run_the_pre_push_security_review(self):
+    def test_roles_plan_and_run_the_pre_pr_security_review(self):
         prompts = {role: " ".join(agent["prompt"].split()) for role, agent in self.agents().items()}
-        self.assertIn("run review and security review in parallel", prompts["design"])
-        self.assertIn("Every change before its push", prompts["security"])
+        self.assertIn("run review and security review in parallel once, before the pull request opens", prompts["design"])
+        self.assertIn("Every change before its pull request opens", prompts["security"])
         self.assertIn("Critical, Important or Minor", prompts["security"])
-        self.assertIn("alongside the `security` group", prompts["review"])
+        self.assertIn("Once per change, before its pull request opens, you run alongside the `security` group", prompts["review"])
 
     def test_docs_role_table_matches_the_roles(self):
         spec = importlib.util.spec_from_file_location("factotum_docs_table", SCRIPT)
