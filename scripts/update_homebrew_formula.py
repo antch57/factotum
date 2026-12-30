@@ -67,6 +67,37 @@ def update_formula_text(text: str, version: str, sha256: str, repository: str) -
     return updated
 
 
+def versioned_class_name(version: str) -> str:
+    """Homebrew's Formulary.class_s for factotum@<version>."""
+    if not SEMVER.fullmatch(version):
+        raise ValueError(f"invalid semantic version: {version}")
+    klass = f"factotum@{version}".capitalize()
+    klass = re.sub(r"[-_.\s]([a-zA-Z0-9])", lambda match: match.group(1).upper(), klass)
+    return re.sub(r"(.)@(\d)", r"\1AT\2", klass)
+
+
+def versioned_formula_text(base: str, version: str, sha256: str, repository: str) -> str:
+    """The keg-only factotum@<version> formula built from a channel formula."""
+    text = update_formula_text(base, version, sha256, repository)
+    text, classes = re.subn(r"(?m)^class \w+ < Formula$", f"class {versioned_class_name(version)} < Formula", text)
+    if classes != 1:
+        raise ValueError("formula must contain exactly one class declaration")
+    lines = text.split("\n")
+    out, seen = [], False
+    for line in lines:
+        if re.match(r"\s*conflicts_with\b", line):
+            if line.rstrip().endswith(","):
+                raise ValueError("conflicts_with must be on one line")
+            if not seen:
+                out.append("  keg_only :versioned_formula")
+                seen = True
+            continue
+        out.append(line)
+    if not seen:
+        raise ValueError("formula must contain a conflicts_with line")
+    return "\n".join(out)
+
+
 def verify_formula_text(text: str, base: str, version: str, sha256: str, repository: str) -> list[str]:
     """What differs from the release: url, sha256, or formula (any other change to base); empty when it verifies.
 
@@ -85,6 +116,20 @@ def verify_formula_text(text: str, base: str, version: str, sha256: str, reposit
     if hashes != [sha256]:
         bad.append("sha256")
     if not bad and text != update_formula_text(base, version, sha256, repository):
+        bad.append("formula")
+    return bad
+
+
+def verify_versioned_text(text: str, base: str, version: str, sha256: str, repository: str) -> list[str]:
+    """What differs from the release: url, sha256, or formula (not versioned_formula_text byte for byte)."""
+    expected = versioned_formula_text(base, version, sha256, repository)
+    url = f"https://github.com/{repository}/releases/download/v{version}/factotum-{version}.tar.gz"
+    bad = []
+    if re.findall(r'(?m)^\s*url "(.*)"$', text) != [url]:
+        bad.append("url")
+    if re.findall(r'(?m)^\s*sha256 "(.*)"$', text) != [sha256]:
+        bad.append("sha256")
+    if not bad and text != expected:
         bad.append("formula")
     return bad
 
@@ -112,6 +157,34 @@ def superseded_branches(branches: list[str], version: str, targets: list[str]) -
     return found
 
 
+def missing_versions(version: str, sha256: str, tap: Path, lines: list[str]) -> tuple[list[str], list[str]]:
+    """Lines `<version>:<sha256>` for releases whose factotum@<version>.rb is not in tap, and warnings.
+
+    The current release comes first with its computed checksum; `lines` are `<tag> [sha256:<digest>]`.
+    """
+    if not SEMVER.fullmatch(version):
+        raise ValueError(f"invalid semantic version: {version}")
+    if not SHA256.fullmatch(sha256):
+        raise ValueError("invalid sha256 checksum")
+    found = [(version, sha256)]
+    seen = {version}
+    warnings = []
+    for line in lines:
+        parts = line.split()
+        if not parts:
+            continue
+        match = re.fullmatch(r"v(.+)", parts[0])
+        if not match or not SEMVER.fullmatch(match.group(1)) or match.group(1) in seen:
+            continue
+        seen.add(match.group(1))
+        digest = parts[1].removeprefix("sha256:") if len(parts) > 1 else ""
+        if not SHA256.fullmatch(digest):
+            warnings.append(f"{parts[0]} has no usable sha256 digest; skipping it")
+            continue
+        found.append((match.group(1), digest))
+    return [f"{v}:{d}" for v, d in found if not (tap / f"factotum@{v}.rb").exists()], warnings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--targets", metavar="VERSION", help="print the formula files to update for VERSION")
@@ -123,6 +196,12 @@ def main() -> int:
     parser.add_argument("--repository", help="<owner>/<repo> of the release")
     parser.add_argument("--verify", action="store_true", help="check the formula equals the update of --base")
     parser.add_argument("--base", type=Path, help="with --verify: the formula as it is on the tap's main branch")
+    parser.add_argument("--versioned", action="store_true",
+                        help="write factotum@VERSION.rb at --formula from the channel formula --base, once only")
+    parser.add_argument("--missing-versions", nargs=2, metavar=("VERSION", "SHA256"),
+                        help="read `<tag> sha256:<digest>` lines on stdin; print `<version>:<sha256>` for each "
+                             "release missing from --tap")
+    parser.add_argument("--tap", type=Path, help="with --missing-versions: the tap folder holding the formulae")
     parser.add_argument("--check-files", nargs="+", metavar="TARGET",
                         help="read changed file names on stdin; allow only TARGET... and Aliases/fct")
     parser.add_argument("--superseded", nargs="+", metavar="VERSION TARGET",
@@ -135,6 +214,18 @@ def main() -> int:
             parser.error(str(error))
         if unexpected:
             parser.error("unexpected changed files: " + ", ".join(unexpected))
+        return 0
+    if args.missing_versions is not None:
+        if args.tap is None:
+            parser.error("--tap is required with --missing-versions")
+        try:
+            found, warnings = missing_versions(*args.missing_versions, args.tap, sys.stdin.read().splitlines())
+        except ValueError as error:
+            parser.error(str(error))
+        for warning in warnings:
+            print(warning, file=sys.stderr)
+        if found:
+            print("\n".join(found))
         return 0
     if args.superseded is not None:
         try:
@@ -167,8 +258,37 @@ def main() -> int:
         return 0
     for name in ("formula", "version", "sha256", "repository"):
         if getattr(args, name) is None:
-            parser.error(f"--{name} is required unless --targets is given")
+            parser.error(f"--{name} is required")
     formula = args.formula
+    if args.verify and args.versioned:
+        if args.base is None:
+            parser.error("--base is required with --verify")
+        if formula.name != f"factotum@{args.version}.rb":
+            parser.error(f"{formula}: name must be factotum@{args.version}.rb")
+        try:
+            bad = verify_versioned_text(formula.read_text(), args.base.read_text(), args.version, args.sha256,
+                                        args.repository)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        if bad:
+            parser.error(f"{formula}: does not match the release: {', '.join(bad)}")
+        return 0
+    if args.versioned:
+        if args.base is None:
+            parser.error("--base is required with --versioned")
+        if formula.name != f"factotum@{args.version}.rb":
+            parser.error(f"{formula}: name must be factotum@{args.version}.rb")
+        try:
+            text = versioned_formula_text(args.base.read_text(), args.version, args.sha256, args.repository)
+            if formula.exists():
+                if formula.read_text() != text:
+                    parser.error(f"{formula}: already exists with different content")
+                return 0
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        formula.write_text(text)
+        print(formula)
+        return 0
     if args.verify:
         if args.base is None:
             parser.error("--base is required with --verify")

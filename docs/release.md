@@ -66,9 +66,11 @@ every push to `main` or `beta` runs `.github/workflows/release.yml`:
    the tarball, computes its SHA-256 and opens a pull request in
    `antch57/homebrew-tap` (the owner of the repository that released) that
    updates the formula for the channel (see [homebrew formulas](#homebrew-formulas)),
-   and adds the alias
-   symlink `Aliases/fct` -> `../factotum.rb` when it is missing, so
-   `brew install fct` installs the stable factotum. it needs a fine-grained
+   adds a `Formula/factotum@<version>.rb` file for the release (and for any
+   earlier release the tap lacks), and keeps the two alias symlinks
+   `Aliases/fct` -> `../Formula/factotum.rb` and `Aliases/fct-beta` ->
+   `../Formula/factotum-beta.rb` in place, so `brew install fct` installs the
+   stable factotum and `brew install fct-beta` the beta. it needs a fine-grained
    `HOMEBREW_TAP_TOKEN` secret with contents and pull requests read/write on
    that repository; no token is stored in the repository. a missing token
    fails the job with `HOMEBREW_TAP_TOKEN is not set`.
@@ -257,9 +259,11 @@ asset, opens or updates the formula pull request, then verifies and merges it. i
 
 ## homebrew formulas
 
-`factotum.rb` and `factotum-beta.rb` live only in the tap,
-`antch57/homebrew-tap/`, and the workflow rewrites their `url`, `homepage` and
-checksum in place. if the tap lacks a formula the release updates, the `homebrew`
+the formulas live only in the tap, `antch57/homebrew-tap/`, in its `Formula/`
+folder: `Formula/factotum.rb`, `Formula/factotum-beta.rb` and one
+`Formula/factotum@<version>.rb` per release. the workflow rewrites the channel
+formulas' `url`, `homepage` and checksum in place; the first run after the move
+also renames the root `factotum.rb` and `factotum-beta.rb` into `Formula/`. if the tap lacks a formula the release updates, the `homebrew`
 job fails with an error that names the file, so add it to the tap by hand. a
 stable release skips a missing `factotum-beta.rb`, so it cannot block the
 `factotum.rb` update. the formula installs the archive under `libexec`, exposes `bin/factotum` and the `fct`
@@ -276,7 +280,30 @@ releases route by channel (`scripts/update_homebrew_formula.py --targets`):
 so a beta user is never behind stable, and a hotfix older than the current
 beta cannot roll `factotum-beta` back.
 
-the tap formulas declare `conflicts_with` each other, because both install
+### versioned formulae
+
+each release gets its own `Formula/factotum@<version>.rb`, built from the
+channel formula on the tap's main branch (stable releases from `factotum.rb`,
+betas from `factotum-beta.rb`). it is the same formula with the class renamed to
+match the file and `conflicts_with` replaced by `keg_only :versioned_formula`,
+so every version can sit beside the others and is linked only on request (see
+[install and update](install.md#a-specific-version)).
+
+- a versioned file is added once and never rewritten: a release whose
+  `factotum@<version>.rb` already exists in the tap is left alone, so a retry
+  never changes an old formula.
+- the first run after this lands does a backfill: it lists the github releases
+  and adds a versioned file for every release the tap lacks, using each
+  release's published sha-256 digest. a release with no usable digest is skipped
+  with a warning.
+- the verify step checks every new versioned file byte for byte against what the
+  job would generate, and the changed-files check allows only the selected
+  channel formulas, new `Formula/factotum@<version>.rb` files and the two
+  aliases.
+- the aliases are `Aliases/fct` (stable) and `Aliases/fct-beta` (beta). the beta
+  channel is the `factotum-beta` formula; versioned names always carry a real version.
+
+the channel formulas declare `conflicts_with` each other, because both install
 `factotum` and `fct`; see [install and update](install.md) for switching. the
 workflow only rewrites a formula's `url`, `homepage` and checksum. a change
 to a formula's shape (deps, install, caveats, test) has to be made in both tap

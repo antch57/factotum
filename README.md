@@ -36,8 +36,9 @@ if something is missing it shows the exact commands and asks before it runs
 them. factotum never runs `npm` itself.
 
 once the tap is tapped, `brew install fct` works too: the tap carries an alias.
-to try prereleases, install the beta formula `factotum-beta` instead (it
-conflicts with the stable one); see [install and update](docs/install.md) for
+to try prereleases, install the beta formula `factotum-beta` (or `fct-beta`)
+instead (it conflicts with the stable one). every release also has a keg-only
+`factotum@<version>` formula for pinning an older one; see [install and update](docs/install.md) for
 switching between them. factotum is MIT licensed.
 
 (no homebrew? clone the repository, run `./install.sh`, then run `factotum setup`;
