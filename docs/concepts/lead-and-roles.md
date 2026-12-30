@@ -8,9 +8,9 @@ You
 └── Lead (Factotum)
     ├── design    plans, requirements, OpenSpec changes, acceptance criteria
     ├── build     implementation, tests and commits, one task at a time
-    ├── review    correctness, safety and maintainability checks (read-only)
-    ├── research  facts, lookups and read-only investigation
-    ├── security  threat modelling and vulnerability review (read-only)
+    ├── review    correctness, safety and maintainability checks (edit tools blocked)
+    ├── research  facts, lookups and investigation (edit tools blocked)
+    ├── security  threat modelling and vulnerability review (edit tools blocked)
     ├── docs      user and developer documentation
     └── triage    reproducing, classifying and ranking incoming reports
 ```
@@ -41,9 +41,9 @@ and any tool limits) and a body that says what the group does.
 |---|---|---|---|---|
 | `design` | turns a goal into an openspec change: proposal, design, specs, tasks | the change folder only | `opus` | a goal needs a plan before anything is built |
 | `build` | builds exactly one `tasks.md` task, test first, with one commit | its worktree | `sonnet` | an approved task is ready |
-| `review` | reviews a branch and ranks findings by severity | nothing | `sonnet` | a change is finished and needs a second look |
+| `review` | reviews a branch and ranks findings by severity | nothing | `sonnet` | before every push, alongside `security` |
 | `research` | looks things up in code, git, connectors and the web | nothing | `sonnet` | a question needs sourced facts |
-| `security` | finds exploitable risks and suggests mitigations, using capped, pinned review skills and local scans | nothing | `sonnet` | work touches secrets, trust boundaries or user data |
+| `security` | finds exploitable risks and suggests mitigations, using capped, pinned review skills and local scans | nothing | `sonnet` | every change before its push, and work touching secrets, trust boundaries or user data |
 | `docs` | writes docs checked against the code | docs paths in its brief | `haiku` | docs or a README need writing or fixing |
 | `triage` | reproduces and classifies a report, then recommends a next step | nothing (it may run repro commands) | `haiku` | an incoming report is vague or unranked |
 
