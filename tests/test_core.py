@@ -1489,6 +1489,15 @@ for line in sys.stdin:
             self.assertEqual(module.THEME_CODE.sub("", out).replace("\x1b", "!").count("!"), 0)
             self.assertLessEqual({c for c in out if ord(c) > 127}, set("●○█░…·"))
 
+    def test_themed_rows_treat_a_tiny_columns_as_unknown_width(self):
+        module = self.load()
+        names, states = ["jira"], {"jira": "ok"}
+        plan = ("c", "- [ ] 1 " + "x" * 100 + "\n")
+        want = module.bar_lines("acme", names, states, None, plan=plan, look="themed")
+        for columns in ("0", "3", "4"):
+            with self.subTest(columns):
+                self.assertEqual(module.bar_lines("acme", names, states, columns, plan=plan, look="themed"), want)
+
     def test_themed_plan_row_carries_a_progress_bar(self):
         module = self.load()
         part = "- [x] 1.1 A\n- [x] 1.2 B\n- [ ] 1.3 C\n- [ ] 1.4 D\n"

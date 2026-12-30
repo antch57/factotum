@@ -639,6 +639,13 @@ def plan_progress(text):
     return done, len(boxes), None, None
 
 
+def usable_width(columns):
+    """The row width for a COLUMNS value (columns minus 4), or None when it is unset, not a whole number or too small."""
+    if columns and columns.isascii() and columns.isdigit() and int(columns) > 4:
+        return int(columns) - 4
+    return None
+
+
 def plan_row(change, text, columns):
     """The plan row for a change's tasks.md text, cut to the terminal width; None without boxes."""
     progress = plan_progress(text)
@@ -677,7 +684,7 @@ def paint(text, rgb, bold=False, bg=None):
 
 def themed_rows(client, names, states, columns):
     """The themed badge row and connectors, on one row when they fit, each cut to the terminal width."""
-    width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
+    width = usable_width(columns)
     badge = paint(" factotum ", THEME_TEXT, True, THEME_BRAND) + " " + paint(client, THEME_HEADING, True)
     if not names:
         return [fit(badge, width) if width else badge]
@@ -715,7 +722,7 @@ def themed_plan_row(change, text, columns):
     bar += paint("░" * (BAR_CELLS - filled), THEME_DIM) if filled < BAR_CELLS else ""
     row = " ".join([paint("plan", THEME_MUTED), paint(name, THEME_HEADING), bar, "%d/%d" % (done, total),
                     paint("·", THEME_DIM), nxt]) + "\x1b[0m"
-    width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
+    width = usable_width(columns)
     return fit(row, width) if width else row
 
 
@@ -732,8 +739,8 @@ def bar_lines(client, names, states, columns, plan=None, look="plain"):
             entries.append(name + " " + word if word in words else name)
         extra = len(entries) - CONNECTORS_SHOWN
         row = "connectors: " + " · ".join(entries[:CONNECTORS_SHOWN]) + (" +%d more" % extra if extra > 0 else "")
-        width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
-        rows.append(row.rjust(width) if len(row) <= width else row)
+        width = usable_width(columns)
+        rows.append(row.rjust(width) if width and len(row) <= width else row)
     if plan:
         row = (themed_plan_row if look == "themed" else plan_row)(plan[0], plan[1], columns)
         if row:
