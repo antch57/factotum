@@ -81,5 +81,5 @@ factotum client --list                   # same as bare `factotum`
 
 names use letters, digits, `.`, `_` and `-`, start with a letter or digit, and
 cannot be one of the words factotum reserves: `client`, `config`, `connector-state`,
-`fresh`, `hook`, `hook-auto`, `help`, `setup`, `status-line` or `version`. a client
+`fresh`, `hook`, `hook-auto`, `help`, `setup`, `status-line`, `use` or `version`. a client
 folder that is a symbolic link is refused. details are in [commands](../reference/commands.md).

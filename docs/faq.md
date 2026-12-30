@@ -80,7 +80,7 @@ flag and run again.
 
 names use letters, digits, `.`, `_` and `-`, and must start with a letter or
 digit. `client`, `config`, `connector-state`, `fresh`, `hook`, `hook-auto`, `help`,
-`setup`, `status-line` and `version` are reserved.
+`setup`, `status-line`, `use` and `version` are reserved.
 
 ### `cannot read settings` or `settings must be a JSON object`
 

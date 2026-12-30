@@ -1417,6 +1417,103 @@ class LaunchTests(CoreTestCase):
             self.assertNotIn("9.9.9", str(module.factotum_script(script)))
 
 
+class UseTests(CoreTestCase):
+    def brew_stub(self, installed=("factotum-beta",), linked="factotum-beta", fail=None):
+        """A stub brew first on PATH: logs calls, answers reads, fails the call named in `fail`."""
+        bin_dir = self.home / "stubbin"
+        bin_dir.mkdir(exist_ok=True)
+        self.log = self.home / "brew.log"
+        prefix = self.home / "prefix"
+        (prefix / "bin").mkdir(parents=True, exist_ok=True)
+        (self.home / "list.txt").write_text("openspec\n" + "\n".join(installed) + "\nantch57/tap/factotum-beta\n")
+        link = prefix / "bin" / "factotum"
+        if linked:
+            keg = prefix / "Cellar" / linked / "1" / "bin"
+            keg.mkdir(parents=True, exist_ok=True)
+            (keg / "factotum").write_text("")
+            link.symlink_to(keg / "factotum")
+        (self.home / "fail.txt").write_text(fail or "")
+        brew = bin_dir / "brew"
+        brew.write_text(
+            '#!/bin/sh\n'
+            'echo "$@" >> "%(log)s"\n'
+            'if [ "$1" = "--prefix" ]; then echo "%(prefix)s"; exit 0; fi\n'
+            'if [ "$1" = "list" ]; then cat "%(home)s/list.txt"; exit 0; fi\n'
+            'if [ "$*" = "$(cat "%(home)s/fail.txt")" ]; then exit 1; fi\n'
+            'exit 0\n' % {"prefix": prefix, "home": self.home, "log": self.log})
+        brew.chmod(0o755)
+        return bin_dir
+
+    def run_use(self, *args, path=None):
+        env = {"HOME": str(self.home), "PATH": path or "%s:/usr/bin:/bin" % (self.home / "stubbin")}
+        return subprocess.run(["bash", str(ROOT / "bin" / "factotum"), "use", *args],
+                              capture_output=True, text=True, env=env)
+
+    def calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_use_lists_installed_and_marks_linked(self):
+        self.brew_stub(installed=("factotum-beta", "factotum@0.2.0-beta.7"))
+        result = self.run_use()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("* factotum-beta", result.stdout)
+        self.assertIn("  factotum@0.2.0-beta.7", result.stdout)
+        self.assertNotIn("openspec", result.stdout)
+        self.assertEqual(self.calls(), ["--prefix", "list --formula"])
+
+    def test_use_refuses_bad_targets_before_brew(self):
+        self.brew_stub()
+        for args in (["0.2.0;rm -rf ~"], ["v1.0.0"], ["1.0.0-rc.1"], ["01.0.0"], ["beta", "stable"]):
+            with self.subTest(args=args):
+                result = self.run_use(*args)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(self.calls(), [])
+        with self.subTest("no brew"):
+            result = self.run_use("beta", path="/usr/bin:/bin")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("Homebrew", result.stderr)
+
+    def test_use_installs_a_missing_version_then_links(self):
+        self.brew_stub()
+        result = self.run_use("0.2.0-beta.7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-3:], ["install antch57/tap/factotum@0.2.0-beta.7", "unlink factotum-beta",
+                                             "link --force factotum@0.2.0-beta.7"])
+        self.assertIn("brew unlink factotum@0.2.0-beta.7 && brew link factotum-beta", result.stdout)
+        with self.subTest("install fails"):
+            self.log.unlink()
+            (self.home / "fail.txt").write_text("install antch57/tap/factotum@0.2.0-beta.7")
+            result = self.run_use("0.2.0-beta.7")
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual([c for c in self.calls() if c.startswith(("unlink", "link"))], [])
+
+    def test_use_beta_goes_back_from_a_pinned_version(self):
+        self.brew_stub(installed=("factotum-beta", "factotum@0.2.0-beta.7"), linked="factotum@0.2.0-beta.7")
+        result = self.run_use("beta")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-2:], ["unlink factotum@0.2.0-beta.7", "link factotum-beta"])
+
+    def test_use_link_failure_relinks_previous(self):
+        self.brew_stub(installed=("factotum-beta", "factotum@0.2.0-beta.7"),
+                       fail="link --force factotum@0.2.0-beta.7")
+        result = self.run_use("0.2.0-beta.7")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.calls()[-1], "link factotum-beta")
+
+    def test_use_already_linked_is_a_noop(self):
+        self.brew_stub(installed=("factotum-beta", "factotum@0.2.0-beta.7"), linked="factotum@0.2.0-beta.7")
+        result = self.run_use("0.2.0-beta.7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c for c in self.calls() if c.split()[0] in ("install", "unlink", "link")], [])
+
+    def test_use_is_a_reserved_client_name(self):
+        result = subprocess.run(["bash", str(ROOT / "bin" / "factotum"), "client", "--new", "use"],
+                                capture_output=True, text=True,
+                                env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.home / ".factotum" / "clients" / "use").exists())
+
+
 class BarTests(CoreTestCase):
     # Reuse LaunchTests' helpers without inheriting its test methods (they would run twice).
     load = LaunchTests.load

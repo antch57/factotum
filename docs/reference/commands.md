@@ -12,6 +12,7 @@ factotum <client>                          # start the lead, continuing the last
 factotum <client> fresh                    # start with a brand-new chat
 factotum config <client>                   # every setting, its value and its source
 factotum setup                             # check the relied-on plugins and openspec; install missing plugins on yes
+factotum use [stable | beta | <version>]   # list or switch the installed homebrew formula
 factotum client --new <name>               # create a client
 factotum client --edit <name> [file]       # edit one of a client's files
 factotum client --delete <name>            # delete a client (terminal only)
@@ -143,6 +144,34 @@ that runs and fails; 2 when extra arguments follow `setup`.
 
 `setup` is a reserved word, so `factotum client --new setup` exits 1 and creates
 nothing. use another name.
+
+## `use`
+
+```sh
+factotum use
+factotum use <version>
+factotum use beta
+factotum use stable
+```
+
+switches which homebrew formula supplies `factotum` and `fct`. it only drives
+homebrew, and needs `brew` on `PATH`.
+
+| command | what it does |
+|---|---|
+| `factotum use` | lists the installed factotum formulas, `*` marking the linked one. |
+| `factotum use <version>` | installs `factotum@<version>` if missing, unlinks the linked formula, then runs `brew link --force factotum@<version>`. |
+| `factotum use beta` | links `factotum-beta`. |
+| `factotum use stable` | links `factotum`. |
+
+`<version>` is a plain semver such as `0.3.0` or `0.4.0-beta.2`, with no `v`
+prefix. each brew command is printed before it runs, and the commands that go back
+are printed before anything is unlinked. a failed switch relinks the previous
+formula. a target that is already linked changes nothing.
+
+exit codes: 0 on success, 1 when homebrew is missing or a brew step fails, 2 for a
+bad target or extra arguments. a client folder named `use` can no longer be
+launched as `factotum use`; the name is reserved.
 
 ## `--harness`
 
