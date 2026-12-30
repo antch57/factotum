@@ -4,7 +4,9 @@ How work is shaped in git and code. This is about conventions, not tone.
 
 ## Branches
 
-- Start every change from the current `main` branch; never work on `main`.
+- Feature changes branch from the current `beta` and open the pull request
+  against `beta`. Hotfixes branch from `main` and open the pull request against
+  `main`, then `beta` is resynced. Never work directly on `beta` or `main`.
 - Name the branch with a semantic prefix and a short scope: `feat/`, `fix/`,
   `chore/`, `docs/`, `refactor/`, `test/`, `build/`, `ci/`, `perf/` or
   `revert/`.

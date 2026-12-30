@@ -111,4 +111,4 @@ folder at launch if it is missing and touches nothing else in it.
 |---|---|
 | claude code | 2.1.295 |
 
-factotum checks it at every launch. see [harnesses](../harness.md).
+factotum checks it at every launch. see [harnesses](../supported-harnesses.md).

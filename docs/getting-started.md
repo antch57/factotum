@@ -9,7 +9,7 @@ from nothing to a running lead in a few minutes.
 | macos | the homebrew formula and `install.sh` are macos only. |
 | python 3 | factotum uses only the standard library. |
 | git | used by the blocked-owners check and by the agents. |
-| a harness CLI | the supported one, at its minimum version; see [harnesses](harness.md). factotum checks the version at launch. |
+| a harness CLI | the supported one, at its minimum version; see [harnesses](supported-harnesses.md). factotum checks the version at launch. |
 | an editor | `client --edit` opens `$VISUAL`, else `$EDITOR`, else `vi`. |
 
 ## 1. install

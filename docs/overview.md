@@ -51,7 +51,7 @@ the lead sends the design group to plan it, asks you to approve the proposal,
 and only then lets the build group start. nothing is pushed until you say yes.
 
 !!! tip "what you need"
-    macos, python 3, git, and a supported harness CLI. [harnesses](harness.md)
+    macos, python 3, git, and a supported harness CLI. [harnesses](supported-harnesses.md)
     says which one is supported today. the full list is in
     [getting started](getting-started.md).
 
