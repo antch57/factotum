@@ -1570,7 +1570,8 @@ for line in sys.stdin:
         four_row = "● jira ok  ● datadog reauth  ● github not connected  ○ slack"
         long_names = [c * 20 for c in "abcd"]
         rows = [
-            ("badge only", [], {}, None, [" factotum  acme"]),
+            ("no connectors", [], {}, None, [" factotum  acme", "no connectors"]),
+            ("unknown connectors", None, {}, None, [" factotum  acme"]),
             ("dots and words", four, states, None, [" factotum  acme", four_row]),
             ("more than four", list("abcdef"), dict.fromkeys("abcdef", "ok"), None,
              [" factotum  acme", "● a ok  ● b ok  ● c ok  ● d ok  +2 more"]),
@@ -1588,7 +1589,14 @@ for line in sys.stdin:
                 got = out.split("\n")
                 self.assertEqual([module.visible(r) for r in got], want)
                 self.assertTrue(all(r.endswith("\x1b[0m") for r in got))
+        muted = "\x1b[38;2;169;159;201mno connectors\x1b[0m"
         out = module.bar_lines("acme", [], {}, None, look="themed")
+        self.assertEqual(out, badge + "\n" + muted)
+        out = module.bar_lines("acme", [], {}, "80", look="themed")
+        self.assertEqual(out, badge + "\n" + " " * 63 + muted)
+        out = module.bar_lines("acme", [], {}, "15", look="themed")
+        self.assertEqual(out.split("\n")[1], "\x1b[38;2;169;159;201mno connect\u2026\x1b[0m")
+        out = module.bar_lines("acme", None, {}, None, look="themed")
         self.assertEqual(out, badge)
         out = module.bar_lines("acme", four, states, None, look="themed")
         for dot, word in (("20;184;166", "jira"), ("245;158;11", "datadog"), ("239;68;68", "github")):
@@ -1621,7 +1629,8 @@ for line in sys.stdin:
         module = self.load()
         part = "- [x] 1.1 A\n- [x] 1.2 B\n- [ ] 1.3 C\n- [ ] 1.4 D\n"
         out = module.bar_lines("acme", [], {}, None, plan=("c", part), look="themed")
-        row = out.split("\n")[1]
+        self.assertEqual(module.visible(out.split("\n")[1]), "no connectors")
+        row = out.split("\n")[2]
         self.assertEqual(module.visible(row), "plan c \u2588\u2588\u2588\u2588\u2588\u2591\u2591\u2591\u2591\u2591 2/4")
         self.assertIn("\x1b[38;2;139;92;246m\u2588\u2588\u2588\u2588\u2588\x1b[0m\x1b[38;2;91;75;128m\u2591\u2591\u2591\u2591\u2591\x1b[0m", row)
         self.assertNotIn("next", row)
@@ -1629,11 +1638,11 @@ for line in sys.stdin:
         self.assertIn("\x1b[38;2;196;181;253mc\x1b[0m", row)
         self.assertTrue(row.endswith("\x1b[0m"))
         out = module.bar_lines("acme", [], {}, None, plan=("d", "- [x] 1 A\n"), look="themed")
-        row = out.split("\n")[1]
+        row = out.split("\n")[2]
         self.assertEqual(module.visible(row), "plan d " + "\u2588" * 10 + " 1/1")
         self.assertIn("\x1b[38;2;20;184;166m" + "\u2588" * 10 + "\x1b[0m", row)
         out = module.bar_lines("acme", [], {}, "20", plan=("c", "- [ ] 1 x\n"), look="themed")
-        row = module.visible(out.split("\n")[1])
+        row = module.visible(out.split("\n")[2])
         self.assertEqual(len(row), 16)
         self.assertTrue(row.startswith("plan c " + "\u2591" * 8) and row.endswith("\u2026"))
         self.assertTrue(out.endswith("\x1b[0m"))

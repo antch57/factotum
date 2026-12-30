@@ -714,8 +714,13 @@ def themed_rows(client, names, states, columns):
     """The themed badge row and connectors, on one row when they fit, each cut to the terminal width."""
     width = usable_width(columns)
     badge = paint(" factotum ", THEME_TEXT, True, THEME_BRAND) + " " + paint(client, THEME_HEADING, True)
-    if not names:
+    if names is None:
         return [fit(badge, width) if width else badge]
+    if not names:
+        muted = paint("no connectors", THEME_MUTED)
+        if not width:
+            return [badge, muted]
+        return [fit(badge, width), fit(" " * (width - len("no connectors")) + muted, width)]
     colors = {"ok": THEME_OK, "reauth": THEME_WARN, "not connected": THEME_BAD}
     entries = []
     for name in names[:CONNECTORS_SHOWN]:
