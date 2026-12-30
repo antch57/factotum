@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How every Factotum setting is set by a CLI flag or a settings-file key, and which layer wins.
+How every Factotum setting is set by a settings-file key (the harness also by the `--harness` flag), and which layer wins.
 
 ## Requirements
 

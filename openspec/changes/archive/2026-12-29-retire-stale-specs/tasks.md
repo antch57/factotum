@@ -6,11 +6,11 @@
 
 ## 2. Retire obsolete specs
 
-- [x] 2.1 Stage the six removal deltas (`specs/{board-layout,group-usage,self-update,open-threads,subagent-pane,release-automation}/spec.md`) along with `.openspec.yaml` and `proposal.md`. Read each Reason against beta: no code path, command or test still uses the retired behaviour (for example, in a scratch `HOME`, `factotum self-update` prints "No client 'self-update'..." and exits 1, and `factotum thread acme` prints usage and exits 2). Commit `chore(openspec): retire obsolete specs`.
+- [x] 2.1 Stage the six removal deltas (`specs/{board-layout,group-usage,self-update,open-threads,subagent-pane,release-automation}/spec.md`) along with `.openspec.yaml` and `proposal.md`. Read each Reason against beta: no code path, command or test still uses the retired behaviour (for example, by reading `main` in `factotum.py`: `main` has no `self-update` or `thread` command; this was read from the code, not run live). Commit `chore(openspec): retire obsolete specs`.
 
 ## 3. Rewrite specs to match the code
 
-- [x] 3.1 Stage the `settings`, `claude-harness` and `claude-settings` deltas. Spot-check them against beta: `factotum config <client>` lists the nine keys with sources, `factotum --harness copilot config <client>` prints "invalid harness copilot from --harness: expected claude" and exits 1, and `factotum harness acme` exits 2. Run these in a scratch `HOME`. Verify: `openspec validate retire-stale-specs --strict` passes. Commit `docs(openspec): rewrite settings and claude specs to match the code`.
+- [x] 3.1 Stage the `settings`, `claude-harness` and `claude-settings` deltas. Spot-check them against beta: `factotum config <client>` lists the nine keys with sources, `factotum --harness copilot config <client>` prints "invalid harness copilot from --harness: expected claude" and exits 1, and `factotum harness acme` exits 2. These were verified by reading `main` in `factotum.py` (`load_settings`, `resolve`) and the tests in `tests/test_core.py`, plus the spot checks that did run; live scratch-`HOME` probes were blocked by the guard (see design.md Risks). Verify: `openspec validate retire-stale-specs --strict` passes. Commit `docs(openspec): rewrite settings and claude specs to match the code`.
 - [x] 3.2 Stage the `docs-site` delta and `design.md`. Verify: `python3 -m unittest tests.test_package` passes (123 OK; `DocsSiteTest` already asserts the landing page described in the delta). Commit `docs(openspec): bring docs-site spec up to date`.
 - [x] 3.3 Stage `tasks.md` and `brief.md` with the 3.2 commit, or in `chore(openspec): add retire-stale-specs plan` if 3.2 has already been committed.
 
