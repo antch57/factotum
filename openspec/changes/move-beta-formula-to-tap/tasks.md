@@ -31,14 +31,14 @@ Read `brief.md` first. Base branch: `beta`. Every test lives in `tests/test_pack
 
 ## 4. Docs
 
-- [ ] 4.1 `docs/release.md`, "homebrew formulas" section, three edits:
+- [x] 4.1 `docs/release.md`, "homebrew formulas" section, three edits:
   - Say that `factotum.rb` is the only seed in this repository and that `factotum-beta.rb` lives only in the tap, where the workflow updates it in place.
   - Say that a missing tap formula with no seed fails the job.
   - Replace the sentence about adding `conflicts_with "factotum-beta"` to the live `factotum.rb` by hand with a note that a change to a formula's shape (deps, install, caveats, test) has to be made in both tap formulas by hand.
 
   Keep the routing table. Keep the words `factotum-beta` and `X.Y.Z-beta.N` (`BetaChannelDocsTest` checks them).
-- [ ] 4.2 `docs/development.md` layout table: change the row to `| \`factotum.rb\` | the stable homebrew formula seed (the tap holds the live formulas, and \`factotum-beta.rb\` lives only there) |`. Avoid a bare `factotum-beta.rb` cell.
-- [ ] 4.3 Run `python3 scripts/lowercase_docs.py`, then `python3 scripts/lowercase_docs.py --check`. Run the full suite. Verify both pass, then commit `docs(release): note the beta formula lives only in the tap`.
+- [x] 4.2 `docs/development.md` layout table: change the row to `| \`factotum.rb\` | the stable homebrew formula seed (the tap holds the live formulas, and \`factotum-beta.rb\` lives only there) |`. Avoid a bare `factotum-beta.rb` cell.
+- [x] 4.3 Run `python3 scripts/lowercase_docs.py`, then `python3 scripts/lowercase_docs.py --check`. Run the full suite. Verify both pass, then commit `docs(release): note the beta formula lives only in the tap`.
 
 ## 5. Integration check
 

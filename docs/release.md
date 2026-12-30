@@ -244,11 +244,14 @@ asset and opens or updates the formula pull request.
 
 ## homebrew formulas
 
-`factotum.rb` and `factotum-beta.rb` in this repository are only seeds for the
-tap: the workflow copies each to `antch57/homebrew-tap/` when the tap lacks it,
-then rewrites its `url`, `homepage` and checksum from the repository that made
-the release (the `OWNER/REPO` in the seeds is a placeholder). the formulas are
-excluded from the release archives because they belong in the tap. each
+`factotum.rb` is the only formula seed in this repository. `factotum-beta.rb`
+lives only in the tap, `antch57/homebrew-tap/`, and the workflow updates it in
+place. when the tap lacks a formula, the workflow copies its seed from this
+repository, then rewrites its `url`, `homepage` and checksum from the repository
+that made the release (the `OWNER/REPO` in the seed is a placeholder). if the tap
+lacks a formula and this repository has no seed for it, the `homebrew` job fails
+with an error that names the formula; add the formula to the tap by hand. the
+seed is excluded from the release archives because it belongs in the tap. each
 installs the archive under `libexec`, exposes `bin/factotum` and the `fct`
 alias, and its `test` block checks that `factotum --version` prints `Factotum`
 and that `fct --version` prints the same output.
@@ -265,8 +268,8 @@ beta cannot roll `factotum-beta` back.
 
 the two formulas declare `conflicts_with` each other, because both install
 `factotum` and `fct`; see [install and update](install.md) for switching. the
-live `factotum.rb` in the tap needs the matching `conflicts_with
-"factotum-beta"` and `fct` assertion added once by hand, because the workflow
-only rewrites its `url`, `homepage` and checksum. for a local checksum of an archive built
+the workflow only rewrites a formula's `url`, `homepage` and checksum. a change
+to a formula's shape (deps, install, caveats, test) has to be made in both tap
+formulas by hand. for a local checksum of an archive built
 from the same commit, use `shasum -a 256 dist/factotum-<version>.tar.gz`; the
 tap update verifies the downloaded release asset on its own.
