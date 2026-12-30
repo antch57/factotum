@@ -15,7 +15,7 @@ run these from the checkout. a `Makefile` wraps the common ones; run `make` to l
 | `make lowercase` | lowercase the docs prose |
 | `make docs` | preview the docs site with zensical; prints the install steps if it is missing |
 | `make sandbox` | open a shell in the fake-claude sandbox; `CMD=...` runs one command instead |
-| `make preview` | run `fct CLIENT` (default `demo`) in the sandbox, where a fake claude prints the launch arguments instead of starting claude |
+| `make preview` | run `fct CLIENT` (default `demo`) in the test harness, where a fake claude prints the launch arguments instead of starting claude |
 | `make sandbox-reset` | rebuild the sandbox from scratch |
 | `make dev-tap` | build a local homebrew tap from the working tree and install it with your real `brew` |
 | `make dev-tap-clean` | remove the dev tap and the kegs it installed |
@@ -167,8 +167,9 @@ make dev-tap-clean          # uninstall its kegs, untap it and delete $SANDBOX/t
 `factotum upgrade` and `factotum upgrade --beta` work against the dev tap too, because they
 call `brew upgrade` with the bare formula name, which brew resolves to whichever tap installed it.
 
-`factotum use` needs a checkout with version switching. a `~/bin/factotum` earlier on `PATH` wins over
-brew's. only tracked files are packaged, so `git add` new files before `make dev-tap`.
+a source-clone `~/bin/factotum` earlier on `PATH` shadows brew's `factotum`. to see which one runs,
+use `command -v factotum`.
+only tracked files are packaged, so `git add` new files before `make dev-tap`.
 
 ## how it is organized
 

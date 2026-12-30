@@ -162,8 +162,8 @@ homebrew, and needs `brew` on `PATH`.
 |---|---|
 | `factotum use` | lists the installed factotum formulas, `*` marking the linked one. |
 | `factotum use <version>` | installs `antch57/tap/factotum@<version>` if it is missing, unlinks the linked formula, then runs `brew link --force factotum@<version>`. |
-| `factotum use beta` | unlinks the linked formula, then links `factotum-beta`, installing it first if it is missing. |
-| `factotum use stable` | unlinks the linked formula, then links `factotum`, installing it first if it is missing. |
+| `factotum use beta` | unlinks the linked formula, then, if `factotum-beta` is installed, runs `brew link factotum-beta`; if it is not installed, runs `brew install antch57/tap/factotum-beta` instead. |
+| `factotum use stable` | unlinks the linked formula, then, if `factotum` is installed, runs `brew link factotum`; if it is not installed, runs `brew install antch57/tap/factotum` instead. |
 
 `<version>` is a plain semver such as `0.3.0` or `0.4.0-beta.2`, with no `v`
 prefix. a target that is already linked changes nothing. before anything is
@@ -191,8 +191,14 @@ upgrades one homebrew formula. it only drives homebrew, and needs `brew` on `PAT
 
 the other channel, pinned `factotum@<version>` formulas are never named;
 switching stays with `factotum use`. the formula you ask for must already be installed:
-if it is not, the command prints `factotum is not installed; install it with: brew install antch57/tap/factotum` (or `factotum-beta`) to stderr and runs nothing. if `brew upgrade` fails, the message names the formula. an upgrade is an
-install, so the outward guard asks for the common forms (see [the outward guard](../concepts/outward-guard.md)).
+if it is not, the command prints this message to stderr and runs nothing:
+`factotum is not installed; install it with: brew install antch57/tap/factotum`
+(or `factotum-beta`).
+
+if `brew upgrade` fails, the message names the formula.
+
+an upgrade is an install, so the outward guard asks for the common forms (see
+[the outward guard](../concepts/outward-guard.md)).
 
 exit codes: 0 on success, 1 when homebrew is missing, its formula list cannot be read, the
 formula is not installed or the upgrade fails, 2 for any other argument. a client folder

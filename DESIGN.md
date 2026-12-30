@@ -85,9 +85,11 @@ built-in one. The global and client `.mcp.json` files both load.
    is set non-empty; the plain look is the rows above as text. The same switch
    governs the Claude look at launch: when visuals are on, the launch settings
    set the `theme`, `spinnerVerbs` and `spinnerTipsOverride` keys, and
-   `--plugin-dir look/` loads the theme-only plugin. When visuals are off, none
-   of those keys is set. Factotum reads the user's and client's Claude settings
-   and never writes them.
+   `--plugin-dir look/` loads the theme-only plugin. When visuals are off, factotum
+   does not set those keys, but the launch settings start from the client's own
+   `.claude/settings.json`, so any `theme` or `spinnerVerbs` set there still
+   applies. Factotum reads the user's and client's Claude settings and never
+   writes them.
 
 ## Where to read more
 
