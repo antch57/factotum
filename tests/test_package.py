@@ -403,6 +403,13 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
         self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
 
+    def test_seed_step_requires_a_tap_copy_or_a_seed(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Seed missing formulas", 1)[1].split("- name:", 1)[0]
+        self.assertIn('if [ -f "$target" ]; then', step)
+        self.assertIn('cp "$target" "homebrew-tap/$target"', step)
+        self.assertIn("::error::homebrew-tap has no $target and this repository has no seed for it", step)
+
     def test_release_workflow_uses_new_release_tag_script_and_serializes_runs(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("scripts/new_release_tag.sh", workflow)

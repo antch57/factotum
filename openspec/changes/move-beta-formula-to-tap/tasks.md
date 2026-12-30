@@ -16,13 +16,13 @@ Read `brief.md` first. Base branch: `beta`. Every test lives in `tests/test_pack
 
 ## 2. Seed step fails clearly for a formula with no seed
 
-- [ ] 2.1 Test first. In `test_homebrew_job_routes_formulas_by_channel`, or in a new `test_seed_step_requires_a_tap_copy_or_a_seed`, assert three things about `.github/workflows/release.yml`:
+- [x] 2.1 Test first. In `test_homebrew_job_routes_formulas_by_channel`, or in a new `test_seed_step_requires_a_tap_copy_or_a_seed`, assert three things about `.github/workflows/release.yml`:
   - the "Seed missing formulas" step contains `if [ -f "$target" ]; then`
   - it still contains `cp "$target" "homebrew-tap/$target"`
   - it contains `::error::homebrew-tap has no $target and this repository has no seed for it`
 
   Run the test and verify it fails on the missing `::error::` line.
-- [ ] 2.2 Change the seed step in the `homebrew` job (design.md, Decision 2). Inside the existing `if [ ! -f "homebrew-tap/$target" ]`, copy only when the seed exists, otherwise print the error and `exit 1`. Leave every other step alone. Verify the test from 2.1 and the full suite pass, then commit `ci(homebrew): fail clearly when a formula has no tap copy or seed`.
+- [x] 2.2 Change the seed step in the `homebrew` job (design.md, Decision 2). Inside the existing `if [ ! -f "homebrew-tap/$target" ]`, copy only when the seed exists, otherwise print the error and `exit 1`. Leave every other step alone. Verify the test from 2.1 and the full suite pass, then commit `ci(homebrew): fail clearly when a formula has no tap copy or seed`.
 
 ## 3. Caveats point at factotum setup
 

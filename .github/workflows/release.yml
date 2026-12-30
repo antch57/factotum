@@ -179,7 +179,12 @@ jobs:
         run: |
           for target in $TARGETS; do
             if [ ! -f "homebrew-tap/$target" ]; then
-              cp "$target" "homebrew-tap/$target"
+              if [ -f "$target" ]; then
+                cp "$target" "homebrew-tap/$target"
+              else
+                echo "::error::homebrew-tap has no $target and this repository has no seed for it"
+                exit 1
+              fi
             fi
           done
       - name: Add the fct alias when missing
