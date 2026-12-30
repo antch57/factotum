@@ -30,7 +30,7 @@ The repository MUST contain a plugin folder `look/` with `look/.claude-plugin/pl
 
 ### Requirement: Visuals on selects the Factotum theme
 
-When the look is on and neither the client's nor the user's Claude settings set `theme`, the launch settings MUST set `theme` to `custom:factotum-look:factotum`, and the launch command MUST carry `--plugin-dir` followed by the absolute path of the `look/` folder next to the running `factotum.py`.
+When the look is on, the launch settings MUST set `theme` to `custom:factotum-look:factotum`, and the launch command MUST carry `--plugin-dir` followed by the absolute path of the `look/` folder next to the running `factotum.py`, whatever `theme` the client's or the user's Claude settings hold. Neither of those files is changed.
 
 #### Scenario: Theme and plugin folder by default
 
@@ -38,9 +38,21 @@ When the look is on and neither the client's nor the user's Claude settings set 
 - **WHEN** the launch command is built for `acme`
 - **THEN** the launch settings hold `"theme": "custom:factotum-look:factotum"` and the argv holds `--plugin-dir` directly followed by the `look` folder beside `factotum.py`.
 
+#### Scenario: A user theme does not stop the Factotum theme
+
+- **GIVEN** a client `acme` with empty Factotum settings, no Claude settings of its own, user Claude settings holding `{"theme": "dark"}`, and `NO_COLOR` not set
+- **WHEN** the launch command is built for `acme`
+- **THEN** the launch settings hold `"theme": "custom:factotum-look:factotum"`, the argv holds `--plugin-dir` directly followed by the `look` folder beside `factotum.py`, and the user Claude settings file still reads exactly `{"theme": "dark"}`.
+
+#### Scenario: A client theme does not stop the Factotum theme
+
+- **GIVEN** a client `acme` with empty Factotum settings, Claude settings of its own holding `{"theme": "light"}`, no user Claude settings, and `NO_COLOR` not set
+- **WHEN** the launch command is built for `acme`
+- **THEN** the launch settings hold `"theme": "custom:factotum-look:factotum"`, the argv holds `--plugin-dir`, and the client's Claude settings file still reads exactly `{"theme": "light"}`.
+
 ### Requirement: Factotum spinner verbs are added to Claude's own
 
-When the look is on and neither the client's nor the user's Claude settings set `spinnerVerbs`, the launch settings MUST set `spinnerVerbs` to `{"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up", "Checking the spec", "Rounding up the group"]}`.
+When the look is on, the launch settings MUST set `spinnerVerbs` to `{"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up", "Checking the spec", "Rounding up the group"]}`, whatever `spinnerVerbs` the client's or the user's Claude settings hold.
 
 #### Scenario: Verbs appended by default
 
@@ -48,9 +60,15 @@ When the look is on and neither the client's nor the user's Claude settings set 
 - **WHEN** the launch settings are written for `acme`
 - **THEN** `spinnerVerbs` is `{"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up", "Checking the spec", "Rounding up the group"]}`.
 
+#### Scenario: Verbs set by the user or the client are replaced in the launch
+
+- **GIVEN** a client `acme` with empty Factotum settings and `NO_COLOR` not set, once with user Claude settings holding `{"spinnerVerbs": {"mode": "replace", "verbs": ["Pondering"]}}` and once with the client's Claude settings holding `{"spinnerVerbs": {"verbs": ["Mine"]}}`
+- **WHEN** the launch settings are written for `acme` each time
+- **THEN** each time `spinnerVerbs` is `{"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up", "Checking the spec", "Rounding up the group"]}`.
+
 ### Requirement: Factotum tips carry the Factotum label
 
-When the look is on and neither the client's nor the user's Claude settings set `spinnerTipsOverride`, the launch settings MUST set `spinnerTipsOverride` to an object with `label` `Factotum` and `tips` the three strings of design decision 14, with `<client>` replaced by the client name. It MUST NOT set `excludeDefault`, so Claude Code's own tips stay on, and it MUST NOT set `spinnerTipsEnabled`.
+When the look is on, the launch settings MUST set `spinnerTipsOverride` to an object with `label` `Factotum` and `tips` the three strings of design decision 14 of the visual-theme change, with `<client>` replaced by the client name, whatever the client's or the user's Claude settings hold. It MUST NOT set `excludeDefault` or `spinnerTipsEnabled`.
 
 #### Scenario: Tips labelled Factotum, default tips kept
 
@@ -58,39 +76,11 @@ When the look is on and neither the client's nor the user's Claude settings set 
 - **WHEN** the launch settings are written for `acme`
 - **THEN** `spinnerTipsOverride` has exactly the keys `label` and `tips`, `label` is `Factotum`, `tips` is the three strings of design decision 14 with `acme` in place of `<client>`, and there is no `spinnerTipsEnabled` key.
 
-### Requirement: A key already set by the client or the user is left alone
+#### Scenario: Tips set by the user or the client are replaced in the launch
 
-Each of `theme`, `spinnerVerbs` and `spinnerTipsOverride` MUST be left out of what Factotum adds when the client's Claude settings (`<client folder>/.claude/settings.json`) or the user's Claude settings (`~/.claude/settings.json`) hold that key with a non-null value; a client value stays in the launch settings as it is. When `theme` is left alone, `--plugin-dir` MUST be left out too. An unreadable or non-object user file counts as not set.
-
-#### Scenario: Client theme kept, no plugin folder
-
-- **GIVEN** a client `acme` whose Claude settings hold `"theme": "light"`, and `NO_COLOR` not set
-- **WHEN** the launch command is built for `acme`
-- **THEN** the launch settings hold `"theme": "light"` and the argv has no `--plugin-dir`.
-
-#### Scenario: User theme kept, no plugin folder
-
-- **GIVEN** a client `acme` with no Claude settings of its own, user Claude settings holding `"theme": "dark"`, and `NO_COLOR` not set
-- **WHEN** the launch command is built for `acme`
-- **THEN** the launch settings have no `theme` key and the argv has no `--plugin-dir`.
-
-#### Scenario: User spinner verbs kept
-
-- **GIVEN** a client `acme` with no Claude settings of its own, user Claude settings holding `"spinnerVerbs": {"mode": "replace", "verbs": ["Pondering"]}`, and `NO_COLOR` not set
-- **WHEN** the launch settings are written for `acme`
-- **THEN** they have no `spinnerVerbs` key, and still hold `theme` and `spinnerTipsOverride`.
-
-#### Scenario: Client tips kept
-
-- **GIVEN** a client `acme` whose Claude settings hold `"spinnerTipsOverride": {"tips": ["mine"]}`, and `NO_COLOR` not set
-- **WHEN** the launch settings are written for `acme`
-- **THEN** `spinnerTipsOverride` is `{"tips": ["mine"]}`.
-
-#### Scenario: A null or unreadable user value does not step aside
-
-- **GIVEN** a client `acme` with no Claude settings of its own, `NO_COLOR` not set, and user Claude settings that are, in turn, `{"theme": null}` and the text `not json`
+- **GIVEN** a client `acme` with empty Factotum settings and `NO_COLOR` not set, once with user Claude settings holding `{"spinnerTipsOverride": {"tips": ["yours"]}}` and once with the client's Claude settings holding `{"spinnerTipsOverride": {"tips": ["mine"]}}`
 - **WHEN** the launch settings are written for `acme` each time
-- **THEN** each time they hold `"theme": "custom:factotum-look:factotum"`.
+- **THEN** each time `spinnerTipsOverride` has `label` `Factotum` and the three Factotum tips with `acme` in place of `<client>`.
 
 ### Requirement: The launch names no session
 
