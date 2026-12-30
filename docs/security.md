@@ -45,8 +45,8 @@ so treat it as a seatbelt too, not as a boundary.
 before the lead offers to push, it sends the `security` group and the `review`
 group in parallel, on every change, whether or not the change looks
 security-relevant. `security` reviews the branch's pending changes against its
-base, using its own skills (the skills listed under security review skills below) and local scans. it
-ranks each finding as critical, important or minor.
+base, using its own review skills (see security review skills below) and
+local scans. it ranks each finding as critical, important or minor.
 
 the lead sends any critical or important finding to a build member as a fix, and
 the group that raised it checks the fix. the push offer waits until both groups
