@@ -339,6 +339,41 @@ class PackageTest(unittest.TestCase):
                                "--version", "0.2.0", "--sha256", "c" * 64, "--repository", "acme/factotum"],
                               capture_output=True, text=True)
 
+    def run_missing_versions(self, lines, present=()):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            for version in present:
+                (Path(tmp) / f"factotum@{version}.rb").write_text("")
+            return subprocess.run([sys.executable, str(script), "--missing-versions", "0.2.0", "a" * 64,
+                                   "--tap", tmp], input="".join(f"{line}\n" for line in lines),
+                                  capture_output=True, text=True)
+
+    def test_missing_versions_lists_current_first(self):
+        result = self.run_missing_versions([f"v0.2.0 sha256:{'c' * 64}", f"v0.1.0 sha256:{'b' * 64}"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"0.2.0:{'a' * 64}\n0.1.0:{'b' * 64}\n")
+
+    def test_missing_versions_skips_versions_in_the_tap(self):
+        result = self.run_missing_versions([f"v0.1.0 sha256:{'b' * 64}"], present=["0.1.0"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"0.2.0:{'a' * 64}\n")
+
+    def test_missing_versions_prints_nothing_when_current_is_present(self):
+        result = self.run_missing_versions([], present=["0.2.0"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_missing_versions_warns_without_a_digest(self):
+        result = self.run_missing_versions(["v0.1.0", f"v0.0.1 sha256:{'d' * 64}"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"0.2.0:{'a' * 64}\n0.0.1:{'d' * 64}\n")
+        self.assertIn("v0.1.0", self.error_line(result))
+
+    def test_missing_versions_ignores_other_tags(self):
+        result = self.run_missing_versions([f"v0.2.0-rc.1 sha256:{'b' * 64}", f"docs-site sha256:{'b' * 64}"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"0.2.0:{'a' * 64}\n")
+
     def test_homebrew_formula_update_rewrites_release_url_and_checksum(self):
         formula = FORMULA
         updated = update_homebrew_formula.update_formula_text(

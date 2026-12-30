@@ -157,6 +157,34 @@ def superseded_branches(branches: list[str], version: str, targets: list[str]) -
     return found
 
 
+def missing_versions(version: str, sha256: str, tap: Path, lines: list[str]) -> tuple[list[str], list[str]]:
+    """Lines `<version>:<sha256>` for releases whose factotum@<version>.rb is not in tap, and warnings.
+
+    The current release comes first with its computed checksum; `lines` are `<tag> [sha256:<digest>]`.
+    """
+    if not SEMVER.fullmatch(version):
+        raise ValueError(f"invalid semantic version: {version}")
+    if not SHA256.fullmatch(sha256):
+        raise ValueError("invalid sha256 checksum")
+    found = [(version, sha256)]
+    seen = {version}
+    warnings = []
+    for line in lines:
+        parts = line.split()
+        if not parts:
+            continue
+        match = re.fullmatch(r"v(.+)", parts[0])
+        if not match or not SEMVER.fullmatch(match.group(1)) or match.group(1) in seen:
+            continue
+        seen.add(match.group(1))
+        digest = parts[1].removeprefix("sha256:") if len(parts) > 1 else ""
+        if not SHA256.fullmatch(digest):
+            warnings.append(f"{parts[0]} has no usable sha256 digest; skipping it")
+            continue
+        found.append((match.group(1), digest))
+    return [f"{v}:{d}" for v, d in found if not (tap / f"factotum@{v}.rb").exists()], warnings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--targets", metavar="VERSION", help="print the formula files to update for VERSION")
@@ -170,6 +198,10 @@ def main() -> int:
     parser.add_argument("--base", type=Path, help="with --verify: the formula as it is on the tap's main branch")
     parser.add_argument("--versioned", action="store_true",
                         help="write factotum@VERSION.rb at --formula from the channel formula --base, once only")
+    parser.add_argument("--missing-versions", nargs=2, metavar=("VERSION", "SHA256"),
+                        help="read `<tag> sha256:<digest>` lines on stdin; print `<version>:<sha256>` for each "
+                             "release missing from --tap")
+    parser.add_argument("--tap", type=Path, help="with --missing-versions: the tap folder holding the formulae")
     parser.add_argument("--check-files", nargs="+", metavar="TARGET",
                         help="read changed file names on stdin; allow only TARGET... and Aliases/fct")
     parser.add_argument("--superseded", nargs="+", metavar="VERSION TARGET",
@@ -182,6 +214,18 @@ def main() -> int:
             parser.error(str(error))
         if unexpected:
             parser.error("unexpected changed files: " + ", ".join(unexpected))
+        return 0
+    if args.missing_versions is not None:
+        if args.tap is None:
+            parser.error("--tap is required with --missing-versions")
+        try:
+            found, warnings = missing_versions(*args.missing_versions, args.tap, sys.stdin.read().splitlines())
+        except ValueError as error:
+            parser.error(str(error))
+        for warning in warnings:
+            print(warning, file=sys.stderr)
+        if found:
+            print("\n".join(found))
         return 0
     if args.superseded is not None:
         try:
