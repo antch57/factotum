@@ -42,9 +42,15 @@ the design group stops and reports it instead of writing a change by hand. then:
    means their edit tools are blocked, so neither changes code. a critical or
    important finding goes to a build member as a fix, and the group that raised
    it checks the fix. pushes, pull requests and merges then wait for your yes.
-5. **archive.** after the pull request is merged and every task is ticked,
-   `openspec archive <change>` folds the change into the living specs and moves
-   it to the archive. this is a step for you or the lead, not a sub-agent.
+5. **archive.** the lead always archives a change once its pull request has
+   merged into its target branch and every task in `tasks.md` is ticked, without
+   asking you whether to. it never archives before the merge, or while a task is
+   unticked unless you say in chat to archive with that task open; otherwise it
+   names the open tasks in one line. the archive goes on its own
+   `chore/archive-<change>` branch and pull request, as one
+   `chore(openspec): archive <change>` commit: `openspec archive <change>` folds
+   the change into the living specs and moves it to the archive. its push, pull
+   request and merge wait for your yes.
 
 ## what always waits for you
 
