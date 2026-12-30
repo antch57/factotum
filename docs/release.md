@@ -79,8 +79,10 @@ every push to `main` or `beta` runs `.github/workflows/release.yml`:
      and never move a formula back to an older version: a release older than
      the version the tap already holds is skipped with a warning.
    - it checks the computed checksum against the release asset's digest (a
-     missing digest only warns), opens the pull request, then verifies the
-     formula url, the checksum, the head commit and the changed files. if the
+     missing digest only warns), opens the pull request, then verifies that
+     each formula equals, byte for byte, the update the job would generate from
+     the tap's main branch (so extra code fails), plus the head commit and the
+     changed files. if the
      merge state is still unknown after a few polls, the job fails.
    - it squash-merges with `--match-head-commit`, so a commit pushed after the
      checks cannot slip in, and deletes the branch.
