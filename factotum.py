@@ -412,6 +412,11 @@ def user_claude_setting(key):
     return data.get(key) if isinstance(data, dict) else None
 
 
+def visuals_on(client):
+    """Is the look on: the client's visuals setting true and NO_COLOR unset or empty?"""
+    return not os.environ.get("NO_COLOR") and next(value for key, value, _ in resolve(client) if key == "visuals")
+
+
 def compact_window_chosen(client):
     """Does the client's or the user's own Claude settings file choose an auto-compact window?"""
     for folder in (home_dir() / "clients" / client, Path.home()):
@@ -483,12 +488,14 @@ def write_launch_settings(client):
                 shlex.quote(sys.executable), shlex.quote(str(factotum_script())), shlex.quote(client),
                 shlex.quote("factotum: " + client))
             data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
-    if data.get("theme") is None and user_claude_setting("theme") is None:
-        data["theme"] = LOOK_THEME
-    if data.get("spinnerVerbs") is None and user_claude_setting("spinnerVerbs") is None:
-        data["spinnerVerbs"] = SPINNER_VERBS
-    if data.get("spinnerTipsOverride") is None and user_claude_setting("spinnerTipsOverride") is None:
-        data["spinnerTipsOverride"] = {"label": "Factotum", "tips": [t.format(client=client) for t in FACTOTUM_TIPS]}
+    if visuals_on(client):
+        if data.get("theme") is None and user_claude_setting("theme") is None:
+            data["theme"] = LOOK_THEME
+        if data.get("spinnerVerbs") is None and user_claude_setting("spinnerVerbs") is None:
+            data["spinnerVerbs"] = SPINNER_VERBS
+        if data.get("spinnerTipsOverride") is None and user_claude_setting("spinnerTipsOverride") is None:
+            data["spinnerTipsOverride"] = {"label": "Factotum",
+                                           "tips": [t.format(client=client) for t in FACTOTUM_TIPS]}
     permissions = data.get("permissions") or {}
     if not isinstance(permissions, dict) or not isinstance(permissions.get("deny") or [], list):
         raise SettingsError("%s: permissions must be an object with a deny list" % base)
@@ -803,8 +810,7 @@ def status_line(client):
     columns = os.environ.get("COLUMNS")
     text = None
     try:
-        if not os.environ.get("NO_COLOR") and CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir() \
-                and next(value for key, value, _ in resolve(client) if key == "visuals"):
+        if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir() and visuals_on(client):
             text = bar_lines(client, names, shown, columns, plan, "themed")
     except Exception:
         text = None
@@ -890,9 +896,10 @@ def claude_launch(client, fresh=False):
         argv += ["--autocompact", COMPACT_WINDOW]
     launch_settings = write_launch_settings(client)
     argv += ["--agents", agents_json(client), "--settings", str(launch_settings)]
-    if json.loads(launch_settings.read_text()).get("theme") == LOOK_THEME:
-        argv += ["--plugin-dir", str(Path(__file__).resolve().parent / "look")]
-    argv += ["--name", "factotum:" + client]
+    if visuals_on(client):
+        if json.loads(launch_settings.read_text()).get("theme") == LOOK_THEME:
+            argv += ["--plugin-dir", str(Path(__file__).resolve().parent / "look")]
+        argv += ["--name", "factotum:" + client]
     mcp = mcp_files(client)
     if mcp:
         argv += ["--mcp-config"] + [str(p) for p in mcp]

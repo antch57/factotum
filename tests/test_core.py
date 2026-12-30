@@ -926,10 +926,12 @@ class LaunchTests(CoreTestCase):
         return subprocess.run(["bash", str(launcher or ROOT / "bin" / "factotum"), *args],
                               capture_output=True, text=True, env=env)
 
-    def command(self, client="acme", fresh=False):
+    def command(self, client="acme", fresh=False, no_color=None):
         module = self.load()
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
             os.environ.pop("NO_COLOR", None)
+            if no_color is not None:
+                os.environ["NO_COLOR"] = no_color
             return module.lead_command(client, fresh)
 
     def test_two_clients_are_listed(self):
@@ -1143,7 +1145,7 @@ class LaunchTests(CoreTestCase):
         data, _, _ = self.launch_settings(claude={})
         self.assertIs(data["enabledPlugins"][key], False)
 
-    def launch_settings(self, client="acme", user=None, claude=None):
+    def launch_settings(self, client="acme", user=None, claude=None, no_color=None):
         """Write launch settings with a temp HOME; return (data, stderr text, module)."""
         folder = self.home / ".factotum" / "clients" / client
         if claude is not None:
@@ -1156,6 +1158,8 @@ class LaunchTests(CoreTestCase):
         err = io.StringIO()
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}), contextlib.redirect_stderr(err):
             os.environ.pop("NO_COLOR", None)
+            if no_color is not None:
+                os.environ["NO_COLOR"] = no_color
             path = module.write_launch_settings(client)
         return json.loads(path.read_text()), err.getvalue(), module
 
@@ -1275,6 +1279,36 @@ class LaunchTests(CoreTestCase):
                 argv = self.command(fresh=fresh)[0]
                 self.assertEqual("--continue" in argv, not fresh)
                 self.assertEqual(argv[argv.index("--name") + 1], "factotum:acme")
+
+    PIECES = ("theme", "spinnerVerbs", "spinnerTipsOverride")
+
+    def look_pieces(self, no_color=None, **kwargs):
+        """The look pieces a launch carries: settings keys, then --plugin-dir and --name."""
+        argv, _ = self.command(no_color=no_color, **kwargs)
+        data = json.loads(Path(argv[argv.index("--settings") + 1]).read_text())
+        return [k for k in self.PIECES if k in data], [a for a in ("--plugin-dir", "--name") if a in argv], data
+
+    def test_look_is_off_with_visuals_false_or_no_color_and_on_otherwise(self):
+        full = (list(self.PIECES), ["--plugin-dir", "--name"])
+        for label, global_, client, no_color, want in (
+                ("visuals false", {}, {"visuals": False}, None, ([], [])),
+                ("NO_COLOR 1", {}, {}, "1", ([], [])),
+                ("NO_COLOR empty", {}, {}, "", full),
+                ("client true beats global false", {"visuals": False}, {"visuals": True}, None, full)):
+            with self.subTest(label):
+                self.home_reset()
+                self.write_global(global_)
+                self.make_client("acme", client)
+                keys, flags, data = self.look_pieces(no_color)
+                self.assertEqual((keys, flags), want)
+                self.assertEqual(data["statusLine"]["type"], "command")  # hook and status line stay whatever the look
+                self.assertEqual(data["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"], "block")
+
+    def test_status_line_is_plain_with_visuals_false(self):
+        self.make_client("acme", {"visuals": False})
+        data, _, _ = self.launch_settings()
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
+        self.assertEqual(self.run_status(data, env=env).stdout, "factotum: acme\n")
 
     def test_user_status_line_is_not_overridden(self):
         self.make_client("acme")
