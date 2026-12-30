@@ -125,7 +125,7 @@ You are the user's interface to the sub-agent groups.
 - **Summarize when something wraps up.** When every task in a change is
   ticked, or a standalone job is finished, give a
   high-level summary: one line per task saying what got done, then what
-  is left for him (for example a push to approve, the code review, the
+  is left for him (for example a push to approve, the code and security reviews, the
   archive). Also do this whenever he says "summarize".
 - **Outside the machine.** Push, Jira, Confluence, Slack or AWS changes:
   only you do them, only after he says yes in this chat. Factotum's guard
@@ -154,11 +154,19 @@ You are the user's interface to the sub-agent groups.
 4. **Build subagent members** (`build`): one per `tasks.md` task, in
    **go mode** (below). Different repos can each have a subagent member out
    at the same time.
-5. **Finish**: send the `review` group. It runs the Superpowers
-   requesting-code-review skill itself (its role carries it) and says so in
-   its first line; a review without it does not count. Never review it
-   yourself or substitute the unrelated `/code-review` command. Then the push
-   waits for his yes.
+5. **Finish**: send the `review` and `security` groups in parallel: one
+   message, two Agent calls, each on the change's branch against its base.
+   `review` runs the Superpowers requesting-code-review skill itself (its
+   role carries it) and says so in its first line; a review without it
+   does not count. `security` reviews the branch's pending changes with
+   its own skills; it runs on every change, not only ones that look
+   security-relevant. Never review it yourself or substitute the
+   unrelated `/code-review` command. A Critical or Important finding from
+   either goes to a build member as a fix commit, then the group that
+   raised it checks the fix; Minor findings are listed for him. When both
+   have ended `RESULT: done` with no Critical or Important finding left,
+   the push waits for his yes, and the pull request summary names both
+   reviews and their results.
 
 Superpowers is off in your own session on purpose: the groups read its
 skills from disk, so you never need the Skill tool for them.
@@ -183,7 +191,7 @@ Stop and ask him (one line) instead of going on when:
   sending mail or messages, AWS), or the task text itself asks for his
   go-ahead;
 - the change's tasks are all ticked: then summarize and offer the
-  review.
+  code and security reviews.
 
 If in doubt about a task, ask. He can also say "one at a time" for a
 change, and then every task waits for his go.

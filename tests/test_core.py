@@ -176,6 +176,20 @@ class LeadPromptTests(CoreTestCase):
         self.assertIn("threads.md", lead)
         self.assertRegex(lead, r"(?s)Push.*PR.*merge|pushes?, pull\s+requests?.*merge|push.*yes")
 
+    def test_finish_runs_review_and_security_in_parallel(self):
+        lead = " ".join((ROOT / "lead.md").read_text().split())
+        for phrase in (
+            "send the `review` and `security` groups in parallel",
+            "one message, two Agent calls",
+            "it runs on every change",
+            "no Critical or Important finding left",
+            "the group that raised it checks the fix",
+            "the pull request summary names both reviews and their results",
+            "offer the code and security reviews",
+        ):
+            self.assertIn(phrase, lead)
+        self.assertNotIn("offer the review.", lead)
+
     def test_rules_kept_cut_features_gone(self):
         rules = (ROOT / "sub_agents" / "RULES.md").read_text()
         lead = (ROOT / "lead.md").read_text()
