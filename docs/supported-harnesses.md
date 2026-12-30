@@ -37,7 +37,7 @@ fails.
 factotum starts it as:
 
 ```text
-claude [--continue] --model <model> [--autocompact 150k] --agents <json>
+claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
        --settings <state/claude-settings.json>
        [--mcp-config <global .mcp.json> <client .mcp.json>]
        --append-system-prompt <lead prompt>
@@ -78,8 +78,7 @@ connectors: jira ok · github reauth · db not connected · notes ok +1 more
   shows `ok`, `needs-auth` shows `reauth`, and `failed` shows `not connected`.
   any other status, or a state not known yet, shows the name alone. names beyond
   the fourth are counted as ` +N more`.
-  the bar prints the words only. the `●` ok, `◐` reauth and `○` not connected glyphs
-  in the [connector guide](guides/connectors.md) are just a legend.
+  the bar prints the words only, with no symbols.
 - **width.** when claude code gives the terminal width in `COLUMNS`, row 2 is
   right-aligned to that width minus 4 columns, if it fits. otherwise, or when the
   width is not known, row 2 starts at the left.

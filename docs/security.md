@@ -72,8 +72,9 @@ you only (mode 0600, folders 0700).
 ## security review skills
 
 the security group may use two skills and two local scanners. its role text
-(`sub_agents/security.md`, section `Skills and scans`) caps the section at 150
-words and names at most three skills, the built-in one included.
+(`sub_agents/security.md`, section `Skills and scans`) tells the group to pick
+the one skill a brief needs, two at most, and to scan only with tools already
+on `PATH`.
 
 | item | source and maintainer | license | runs | network or secrets | when the group uses it |
 |---|---|---|---|---|---|

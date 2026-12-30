@@ -71,8 +71,9 @@ why, and the user-visible impact. Never change files.
 | `disallowedTools` | comma-separated tools the role may not use. |
 
 every role also gets the shared sub-agent rules (`RULES.md`), the technical
-style and the personality appended to its body, with `{client}` replaced by the
-client's name. the role's name comes from its file name.
+style and the personality appended to its body. a `{client}` placeholder in
+those shared files is replaced by the client's name; the role's own body is not
+changed. the role's name comes from its file name.
 
 ## add a role
 
