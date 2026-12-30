@@ -70,8 +70,27 @@ every push to `main` or `beta` runs `.github/workflows/release.yml`:
    symlink `Aliases/fct` -> `../factotum.rb` when it is missing, so
    `brew install fct` installs the stable factotum. it needs a fine-grained
    `HOMEBREW_TAP_TOKEN` secret with contents and pull requests read/write on
-   that repository; no token is stored in the repository. once the tap pull
-   request is merged, `brew upgrade factotum` picks the release up.
+   that repository; no token is stored in the repository. a missing token
+   fails the job with `HOMEBREW_TAP_TOKEN is not set`.
+
+   the job then merges that pull request itself, with no one clicking:
+
+   - tap updates run one at a time, in the `homebrew-tap` concurrency group,
+     and never move a formula back to an older version: a release older than
+     the version the tap already holds is skipped with a warning.
+   - it checks the computed checksum against the release asset's digest (a
+     missing digest only warns), opens the pull request, then verifies the
+     formula url, the checksum, the head commit and the changed files. if the
+     merge state is still unknown after a few polls, the job fails.
+   - it squash-merges with `--match-head-commit`, so a commit pushed after the
+     checks cannot slip in, and deletes the branch.
+   - it closes older open `factotum/v*` pull requests that this release
+     superseded, with a comment, and deletes their branches. cleanup problems
+     only warn.
+   - any failed check fails the job and the pull request is left open for a
+     person to look at.
+
+   once the run passes, `brew upgrade factotum` picks the release up.
 
 the tap job runs once per release: from the release event when the optional
 `RELEASE_TOKEN` made the release, otherwise from the push run (the default
@@ -232,7 +251,7 @@ python3 scripts/package.py --output-dir dist
 if the github release is already published but the homebrew job needs a retry,
 use the `release.yml` **run workflow** action and enter the existing
 `release_tag` (for example, `v0.1.0` or `v0.2.0-beta.1`), run from `main`. that path downloads only that tagged
-asset and opens or updates the formula pull request.
+asset, opens or updates the formula pull request, then verifies and merges it. if an open pull request is already there, the retry verifies and merges that one, and when the tap already holds the version the retry passes without opening anything.
 
 ## homebrew formulas
 
