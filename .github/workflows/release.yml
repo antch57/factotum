@@ -363,16 +363,17 @@ jobs:
               echo "::error::Homebrew pull request $url changes $name while moving it; leaving it open."; exit 1
             fi
           done
-          # The fct and fct-beta aliases must be symlinks to a channel formula.
-          for alias in Aliases/fct Aliases/fct-beta; do
+          # Each alias must be a symlink to its own channel formula.
+          for pair in "Aliases/fct:../Formula/factotum.rb" "Aliases/fct-beta:../Formula/factotum-beta.rb"; do
+            alias="${pair%%:*}"; want="${pair#*:}"
             entry="$(git ls-tree "$HEAD_SHA" "$alias")"
             if [ "${entry%% *}" != "120000" ]; then
               echo "::error::Homebrew pull request $url: $alias is not a symlink; leaving it open."; exit 1
             fi
             link="$(git cat-file -p "$HEAD_SHA:$alias")"
-            case "$link" in ../Formula/factotum.rb | ../Formula/factotum-beta.rb) ;; *)
-              echo "::error::Homebrew pull request $url: $alias points at $link, not a channel formula; leaving it open."; exit 1 ;;
-            esac
+            if [ "$link" != "$want" ]; then
+              echo "::error::Homebrew pull request $url: $alias points at $link, not $want; leaving it open."; exit 1
+            fi
           done
           if ! gh pr merge "$BRANCH" --repo "$TAP" --squash --delete-branch --match-head-commit "$HEAD_SHA"; then
             echo "::error::Homebrew pull request $url could not be merged; leaving it open."; exit 1
