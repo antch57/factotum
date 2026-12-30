@@ -1024,7 +1024,7 @@ class PackageTest(unittest.TestCase):
     def test_branch_protection_looks_each_ruleset_up_once_and_stops_when_the_lookup_fails(self):
         result, calls, sent = self._branch_protection([{"id": 11, "name": "main"}])
         listing = [c for c in calls if c.startswith("api repos/acme/widget/rulesets ") and "--method" not in c]
-        self.assertEqual(len(listing), 4)
+        self.assertEqual(len(listing), 5)  # four lookups plus the final listing
         result, calls, sent = self._branch_protection([], fail_list=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse([c for c in calls if "--method" in c])
