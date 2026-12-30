@@ -441,7 +441,7 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn('cp "$target"', workflow)
         self.assertNotIn("seed", workflow.lower())
         later = workflow.split("- name: Add the fct alias when missing", 1)[1]
-        self.assertEqual(later.count("TARGETS: ${{ steps.targets.outputs.list }}"), 2)
+        self.assertEqual(later.count("TARGETS: ${{ steps.targets.outputs.list }}"), 3)
         self.assertIn('--formula "homebrew-tap/$target"', workflow)
         self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
@@ -471,6 +471,33 @@ class PackageTest(unittest.TestCase):
         skip = step.index('git diff --quiet origin/main HEAD -- "${targets[@]}" Aliases/fct')
         self.assertLess(skip, step.index("gh pr create"))
         self.assertLess(step.index("Homebrew formula PR already exists"), skip)
+
+    def test_homebrew_job_verifies_then_merges_the_tap_pr(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n  deployment:\n", 1)[0]
+        self.assertIn("id: merge\n", step)
+        self.assertIn("if: steps.targets.outputs.list != '' && steps.pr.outputs.skipped != 'true'", step)
+        self.assertIn("GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", step)
+        self.assertIn("working-directory: homebrew-tap", step)
+        self.assertIn("mergeStateStatus", step)
+        self.assertIn("headRefOid", step)
+        self.assertRegex(step, r"for \w+ in \$\(seq 1 6\)")
+        self.assertRegex(step, r'(?s)UNKNOWN.*sleep 5')
+        check = step.index("--check-files")
+        verify = step.index("--verify")
+        merge = step.index('gh pr merge "$BRANCH" --repo "$TAP" --squash --delete-branch --match-head-commit "$HEAD_SHA"')
+        self.assertLess(check, merge)
+        self.assertLess(verify, merge)
+        self.assertEqual(step.count("gh pr merge"), 1)
+        for line in step.splitlines():
+            if "::error::" in line:
+                self.assertIn("pull request", line)
+                self.assertRegex(line, r"\$BRANCH|\$url|\$URL")
+                self.assertIn("exit 1", line)
+        self.assertNotIn("gh pr close", step)
+        self.assertNotIn("git push", step)
+        self.assertNotIn("--auto", workflow)
+        self.assertNotIn("--admin", workflow)
 
     def test_homebrew_job_requires_the_tap_token(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()

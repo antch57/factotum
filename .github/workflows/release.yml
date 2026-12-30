@@ -253,6 +253,46 @@ jobs:
               --title "factotum $VERSION" \
               --body "Update Factotum to v$VERSION and refresh the release archive checksum."
           fi
+      - name: Verify and merge the Homebrew pull request
+        id: merge
+        if: steps.targets.outputs.list != '' && steps.pr.outputs.skipped != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP: ${{ github.repository_owner }}/homebrew-tap
+          VERSION: ${{ steps.checksum.outputs.version }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+          TARGETS: ${{ steps.targets.outputs.list }}
+          BRANCH: ${{ steps.pr.outputs.branch }}
+          HEAD_SHA: ${{ steps.pr.outputs.head }}
+        working-directory: homebrew-tap
+        run: |
+          # GitHub reports UNKNOWN right after the pull request opens; wait it out, then let the merge decide.
+          for attempt in $(seq 1 6); do
+            state="$(gh pr view "$BRANCH" --repo "$TAP" --json mergeStateStatus --jq .mergeStateStatus)"
+            [ "$state" = "UNKNOWN" ] || break
+            sleep 5
+          done
+          info="$(gh pr view "$BRANCH" --repo "$TAP" --json number,url,headRefOid --jq '"\(.number) \(.url) \(.headRefOid)"')"
+          number="${info%% *}"
+          rest="${info#* }"
+          url="${rest%% *}"
+          remote_head="${rest#* }"
+          if [ "$remote_head" != "$HEAD_SHA" ]; then
+            echo "::error::Homebrew pull request $url head $remote_head is not the pushed commit $HEAD_SHA; leaving it open."; exit 1
+          fi
+          read -r -a targets <<< "$TARGETS"
+          if ! gh pr diff "$BRANCH" --repo "$TAP" --name-only | python3 ../scripts/update_homebrew_formula.py --check-files "${targets[@]}"; then
+            echo "::error::Homebrew pull request $url changes files other than the release targets; leaving it open."; exit 1
+          fi
+          for target in "${targets[@]}"; do
+            if ! python3 ../scripts/update_homebrew_formula.py --verify --formula "$target" --version "$VERSION" --sha256 "$SHA256" --repository "$GITHUB_REPOSITORY"; then
+              echo "::error::Homebrew pull request $url holds a $target that does not match v$VERSION; leaving it open."; exit 1
+            fi
+          done
+          if ! gh pr merge "$BRANCH" --repo "$TAP" --squash --delete-branch --match-head-commit "$HEAD_SHA"; then
+            echo "::error::Homebrew pull request $url could not be merged; leaving it open."; exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
 
   deployment:
     # Records each new release as a deployment to its channel's environment,
