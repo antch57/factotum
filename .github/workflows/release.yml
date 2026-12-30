@@ -285,8 +285,12 @@ jobs:
           if ! gh pr diff "$BRANCH" --repo "$TAP" --name-only | python3 ../scripts/update_homebrew_formula.py --check-files "${targets[@]}"; then
             echo "::error::Homebrew pull request $url changes files other than the release targets; leaving it open."; exit 1
           fi
+          base="$(mktemp)"
           for target in "${targets[@]}"; do
-            if ! python3 ../scripts/update_homebrew_formula.py --verify --formula "$target" --version "$VERSION" --sha256 "$SHA256" --repository "$GITHUB_REPOSITORY"; then
+            if ! git show "origin/main:$target" > "$base"; then
+              echo "::error::Homebrew pull request $url: $target is not on the tap's main branch; leaving it open."; exit 1
+            fi
+            if ! python3 ../scripts/update_homebrew_formula.py --verify --formula "$target" --base "$base" --version "$VERSION" --sha256 "$SHA256" --repository "$GITHUB_REPOSITORY"; then
               echo "::error::Homebrew pull request $url holds a $target that does not match v$VERSION; leaving it open."; exit 1
             fi
           done

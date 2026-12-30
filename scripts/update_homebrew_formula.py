@@ -67,8 +67,11 @@ def update_formula_text(text: str, version: str, sha256: str, repository: str) -
     return updated
 
 
-def verify_formula_text(text: str, version: str, sha256: str, repository: str) -> list[str]:
-    """Names of the formula fields (url, sha256) that differ from the release; empty when it verifies."""
+def verify_formula_text(text: str, base: str, version: str, sha256: str, repository: str) -> list[str]:
+    """What differs from the release: url, sha256, or formula (any other change to base); empty when it verifies.
+
+    The formula must equal update_formula_text(base, ...) byte for byte, so extra code never passes.
+    """
     if not SEMVER.fullmatch(version):
         raise ValueError(f"invalid semantic version: {version}")
     if not SHA256.fullmatch(sha256):
@@ -81,6 +84,8 @@ def verify_formula_text(text: str, version: str, sha256: str, repository: str) -
         bad.append("url")
     if hashes != [sha256]:
         bad.append("sha256")
+    if not bad and text != update_formula_text(base, version, sha256, repository):
+        bad.append("formula")
     return bad
 
 
@@ -116,7 +121,8 @@ def main() -> int:
     parser.add_argument("--version")
     parser.add_argument("--sha256")
     parser.add_argument("--repository", help="<owner>/<repo> of the release")
-    parser.add_argument("--verify", action="store_true", help="check the formula names the release url and sha256")
+    parser.add_argument("--verify", action="store_true", help="check the formula equals the update of --base")
+    parser.add_argument("--base", type=Path, help="with --verify: the formula as it is on the tap's main branch")
     parser.add_argument("--check-files", nargs="+", metavar="TARGET",
                         help="read changed file names on stdin; allow only TARGET... and Aliases/fct")
     parser.add_argument("--superseded", nargs="+", metavar="VERSION TARGET",
@@ -164,8 +170,10 @@ def main() -> int:
             parser.error(f"--{name} is required unless --targets is given")
     formula = args.formula
     if args.verify:
+        if args.base is None:
+            parser.error("--base is required with --verify")
         try:
-            bad = verify_formula_text(formula.read_text(), args.version, args.sha256, args.repository)
+            bad = verify_formula_text(formula.read_text(), args.base.read_text(), args.version, args.sha256, args.repository)
         except (OSError, ValueError) as error:
             parser.error(str(error))
         if bad:
