@@ -41,8 +41,8 @@ instead (it conflicts with the stable one). every release also has a keg-only
 `factotum@<version>` formula for pinning an older one (`factotum use <version>` installs and links it); see [install and update](docs/install.md) for
 switching between them. `factotum upgrade` upgrades the stable formula and `factotum upgrade --beta` only the beta one. factotum is MIT licensed.
 
-(no homebrew? clone the repository, run `./install.sh`, then run `factotum setup`;
-see [install and update](docs/install.md).)
+(no homebrew? `./install.sh` in a clone of the repository needs homebrew too, and runs on
+macos only; see [install and update](docs/install.md).)
 
 **2. start a client.** a client is one body of work with its own settings, notes
 and workspace. everything lives under `~/.factotum/clients/<client>/`; only the

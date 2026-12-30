@@ -136,6 +136,8 @@ cd ~/code/factotum
 ```
 
 install the same [prerequisites](#prerequisites) and run `factotum setup` after `./install.sh`.
+the source-clone installer only runs on macos (it stops on any other system) and requires
+homebrew, which it uses to install missing dependencies.
 
 the installer:
 
