@@ -116,6 +116,11 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || needs.release.outputs.tag }}
     steps:
+      - name: Check the tap token
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          [ -n "$TAP_TOKEN" ] || { echo "::error::HOMEBREW_TAP_TOKEN is not set; add the tap token secret (contents and pull requests read/write on the tap)."; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:

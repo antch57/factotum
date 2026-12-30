@@ -447,6 +447,23 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
         self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
 
+    def test_homebrew_job_requires_the_tap_token(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        job = workflow.split("\n  homebrew:\n", 1)[1].split("\n  deployment:\n", 1)[0]
+        steps = job.split("\n    steps:\n", 1)[1]
+        first_step = steps.split("\n      - ", 1)[0]
+        self.assertTrue(first_step.lstrip().startswith("- name:"))
+        self.assertIn("HOMEBREW_TAP_TOKEN is not set", first_step)
+        self.assertIn("exit 1", first_step)
+        self.assertIn("TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", first_step)
+        self.assertLess(steps.index("HOMEBREW_TAP_TOKEN is not set"), steps.index("actions/checkout"))
+        tap_steps = job.split("repository: ${{ github.repository_owner }}/homebrew-tap", 1)[1]
+        token_lines = [line.strip() for line in tap_steps.splitlines()
+                       if line.strip().startswith(("token:", "GH_TOKEN:"))]
+        self.assertTrue(token_lines)
+        for line in token_lines:
+            self.assertTrue(line.endswith("${{ secrets.HOMEBREW_TAP_TOKEN }}"), line)
+
     def test_release_workflow_uses_new_release_tag_script_and_serializes_runs(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("scripts/new_release_tag.sh", workflow)
