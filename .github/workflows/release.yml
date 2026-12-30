@@ -266,12 +266,13 @@ jobs:
           HEAD_SHA: ${{ steps.pr.outputs.head }}
         working-directory: homebrew-tap
         run: |
-          # GitHub reports UNKNOWN right after the pull request opens; wait it out, then let the merge decide.
+          # GitHub reports UNKNOWN right after the pull request opens; wait it out, and fail if it never settles.
           for attempt in $(seq 1 6); do
             state="$(gh pr view "$BRANCH" --repo "$TAP" --json mergeStateStatus --jq .mergeStateStatus)"
             [ "$state" = "UNKNOWN" ] || break
             sleep 5
           done
+          [ "$state" != "UNKNOWN" ] || { echo "::error::Homebrew pull request $BRANCH merge state is still UNKNOWN; leaving it open."; exit 1; }
           info="$(gh pr view "$BRANCH" --repo "$TAP" --json number,url,headRefOid --jq '"\(.number) \(.url) \(.headRefOid)"')"
           number="${info%% *}"
           rest="${info#* }"
