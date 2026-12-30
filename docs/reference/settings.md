@@ -28,7 +28,7 @@ client file; "both" means either, with the client overriding the global.
 | `models` | both, merged per role | see below | model per role group. | `{"security": "opus"}` |
 | `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false, "cc-plugin-you-should-know@builtin": true}` | which installed plugins are on or off in the lead's session. the two plugins the groups rely on are off by default. the built-in you-should-know plugin is on by default. | `{"some-plugin@market": true}` |
 | `status_line` | both | `true` | show factotum's status line at the bottom of claude code: a client row, then a row with the client's connectors and their states (`ok`, `reauth`, `not connected`), then a plan row for the active change's progress when there is one. the rows are themed by default (see `visuals`). `false` turns off all rows and factotum's note; a client's own `statusLine` is still passed through. | `false` |
-| `visuals` | both | `true` | the look of the status line. `true` gives the themed look: a purple badge, state dots in teal, amber and red, short connector names and a progress bar on the plan row. `false` gives the plain rows as text only, with no color, dot or bar. `NO_COLOR` set to a non-empty value gives the plain look too, whatever this says. it is read at each status-line refresh, so a change shows without a relaunch, and it never changes the launch settings. | `false` |
+| `visuals` | both | `true` | the one switch for factotum's look: the status line (a purple badge, state dots in teal, amber and red, short connector names and a plan progress bar), and in claude code the purple and black theme, extra spinner verbs, `Factotum`-labelled tips and the session name `factotum:<client>`. `false` gives the plain rows as text only and none of the claude code pieces. `NO_COLOR` set to a non-empty value does the same, whatever this says. the status line reads it at each refresh; the theme, verbs, tips and name are read at launch, so a change there shows at the next launch. | `false` |
 | `blocked_owners` | both, union | `[]` | github owners nobody may touch. | `["blockedco"]` |
 | `guard_allow` | both, union | `[]` | connector tools the [outward guard](../concepts/outward-guard.md) lets through without asking. each starts with `mcp__`; `*` matches anything. | `["mcp__memory__save"]` |
 
@@ -70,6 +70,15 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
     settings. to go back to the plain rows, set `visuals` to `false` the same way,
     or set `NO_COLOR` in the environment that starts claude code. an old `bar` key
     is ignored and prints the unknown-key warning once.
+
+    the claude code look is guarded the same way as `statusLine`: a `theme`,
+    `spinnerVerbs` or `spinnerTipsOverride` in the client's own claude settings
+    or in yours (`~/.claude/settings.json`) wins, and factotum adds none of
+    that key (a `null` or unreadable value does not count). when your `theme`
+    wins, the theme plugin is not loaded either. a `/theme` pick made inside a
+    factotum session is saved to your file but applies from the next launch. a
+    `theme` in the workspace's own project settings is overridden by factotum's,
+    because `--settings` outranks it.
 
 ## how values merge
 

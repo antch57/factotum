@@ -84,7 +84,10 @@ built-in one. The global and client `.mcp.json` files both load.
    from the newest `tasks.md` under the client's workspace projects, with the
    change's done/total count (and next task in the plain look). The look is themed (purple badge,
    state dots, short names, a plan bar) unless `visuals` is false or `NO_COLOR`
-   is set non-empty; the plain look is the rows above as text. The archive is skipped, no setting is
+   is set non-empty; the plain look is the rows above as text. The same switch
+   governs the Claude look at launch: a purple theme from the theme-only plugin
+   `look/` (`--plugin-dir`), spinner verbs and tips, and `--name factotum:<client>`,
+   each skipped when the client or the user already set that key. The archive is skipped, no setting is
    added, and nothing is cached or started for it.
 
 ## Where to read more
