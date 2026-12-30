@@ -150,7 +150,7 @@ class MakefileTest(unittest.TestCase):
 
     def test_make_drives_the_sandbox(self):
         plan = self.make("-n", "sandbox", "SANDBOX=/tmp/sb", "CMD=fct config demo")
-        for part in ("scripts/dev/sandbox", "--dir /tmp/sb", "fct config demo"):
+        for part in ("scripts/dev/sandbox", '--dir "/tmp/sb"', "fct config demo"):
             self.assertIn(part, plan)
         self.assertIn("fct demo", self.make("-n", "preview"))
         self.assertIn("--reset", self.make("-n", "sandbox-reset"))
