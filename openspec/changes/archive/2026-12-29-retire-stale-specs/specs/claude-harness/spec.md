@@ -1,0 +1,156 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: The harness setting accepts only claude
+
+The `harness` setting and its `--harness` flag MUST stay in `--help`, `config` and the settings docs, with default `claude`. `claude` MUST be the only accepted value. Any other value MUST stop the command with `invalid harness <value> from <source>: expected claude` when the setting is resolved (`config` and the head launch), where the source is `--harness`, `global` or the client name. There MUST be no `harness` command.
+
+#### Scenario: The default is claude
+
+- **GIVEN** a client `acme` and no file or flag that sets `harness`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 0 and the `harness` row shows `claude` with source `built-in`.
+
+#### Scenario: claude is accepted from a flag
+
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py --harness claude config acme` runs
+- **THEN** it exits 0 and the `harness` row shows `claude` with source `--harness`.
+
+#### Scenario: Another harness from a flag is refused
+
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py --harness copilot config acme` runs
+- **THEN** it exits 1
+- **AND** stderr has the line `invalid harness copilot from --harness: expected claude` and no `Traceback`.
+
+#### Scenario: Another harness from a settings file is refused
+
+- **GIVEN** client `acme`'s settings file sets `"harness": "copilot"`
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 1
+- **AND** stderr has the line `invalid harness copilot from acme: expected claude`.
+
+#### Scenario: There is no harness command
+
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py harness acme` runs
+- **THEN** it prints the usage line to stderr and exits 2.
+
+## MODIFIED Requirements
+
+### Requirement: The head launches on Claude Code
+
+The head of every client MUST start with the `claude` command. Factotum MUST NOT write Copilot agent files or touch a Copilot home, except to remove its own old hook file (see "The old Copilot hook file is removed").
+
+#### Scenario: The launch command is Claude's
+
+- **GIVEN** a client `acme` with a connector file
+- **WHEN** the head command for `acme` is built
+- **THEN** its first word is `claude`
+- **AND** it contains `--agents`, `--settings`, `--mcp-config` and `--append-system-prompt`.
+
+#### Scenario: No connector file, no --mcp-config
+
+- **GIVEN** a client `acme` and no global or client connector file
+- **WHEN** the head command for `acme` is built
+- **THEN** its first word is `claude` and it does not contain `--mcp-config`.
+
+#### Scenario: A retired harness command is not run
+
+- **GIVEN** client `acme`'s settings file sets `"harness_command": "my-ai {prompt}"`
+- **WHEN** the head command for `acme` is built
+- **THEN** its first word is `claude` and it does not contain `my-ai`.
+
+### Requirement: The old Copilot hook file is removed
+
+`install.sh` (except with `--check`, and before its macOS check) and `uninstall.sh` MUST delete `<copilot home>/hooks/agentdeck.json` (`$COPILOT_HOME`, else `~/.copilot`) when it exists and is AgentDeck's: its text names both `agentdeck.py` and `hook-auto`. They MUST leave any other file alone, including an `agentdeck.json` that is not AgentDeck's and `agentdeck.json.disable`. A missing file is not an error.
+
+#### Scenario: uninstall.sh removes AgentDeck's Copilot hook file
+
+- **GIVEN** a temporary `HOME` with no launcher link, and `COPILOT_HOME/hooks/agentdeck.json` holding a command `python3 /x/agentdeck.py hook-auto --copilot`
+- **WHEN** `bash uninstall.sh --prefix <temp bin>` runs
+- **THEN** it exits 0, the file is gone, and stdout names the removed path.
+
+#### Scenario: install.sh removes AgentDeck's Copilot hook file
+
+- **GIVEN** the same AgentDeck hook file under a temporary `COPILOT_HOME`, a temporary `HOME`, and a stub `uname` first on `PATH` that prints `Linux` (so the run stops at the macOS check)
+- **WHEN** `bash install.sh --prefix <temp bin>` runs
+- **THEN** the file is gone, whatever the exit code, and stdout names the removed path.
+
+#### Scenario: install.sh --check removes nothing
+
+- **GIVEN** the same AgentDeck hook file and stub `uname`
+- **WHEN** `bash install.sh --check --prefix <temp bin>` runs
+- **THEN** the file is unchanged.
+
+#### Scenario: A foreign hook file is kept
+
+- **GIVEN** `COPILOT_HOME/hooks/agentdeck.json` holding `{"hooks": {}}`, and `COPILOT_HOME/hooks/agentdeck.json.disable` holding an AgentDeck hook command
+- **WHEN** `bash uninstall.sh --prefix <temp bin>` runs
+- **THEN** it exits 0 and both files are unchanged.
+
+#### Scenario: No hook file is not an error
+
+- **GIVEN** an empty temporary `COPILOT_HOME`
+- **WHEN** `bash uninstall.sh --prefix <temp bin>` runs
+- **THEN** it exits 0 and the `COPILOT_HOME` folder is still empty.
+
+### Requirement: The version comes from a root VERSION file
+
+The package version MUST live in a root `VERSION` file: one line, `MAJOR.MINOR.PATCH`, then a newline. A Homebrew install (which copies `Dir["*"]`) and a checkout both carry it. `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` MUST carry the same version. The repository MUST NOT ship the Copilot plugin files.
+
+#### Scenario: The Copilot plugin files are gone
+
+- **WHEN** the repository's tracked files are listed
+- **THEN** none of `plugin.json` (at the root), `hooks.json` (at the root), `.github/plugin/marketplace.json`, `agents/agentdeck.agent.md` and `docs/harnesses.md` is among them
+- **AND** `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `hooks/hooks.json` are.
+
+#### Scenario: VERSION matches the Claude plugin manifests
+
+- **WHEN** the root `VERSION` file and the two `.claude-plugin` manifests are read
+- **THEN** `VERSION` is one semantic version line
+- **AND** it equals the `version` in `.claude-plugin/plugin.json` and in `.claude-plugin/marketplace.json`.
+
+#### Scenario: The version prints from VERSION
+
+- **WHEN** `factotum.py --version` runs
+- **THEN** it prints `Factotum <version>`, where `<version>` is the content of `VERSION` without its newline.
+
+#### Scenario: The release tooling uses the three version files
+
+- **WHEN** the version-file lists of `scripts/package.py` and `scripts/release_version.py` are read
+- **THEN** each names `VERSION`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, and none names a root `plugin.json` or `.github/plugin/marketplace.json`
+- **AND** `python3 scripts/package.py --check` exits 0.
+
+#### Scenario: A release bump rewrites VERSION
+
+- **GIVEN** a temporary copy of the three version files at `0.1.0`, with `release_version.py`'s version-file list pointed at it
+- **WHEN** its metadata update applies version `0.1.1`
+- **THEN** `VERSION` reads `0.1.1` plus a newline, and both `.claude-plugin` manifests carry `0.1.1`.
+
+#### Scenario: Version files that disagree are caught
+
+- **GIVEN** `VERSION` says `9.9.9` while the `.claude-plugin` manifests say `0.8.2` (in a temporary copy)
+- **WHEN** the package version check runs
+- **THEN** it fails with a `version mismatch` error naming `VERSION`.
+
+#### Scenario: The release archive carries VERSION
+
+- **WHEN** `scripts/package.py` builds the release archives
+- **THEN** both the tarball and the zip contain `factotum-<version>/VERSION`.
+
+## REMOVED Requirements
+
+### Requirement: Hook payloads are read in Claude Code's shape
+**Reason**: The hook no longer keeps an event log or reads lifecycle events; it is only the PreToolUse guard, registered for Claude Code alone.
+**Migration**: The guard's hook registration is specified in the `claude-settings` spec.
+
+### Requirement: Sub-agent identity comes only from Claude's agent ids
+**Reason**: Sub-agent tracking (`SubagentStart`, `SubagentStop`, `bind` events) was removed with the event log and the sub-agent pane.
+**Migration**: None. Claude Code shows its own sub-agents.
+
+### Requirement: The harness setting names Claude Code
+**Reason**: The `harness` command was removed; `factotum config <client>` shows the harness and its source.
+**Migration**: See "The harness setting accepts only claude".
