@@ -49,6 +49,13 @@ and any tool limits) and a body that says what the group does.
 | `docs` | writes docs checked against the code | docs paths in its brief | `haiku` | docs or a README need writing or fixing |
 | `triage` | reproduces and classifies a report, then recommends a next step | nothing (it may run repro commands) | `haiku` | an incoming report is vague or unranked |
 
+the **writes** column is what the role's text asks for. the harness enforces
+less than that: `planner`, `review`, `research`, `security` and `triage` have
+`Edit`, `Write`, `NotebookEdit` and `MultiEdit` disallowed, `design` has only
+`NotebookEdit` disallowed, and `build` and `docs` have no edit-tool limit. shell
+commands can still write files in every role, so the limit is the role text plus
+those tool blocks, not a sandbox.
+
 every role shares the same sub-agent rules (`RULES.md`): stay inside the brief,
 never push or change external systems, report blockers instead of working
 around them, and use at most three helpers per job.
