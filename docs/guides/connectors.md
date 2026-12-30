@@ -64,7 +64,8 @@ the status line at the bottom of claude code also shows each connector's state. 
 connectors sit on the second row, or beside the badge when the width allows, and the
 plan progress is on the row after them. a client with no connectors gets a
 `no connectors` row in that place, so an empty bar is not mistaken for a broken
-one; a client factotum does not know shows one row. see
+one. the row only reflects connectors factotum configures for the client, not
+claude.ai or plugin connectors; a client factotum does not know shows one row. see
 [harnesses](../supported-harnesses.md#the-status-line).
 its words come from claude code's own MCP status:
 
