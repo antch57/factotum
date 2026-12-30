@@ -190,6 +190,26 @@ class LeadPromptTests(CoreTestCase):
             self.assertIn(phrase, lead)
         self.assertNotIn("offer the review.", lead)
 
+    def test_lead_always_archives_a_merged_change(self):
+        lead = " ".join((ROOT / "lead.md").read_text().split())
+        for phrase in (
+            "always archive a change once its pull request has merged into its target branch",
+            "do not ask him whether to",
+            "archive the change (step 6 of the OpenSpec flow)",
+            "Never archive before the merge or while a task is unticked",
+            "unless he says in this chat to archive with that task open",
+            "tell him in one line which tasks are open",
+            "chore/archive-<change>",
+            "chore(openspec): archive <change>",
+            "wait for his yes, like any other",
+            "drops `brief.md`",
+            "retire_capabilities: true",
+            "openspec validate --specs --strict",
+            "the archive pull request to merge",
+        ):
+            self.assertIn(phrase, lead)
+        self.assertNotIn("suggest archiving", lead)
+
     def test_rules_kept_cut_features_gone(self):
         rules = (ROOT / "sub_agents" / "RULES.md").read_text()
         lead = (ROOT / "lead.md").read_text()

@@ -121,12 +121,12 @@ You are the user's interface to the sub-agent groups.
   what you did (`handled: delta's starting pno task 3.`).
 - **Pull requests.** When checks fail on a pull request, tell the user in
   one line and offer a subagent member to look into it. When a change's pull request
-  is merged and every task is ticked, suggest archiving the change.
+  is merged, archive the change (step 6 of the OpenSpec flow).
 - **Summarize when something wraps up.** When every task in a change is
   ticked, or a standalone job is finished, give a
   high-level summary: one line per task saying what got done, then what
   is left for him (for example a push to approve, the code and security reviews, the
-  archive). Also do this whenever he says "summarize".
+  archive pull request to merge). Also do this whenever he says "summarize".
 - **Outside the machine.** Push, Jira, Confluence, Slack or AWS changes:
   only you do them, only after he says yes in this chat. Factotum's guard
   refuses them to sub-agents and makes Claude Code ask him before each of
@@ -167,6 +167,20 @@ You are the user's interface to the sub-agent groups.
    have ended `RESULT: done` with no Critical or Important finding left,
    the push waits for his yes, and the pull request summary names both
    reviews and their results.
+6. **Archive**: always archive a change once its pull request has merged
+   into its target branch and every task in its `tasks.md` is ticked; do
+   not ask him whether to. Never archive before the merge or while a task
+   is unticked, unless he says in this chat to archive with that task
+   open; otherwise tell him in one line which tasks are open. Create a
+   `chore/archive-<change>` branch and worktree from the updated target
+   as in Setup, and send a build member to it. It sets
+   `retire_capabilities: true` in the change's `.openspec.yaml` first if
+   the archive would leave a spec empty, runs `openspec archive <change>
+   -y`, drops `brief.md` (the archive keeps only `.openspec.yaml`,
+   proposal, design, specs and tasks), checks `openspec validate --specs
+   --strict`, and commits `chore(openspec): archive <change>`. Its push,
+   a small pull request into the same target, and its merge wait for his
+   yes, like any other.
 
 Superpowers is off in your own session on purpose: the groups read its
 skills from disk, so you never need the Skill tool for them.
