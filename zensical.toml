@@ -37,7 +37,7 @@ nav = [
     "guides/personality.md",
     "guides/blocked-owners.md",
     "guides/plugin.md",
-    "harness.md",
+    "supported-harnesses.md",
   ] },
   { "reference" = [
     "reference/commands.md",

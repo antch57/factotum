@@ -151,7 +151,7 @@ overrides the `harness` setting for that one run. it may appear anywhere in the
 arguments. without a name it prints `--harness needs a name` and exits 2.
 `claude` is the only accepted value; anything else stops with
 `invalid harness <value> from --harness: expected claude`. see
-[harnesses](../harness.md).
+[harnesses](../supported-harnesses.md).
 
 ## `--version` and `--help`
 
@@ -184,7 +184,7 @@ two more internal commands serve the status line. claude code runs
 from the client's cached connector check and starts a background check when the
 cache is stale. the background check runs `factotum connector-state <client>`,
 which writes `state/connectors.json`. you do not run either by hand. see
-[harnesses](../harness.md#the-status-line).
+[harnesses](../supported-harnesses.md#the-status-line).
 
 ## exit codes
 
