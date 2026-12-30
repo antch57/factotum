@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The PreToolUse guard (`factotum.py guard`) that backs up the instruction not to change anything outside the machine without the user's yes: it denies calls that reach a blocked owner or name a protected settings file, and for a launched client it refuses a sub-agent's outward call or makes the harness ask the user about the lead's.
+The PreToolUse guard (`factotum.py hook <client>` and `hook-auto`) that backs up the instruction not to change anything outside the machine without the user's yes: it denies calls that reach a blocked owner or name a protected settings file, and for a launched client it refuses a sub-agent's outward call or makes the harness ask the user about the lead's.
 
 ## Requirements
 
