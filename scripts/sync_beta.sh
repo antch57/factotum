@@ -67,7 +67,7 @@ fi
 if [ "${SYNC_AUTO_MERGE:-}" = true ]; then
   # Merge commit only, and only once the required checks pass; never squash, never bypass.
   if ! gh pr merge "$number" --auto --merge; then
-    echo "::error::could not arm auto-merge for sync pull request #$number (gh pr merge failed); likely causes: the repository's allow auto-merge setting is off, the pull request is not in a mergeable state, or the token lacks permission."
+    echo "::error::could not arm auto-merge for sync pull request #$number (the merge command failed); likely causes: the repository's allow auto-merge setting is off, the pull request is not in a mergeable state, or the token lacks permission."
     exit 1
   fi
   echo "Auto-merge is on for sync pull request #$number (merge commit)."
