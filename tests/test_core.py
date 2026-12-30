@@ -161,6 +161,23 @@ class LeadPromptTests(CoreTestCase):
         self.assertNotIn("T41", prompt)
         self.assertIn("threads.md was cut at 40 lines", prompt)
 
+    def test_voice_only_personality_keeps_the_default_names(self):
+        self.write_md("personality.md", "CLIENT-P", "acme")
+        prompt = self.build()
+        self.assertEqual(prompt.splitlines().count("## Sub-agent names"), 1)
+        self.assertLess(prompt.index("CLIENT-P"), prompt.index("\n## Sub-agent names\n"))
+        self.assertIn("| `design` | bravo, hotel |", prompt)
+
+    def test_personality_with_its_own_names_replaces_the_defaults(self):
+        self.write_md("personality.md", "# Band\n\n## Sub-agent names\n\n| `design` | peter |\n", "acme")
+        prompt = self.build()
+        self.assertIn("| `design` | peter |", prompt)
+        self.assertEqual(prompt.splitlines().count("## Sub-agent names"), 1)
+        self.assertNotIn("bravo", prompt)
+
+    def test_built_in_personality_names_are_not_doubled(self):
+        self.assertEqual(self.build().splitlines().count("## Sub-agent names"), 1)
+
     def test_built_in_file_as_the_fallback(self):
         first = (ROOT / "lead.md").read_text().splitlines()[0]
         self.assertIn(first, self.build())
@@ -211,14 +228,39 @@ class AgentsJsonTests(CoreTestCase):
             self.assertNotIn(word, source)
 
     def test_lead_roster_matches_the_roles(self):
+        lead = (ROOT / "lead.md").read_text()
         rows = {}
-        for line in (ROOT / "lead.md").read_text().split("## Teams and roles")[1].splitlines():
+        for line in lead.split("## Teams and roles")[1].splitlines():
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if len(cells) >= 4 and re.fullmatch(r"`[^`]+`", cells[0]):
+            if len(cells) == 3 and re.fullmatch(r"`[^`]+`", cells[0]):
                 rows[cells[0].strip("`")] = cells[2]
         roles = {p.stem for p in (ROOT / "sub_agents").glob("*.md")} - {"RULES"}
         self.assertEqual(set(rows), roles)
-        self.assertEqual(rows["planner"], "juliet, kilo")
+        for name in ("alpha", "bravo", "hotel", "juliet", "kilo", "delta", "papa", "quebec", "romeo"):
+            self.assertIsNone(re.search(r"(?i)\b%s\b" % name, lead), name)
+        self.assertIn("## Sub-agent names", lead)
+
+    def test_default_personality_names_every_group(self):
+        spec = importlib.util.spec_from_file_location("factotum_names", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        section = module.names_section((ROOT / "personalities" / "default.md").read_text())
+        members = {}
+        for line in section.splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) == 2 and re.fullmatch(r"`[^`]+`", cells[0]):
+                members[cells[0].strip("`")] = cells[1]
+        roles = {p.stem for p in (ROOT / "sub_agents").glob("*.md")} - {"RULES"}
+        self.assertEqual(set(members), roles)
+        self.assertEqual(members["design"], "bravo, hotel")
+        self.assertEqual(members["planner"], "juliet, kilo")
+        self.assertIn("| bravo | Designer |", section)
+        self.assertIn("papa, quebec, romeo", section)
+
+    def test_lead_states_the_personality_reach(self):
+        lead = " ".join((ROOT / "lead.md").read_text().split())
+        self.assertIn("voice, tone and sub-agent names", lead)
+        self.assertIn("never changes a rule, a `subagent_type`, a branch name or a tool argument", lead)
 
     def test_design_sends_a_planner_first(self):
         self.assertIn("planner", (ROOT / "sub_agents" / "design.md").read_text())
@@ -238,6 +280,15 @@ class AgentsJsonTests(CoreTestCase):
         for role, model in rows.items():
             with self.subTest(role=role):
                 self.assertEqual(model, module.DEFAULT_MODELS[role], f"{page} model for {role}")
+
+    def test_sub_agents_get_the_personality_as_written(self):
+        folder = self.home / ".factotum" / "clients" / "acme"
+        folder.mkdir(parents=True)
+        (folder / "personality.md").write_text("CLIENT-P")
+        for role, agent in self.agents().items():
+            with self.subTest(role=role):
+                self.assertIn("CLIENT-P", agent["prompt"])
+                self.assertNotIn("## Sub-agent names", agent["prompt"])
 
     def test_prompts_carry_the_trailer_line_and_no_unfilled_placeholder(self):
         spec = importlib.util.spec_from_file_location("factotum_prompts", SCRIPT)

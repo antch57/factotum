@@ -37,6 +37,7 @@ PROBE_WAIT = 20
 PROBE_POLL = 2
 PROBE_LIMIT = 25
 CONNECTOR_NAME_MAX = 24
+NAMES_HEADING = "## Sub-agent names"
 PLAN_NAME_MAX = 40
 PLAN_READ_MAX = 256 * 1024
 PLAN_BOX = re.compile(r"^\s*- \[\s*([xX ]?)\s*\]", re.M)
@@ -195,6 +196,19 @@ def resolve_markdown(client, name, builtin):
     return None
 
 
+def names_section(text):
+    """The sub-agent names section of a personality (its heading to the next ## heading), or None."""
+    lines, found = [], False
+    for line in text.splitlines():
+        if found and line.startswith("## "):
+            break
+        if line.rstrip() == NAMES_HEADING and not found:
+            found = True
+        if found:
+            lines.append(line)
+    return "\n".join(lines).rstrip() if found else None
+
+
 def lead_prompt(client):
     """Build the lead prompt: lead, style, personality, then notes and threads when present."""
     parts = []
@@ -203,6 +217,10 @@ def lead_prompt(client):
         path = resolve_markdown(client, name, builtin)
         if path:
             parts.append(path.read_text().rstrip())
+            if name == "personality.md" and names_section(parts[-1]) is None:
+                default = names_section((Path(__file__).parent / "personalities/default.md").read_text())
+                if default:
+                    parts.append(default)
     for name in ("notes.md", "threads.md"):
         path = home_dir() / "clients" / client / name
         if not path.is_file():
