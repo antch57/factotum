@@ -8,21 +8,21 @@ Shows which client a Factotum lead session belongs to in the Claude Code status 
 
 ### Requirement: Launch settings show the client in the status line
 
-When `status_line` is on (the default) and neither the client's own nor the user's Claude settings (`~/.claude/settings.json`) set a `statusLine` object (a non-object counts as not set), the launch settings MUST contain a `statusLine` with `type` `command` and `refreshInterval` `10`. Its `command`, run by `sh`, MUST print `factotum: <client>` as its first row and exit 0; with no connectors that row is the whole output. If Python cannot run, it MUST still print exactly that row.
+When `status_line` is on (the default) and neither the client's own nor the user's Claude settings (`~/.claude/settings.json`) set a `statusLine` object (a non-object counts as not set), the launch settings MUST contain a `statusLine` with `type` `command` and `refreshInterval` `10`. Its `command`, run by `sh`, MUST print `factotum: <client>` as its first row and exit 0, and MUST still print exactly that row if Python cannot run.
 
 #### Scenario: The status line names the client
 
 - **GIVEN** a client `acme` with no Claude settings of its own, no connector files, and no user Claude settings
 - **WHEN** the launch settings for `acme` are written
 - **THEN** their `statusLine` has `type` `command` and `refreshInterval` `10`
-- **AND** running its `command` with `sh -c`, given `{"model": {"display_name": "Opus"}}` on stdin, prints exactly `factotum: acme\n` and exits 0.
+- **AND** running its `command` with `sh -c`, given `{"model": {"display_name": "Opus"}}` on stdin and `NO_COLOR=1`, prints exactly `factotum: acme\nno connectors\n` and exits 0.
 
 #### Scenario: Each client sees its own name
 
 - **GIVEN** clients `acme` and `beta-2.dev`, neither with Claude settings of its own or connector files, and no user Claude settings
 - **WHEN** the launch settings for each are written
-- **THEN** the `acme` status line command prints `factotum: acme\n`
-- **AND** the `beta-2.dev` status line command prints `factotum: beta-2.dev\n`.
+- **THEN** the `acme` status line command prints `factotum: acme\nno connectors\n` in the plain look
+- **AND** the `beta-2.dev` status line command prints `factotum: beta-2.dev\nno connectors\n` in the plain look.
 
 #### Scenario: The command runs without Factotum on PATH
 
@@ -34,7 +34,7 @@ When `status_line` is on (the default) and neither the client's own nor the user
 
 - **GIVEN** a client `acme` with no Claude settings of its own, no connector files, and a user Claude settings file holding `not json`
 - **WHEN** the launch settings for `acme` are written
-- **THEN** no error is raised and their status line command prints `factotum: acme\n`.
+- **THEN** no error is raised and their status line command prints `factotum: acme\nno connectors\n` in the plain look.
 
 ### Requirement: A client's own status line is kept
 
@@ -83,9 +83,9 @@ When `status_line` is on, the user's Claude settings set a `statusLine` object a
 
 #### Scenario: The client file turns it back on
 
-- **GIVEN** the global Factotum settings are `{"status_line": false}`, client `acme`'s are `{"status_line": true}`, and neither `acme` nor the user has Claude settings
+- **GIVEN** the global Factotum settings are `{"status_line": false}`, client `acme`'s are `{"status_line": true}`, neither `acme` nor the user has Claude settings, and `acme` has no connector files
 - **WHEN** the launch settings for `acme` are written
-- **THEN** their status line command prints `factotum: acme\n`.
+- **THEN** their status line command prints `factotum: acme\nno connectors\n` in the plain look.
 
 #### Scenario: Off keeps the client's own status line
 
@@ -146,41 +146,6 @@ A lead started with `factotum <client>` MUST show `factotum: <client>` at the bo
 - **GIVEN** the session from "Manual check in a real session" is running and idle
 - **WHEN** the person breaks one connector (for example points its `command` at a program that does not exist, or signs it out) and waits
 - **THEN** within about two minutes that connector's word changes to `not connected` or `reauth`, without typing anything.
-
-### Requirement: The connectors row lists names and states
-
-When the client has connectors, the status line MUST print a second row: `connectors: `, up to 4 entries joined by ` · `, then ` +N more` for the rest. Each entry is a cleaned name (`A-Z a-z 0-9 . _ -`, at most 24 characters) from the `mcpServers` keys of the global and client connector files, in file order, without repeats, plus a space and its word (`ok`, `reauth`, `not connected`) when a recent state is known. Nothing else from a connector entry MUST appear.
-
-#### Scenario: Names with their states
-
-- **GIVEN** client `acme`'s connectors are `jira`, `datadog` and `github`, with recent states `ok`, `reauth` and `not connected`, and `COLUMNS` is not set
-- **WHEN** the status line runs
-- **THEN** it prints exactly `factotum: acme\nconnectors: jira ok · datadog reauth · github not connected\n`.
-
-#### Scenario: More than four connectors
-
-- **GIVEN** client `acme`'s connectors are `a`, `b`, `c`, `d`, `e` and `f`, all with recent state `ok`, and `COLUMNS` is not set
-- **WHEN** the status line runs
-- **THEN** its second row is exactly `connectors: a ok · b ok · c ok · d ok +2 more`.
-
-#### Scenario: A connector without a known state shows its name alone
-
-- **GIVEN** client `acme`'s connectors are `jira` and `slack`, with a recent state `ok` for `jira` only, and `COLUMNS` is not set
-- **WHEN** the status line runs
-- **THEN** its second row is exactly `connectors: jira ok · slack`.
-
-#### Scenario: No connectors, one row
-
-- **GIVEN** client `acme` has no connector files, or files whose `mcpServers` is empty, not an object, or not JSON
-- **WHEN** the status line runs
-- **THEN** it prints exactly `factotum: acme\n`.
-
-#### Scenario: Odd names are cleaned and secrets never show
-
-- **GIVEN** client `acme`'s connector file names `jira prod` with a `url` holding `token=s3cret`, `headers` holding `Bearer s3cret`, and `env` holding `s3cret`; and a cache whose states give `jira-prod` the word `ok` and also hold a name `$(touch PWNED)` with word `ok`
-- **WHEN** the status line runs with no `COLUMNS`
-- **THEN** its second row is exactly `connectors: jira-prod ok`
-- **AND** its output does not contain `s3cret` or `PWNED`.
 
 ### Requirement: The connectors row is right-aligned when it fits
 
@@ -243,9 +208,9 @@ When the client has connectors, and its cache was checked 45 seconds ago or more
 
 #### Scenario: No connectors, no check
 
-- **GIVEN** client `acme` has no connector files and no cache
+- **GIVEN** client `acme` has no connector files, no cache and no active change
 - **WHEN** the status line runs
-- **THEN** it prints `factotum: acme\n` and no background check is started.
+- **THEN** it prints `factotum: acme\nno connectors\n` and no background check is started.
 
 ### Requirement: The background check keeps a small private cache
 
@@ -330,7 +295,7 @@ When there is an active change, the status line MUST print a row `plan: <change>
 
 - **GIVEN** the active change `plan-role`'s `tasks.md` holds `## 1. Role`, `- [x] 1.1 Write the test`, `- [ ] 1.2 Add the role file` and `- [ ] 1.3 Update docs`, client `acme` has no connectors, and `COLUMNS` is not set
 - **WHEN** the status line runs
-- **THEN** it prints exactly `factotum: acme\nplan: plan-role 1/3 · next 1.2 Add the role file\n`.
+- **THEN** it prints exactly `factotum: acme\nno connectors\nplan: plan-role 1/3 · next 1.2 Add the role file\n`.
 
 #### Scenario: Flat tasks with an upper-case X
 
@@ -362,7 +327,7 @@ The next task MUST be the first box not done. `<number>` MUST be the first word 
 
 ### Requirement: The plan row sits last and left-aligned
 
-The plan row MUST come after the connectors row, or right after the first row when there are no connectors. It MUST NOT be padded. When `COLUMNS` is a positive whole number and the row is longer than `COLUMNS - 4`, the row MUST be cut to `COLUMNS - 5` characters followed by `…`. The connectors row keeps its own alignment.
+The plan row MUST come after the connectors row or the `no connectors` row, or right after the first row when neither is printed. It MUST NOT be padded. When `COLUMNS` is a positive whole number and the row is longer than `COLUMNS - 4`, the row MUST be cut to `COLUMNS - 5` characters followed by `…`. The connectors row and the `no connectors` row keep their own alignment.
 
 #### Scenario: Third row under connectors
 
@@ -395,13 +360,13 @@ Reading the plan MUST NOT start any process, MUST NOT write any file, MUST NOT k
 
 - **GIVEN** client `acme`'s Factotum settings file is not valid JSON and it has no connectors
 - **WHEN** the status line runs
-- **THEN** it prints exactly `factotum: acme\n` and exits 0.
+- **THEN** it prints exactly `factotum: acme\nno connectors\n` and exits 0.
 
 #### Scenario: Unreadable tasks.md drops only the plan row
 
 - **GIVEN** the active change's `tasks.md` cannot be read (for example its mode is `000`) and client `acme` has no connectors
 - **WHEN** the status line runs
-- **THEN** it prints exactly `factotum: acme\n` and exits 0.
+- **THEN** it prints exactly `factotum: acme\nno connectors\n` and exits 0.
 
 #### Scenario: No process for the plan row
 
@@ -414,3 +379,86 @@ Reading the plan MUST NOT start any process, MUST NOT write any file, MUST NOT k
 - **GIVEN** client `acme`'s Factotum settings are `{"status_line": false}` and it has an active change
 - **WHEN** the launch settings for `acme` are written
 - **THEN** they have no `statusLine` key, so no plan row is shown.
+
+### Requirement: A client without connectors says so
+
+When a known client (valid name, existing client folder) has no connector names from its global and client connector files together, the status line MUST print a row reading exactly `no connectors` right after the first row, aligned like the connectors row. For an unknown client, or when reading the names fails, it MUST NOT print this row. When Python cannot run, it MUST still print exactly `factotum: <client>`.
+
+#### Scenario: No connector files gives the no connectors row
+
+- **GIVEN** client `acme` has no connector files, no active change, and `COLUMNS` is not set
+- **WHEN** the status line runs in the plain look
+- **THEN** it prints exactly `factotum: acme\nno connectors\n` and exits 0.
+
+#### Scenario: Empty or broken connector files count as none
+
+- **GIVEN** client `acme` has no active change, `COLUMNS` is not set, and its only connector file holds, in turn, `{"mcpServers": {}}`, `{"mcpServers": []}` and `not json`
+- **WHEN** the status line runs in the plain look each time
+- **THEN** each time it prints exactly `factotum: acme\nno connectors\n`.
+
+#### Scenario: A global connector means no such row
+
+- **GIVEN** the global connector file names `jira` with recent state `ok`, client `acme` has no connector file of its own, and `COLUMNS` is not set
+- **WHEN** the status line runs in the plain look
+- **THEN** it prints exactly `factotum: acme\nconnectors: jira ok\n`.
+
+#### Scenario: Right-aligned like the connectors row
+
+- **GIVEN** client `acme` has no connectors and no active change
+- **WHEN** the status line runs in the plain look once with `COLUMNS` `80`, once with `COLUMNS` `10` and once with `COLUMNS` `wide`
+- **THEN** with `80` its second row is 76 characters long, ends with `no connectors` and is spaces before that
+- **AND** with `10` and with `wide` its second row is exactly `no connectors`.
+
+#### Scenario: No row for a client Factotum does not know
+
+- **GIVEN** no client folder named `ghost` exists
+- **WHEN** the status line runs for `ghost`, and again for the invalid name `bad name`
+- **THEN** it prints exactly `factotum: ghost\n`, then exactly `factotum: bad name\n`, and exits 0 each time.
+
+#### Scenario: No row when the connector names cannot be read
+
+- **GIVEN** client `acme` with no active change, and reading its connector names made to raise for the test
+- **WHEN** the status line runs in the plain look
+- **THEN** it prints exactly `factotum: acme\n` and exits 0.
+
+#### Scenario: Manual check of a client without connectors
+
+- **GIVEN** a client whose workspace folder is already trusted in Claude Code, with no connector files and no `statusLine` in its own or the user's Claude settings
+- **WHEN** a person runs `fct <client>` in a terminal and waits up to a minute
+- **THEN** the bottom of the screen shows the client row and, below it, `no connectors`
+- **AND** Claude Code shows no settings error.
+
+### Requirement: The connectors row lists names, states or none
+
+When the client has connectors, the status line MUST print a second row: `connectors: `, up to 4 entries joined by ` · `, then ` +N more`. Each entry is a cleaned name (`A-Z a-z 0-9 . _ -`, at most 24 characters) from the `mcpServers` keys of the global and client connector files, in file order, without repeats, plus its state word when known. Nothing else from a connector entry MUST appear. A known client with no connectors MUST get `no connectors` instead.
+
+#### Scenario: Names with their states
+
+- **GIVEN** client `acme`'s connectors are `jira`, `datadog` and `github`, with recent states `ok`, `reauth` and `not connected`, and `COLUMNS` is not set
+- **WHEN** the status line runs
+- **THEN** it prints exactly `factotum: acme\nconnectors: jira ok · datadog reauth · github not connected\n`.
+
+#### Scenario: More than four connectors
+
+- **GIVEN** client `acme`'s connectors are `a`, `b`, `c`, `d`, `e` and `f`, all with recent state `ok`, and `COLUMNS` is not set
+- **WHEN** the status line runs
+- **THEN** its second row is exactly `connectors: a ok · b ok · c ok · d ok +2 more`.
+
+#### Scenario: A connector without a known state shows its name alone
+
+- **GIVEN** client `acme`'s connectors are `jira` and `slack`, with a recent state `ok` for `jira` only, and `COLUMNS` is not set
+- **WHEN** the status line runs
+- **THEN** its second row is exactly `connectors: jira ok · slack`.
+
+#### Scenario: No connectors, a no connectors row
+
+- **GIVEN** client `acme` has no connector files, or files whose `mcpServers` is empty, not an object, or not JSON, and no active change
+- **WHEN** the status line runs
+- **THEN** it prints exactly `factotum: acme\nno connectors\n`.
+
+#### Scenario: Odd names are cleaned and secrets never show
+
+- **GIVEN** client `acme`'s connector file names `jira prod` with a `url` holding `token=s3cret`, `headers` holding `Bearer s3cret`, and `env` holding `s3cret`; and a cache whose states give `jira-prod` the word `ok` and also hold a name `$(touch PWNED)` with word `ok`
+- **WHEN** the status line runs with no `COLUMNS`
+- **THEN** its second row is exactly `connectors: jira-prod ok`
+- **AND** its output does not contain `s3cret` or `PWNED`.
