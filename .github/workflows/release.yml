@@ -192,6 +192,20 @@ jobs:
           if [ -f factotum-beta.rb ]; then git mv factotum-beta.rb Formula/factotum-beta.rb; fi
           ln -sfn ../Formula/factotum.rb Aliases/fct
           ln -sfn ../Formula/factotum-beta.rb Aliases/fct-beta
+      - name: Select versioned formulas to add
+        id: versioned
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.checksum.outputs.version }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+        run: |
+          # Releases without a factotum@<version>.rb in the tap; the current one first, with its computed checksum.
+          if ! releases="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name as $tag | "\($tag) \([.assets[] | select(.name == "factotum-\($tag | ltrimstr("v")).tar.gz") | .digest // empty] | first // "")"')"; then
+            echo "::warning::Could not list releases; adding only v$VERSION to the versioned formulas."
+            releases=""
+          fi
+          list="$(printf '%s\n' "$releases" | python3 scripts/update_homebrew_formula.py --missing-versions "$VERSION" "$SHA256" --tap homebrew-tap/Formula | paste -sd' ' -)"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
       - name: Select formulas to update
         id: targets
         env:
@@ -202,7 +216,7 @@ jobs:
           echo "list=$list" >> "$GITHUB_OUTPUT"
           [ -n "$list" ] || echo "::warning::Homebrew tap already holds a newer version; skipping v$VERSION."
       - name: Update Homebrew formula
-        if: steps.targets.outputs.list != ''
+        if: steps.targets.outputs.list != '' || steps.versioned.outputs.list != ''
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
@@ -217,7 +231,7 @@ jobs:
           done
       - name: Open Homebrew formula pull request
         id: pr
-        if: steps.targets.outputs.list != ''
+        if: steps.targets.outputs.list != '' || steps.versioned.outputs.list != ''
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.checksum.outputs.version }}
@@ -256,7 +270,7 @@ jobs:
           fi
       - name: Verify and merge the Homebrew pull request
         id: merge
-        if: steps.targets.outputs.list != '' && steps.pr.outputs.skipped != 'true'
+        if: (steps.targets.outputs.list != '' || steps.versioned.outputs.list != '') && steps.pr.outputs.skipped != 'true'
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAP: ${{ github.repository_owner }}/homebrew-tap

@@ -617,6 +617,22 @@ class PackageTest(unittest.TestCase):
         self.assertIn("ln -sfn ../Formula/factotum.rb Aliases/fct", step)
         self.assertIn("ln -sfn ../Formula/factotum-beta.rb Aliases/fct-beta", step)
 
+    def test_homebrew_job_selects_versioned_formulas(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        steps = workflow.split("\n  homebrew:\n", 1)[1].split("\n  deployment:\n", 1)[0].split("\n    steps:\n", 1)[1]
+        self.assertLess(steps.index("- name: Move the formulas into Formula/"), steps.index("      id: versioned\n"))
+        self.assertLess(steps.index("      id: versioned\n"), steps.index("- name: Select formulas to update"))
+        step = steps[steps.index("      id: versioned\n") :].split("\n      - name: ", 1)[0]
+        self.assertNotIn("if:", step)
+        self.assertIn("gh api --paginate", step)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", step)
+        self.assertIn("select(.draft | not)", step)
+        self.assertIn('--missing-versions "$VERSION" "$SHA256" --tap homebrew-tap/Formula', step)
+        self.assertIn('echo "list=$list" >> "$GITHUB_OUTPUT"', step)
+        warning = [line for line in step.splitlines() if "::warning::" in line and "list" in line.lower()]
+        self.assertTrue(warning)
+        self.assertNotIn("exit 1", step)
+
     def test_homebrew_job_updates_the_tap_one_release_at_a_time(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         job = workflow.split("\n  homebrew:\n", 1)[1].split("\n  deployment:\n", 1)[0]
@@ -628,7 +644,11 @@ class PackageTest(unittest.TestCase):
         select, rest = steps.split("- name: Select formulas to update", 1)[1].split("\n      - name: ", 1)
         self.assertRegex(select, r'\[ -n "\$list" \] \|\| echo "::warning::[^"]*newer')
         for step in ("- name: " + rest).split("\n      - name: "):
-            self.assertIn("if: steps.targets.outputs.list != ''", step.removeprefix("- name: "), step.splitlines()[0])
+            name = step.removeprefix("- name: ")
+            wanted = "steps.targets.outputs.list != '' || steps.versioned.outputs.list != ''"
+            if name.startswith("Close superseded Homebrew pull requests"):
+                wanted = "if: steps.targets.outputs.list != ''\n"
+            self.assertIn(wanted, name, step.splitlines()[0])
 
     def test_homebrew_pr_step_rebuilds_from_main(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
@@ -699,7 +719,7 @@ class PackageTest(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n      - name: ", 1)[0]
         self.assertIn("id: merge\n", step)
-        self.assertIn("if: steps.targets.outputs.list != '' && steps.pr.outputs.skipped != 'true'", step)
+        self.assertIn("if: (steps.targets.outputs.list != '' || steps.versioned.outputs.list != '') && steps.pr.outputs.skipped != 'true'", step)
         self.assertIn("GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", step)
         self.assertIn("working-directory: homebrew-tap", step)
         self.assertIn("mergeStateStatus", step)
@@ -739,6 +759,9 @@ class PackageTest(unittest.TestCase):
         self.assertIn("TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", first_step)
         self.assertLess(steps.index("HOMEBREW_TAP_TOKEN is not set"), steps.index("actions/checkout"))
         tap_steps = job.split("repository: ${{ github.repository_owner }}/homebrew-tap", 1)[1]
+        # The read-only release listing runs on the workflow token; every tap write uses the tap token.
+        versioned, tap_steps = tap_steps.split("- name: Select formulas to update", 1)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", versioned)
         token_lines = [line.strip() for line in tap_steps.splitlines()
                        if line.strip().startswith(("token:", "GH_TOKEN:"))]
         self.assertTrue(token_lines)
