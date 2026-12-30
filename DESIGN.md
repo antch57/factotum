@@ -82,8 +82,9 @@ built-in one. The global and client `.mcp.json` files both load.
    state dots, short names, a plan bar) unless `visuals` is false or `NO_COLOR`
    is set non-empty; the plain look is the rows above as text. The same switch
    governs the Claude look at launch: a purple theme from the theme-only plugin
-   `look/` (`--plugin-dir`), and spinner verbs and tips,
-   each skipped when the client or the user already set that key. The archive is skipped, no setting is
+   `look/` (`--plugin-dir`), and spinner verbs and tips. The look keys are always
+   set in factotum's launches, whatever the client's or the user's Claude settings
+   hold; those files are read, never written. The archive is skipped, no setting is
    added, and nothing is cached or started for it.
 
 ## Where to read more
