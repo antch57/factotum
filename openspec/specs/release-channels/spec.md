@@ -109,7 +109,7 @@ Updating a formula to a version MUST rewrite its `url` to `https://github.com/<r
 
 ### Requirement: The tap update is routed by channel
 
-For a beta version the tap update MUST target only `factotum-beta.rb`. For a stable version it MUST target `factotum.rb` and `factotum-beta.rb`, so the beta formula never trails stable. The tap alias `Aliases/fct` MUST point at `Formula/factotum.rb` and the alias `Aliases/fct-beta` at `Formula/factotum-beta.rb`.
+For a beta version the tap update MUST target only `factotum-beta.rb`. For a stable version it MUST target `factotum.rb` and `factotum-beta.rb`, so the beta formula never trails stable, except where the requirements "A tap formula never moves back to an older version" and "A missing tap formula fails the update or is skipped by a stable release" drop a target. The tap alias `Aliases/fct` MUST point at `Formula/factotum.rb` and the alias `Aliases/fct-beta` at `Formula/factotum-beta.rb`.
 
 #### Scenario: A beta version targets only the beta formula
 
@@ -393,9 +393,11 @@ The first step of the `homebrew` job MUST fail with an error that names `HOMEBRE
 
 #### Scenario: The tap is only reached with the tap token
 
-- **GIVEN** the steps of the `homebrew` job in `.github/workflows/release.yml` from the tap checkout on
+- **GIVEN** the steps of the `homebrew` job in `.github/workflows/release.yml` from "Select formulas to update" on
 - **WHEN** every `token:` and `GH_TOKEN:` value in them is read
 - **THEN** each is `${{ secrets.HOMEBREW_TAP_TOKEN }}`
+- **AND** the tap checkout's `token:` is `${{ secrets.HOMEBREW_TAP_TOKEN }}`
+- **AND** "Select versioned formulas to add", which only lists this repository's releases, uses `GH_TOKEN: ${{ github.token }}`
 - **AND** the workflow still contains `    permissions:\n` exactly three times.
 
 ### Requirement: The release archive matches its recorded digest
@@ -837,3 +839,30 @@ A versioned formula in the tap pull request MUST pass verification only when it 
 
 - **WHEN** `README.md` is read
 - **THEN** it contains `factotum@`.
+
+### Requirement: The merge step checks the alias links
+
+Before `gh pr merge`, the "Verify and merge the Homebrew pull request" step MUST check, in the pull request head commit, that `Aliases/fct` is a symlink to `../Formula/factotum.rb` and `Aliases/fct-beta` is a symlink to `../Formula/factotum-beta.rb`. When either is missing, is not a symlink, or points elsewhere, the step MUST fail with an error naming the pull request and the alias, and leave the pull request open.
+
+#### Scenario: The alias check runs before the merge
+
+- **GIVEN** the "Verify and merge the Homebrew pull request" step in `.github/workflows/release.yml`
+- **WHEN** it is read
+- **THEN** it reads `Aliases/fct` and `Aliases/fct-beta` from `$HEAD_SHA`, requires git mode `120000` for each, and compares their targets with `../Formula/factotum.rb` and `../Formula/factotum-beta.rb`
+- **AND** that check appears before `gh pr merge`.
+
+#### Scenario: A wrong alias names the pull request and exits
+
+- **GIVEN** the "Verify and merge the Homebrew pull request" step in `.github/workflows/release.yml`
+- **WHEN** the `::error::` lines of the alias check are read
+- **THEN** each names the tap pull request with `$url`, names the alias, and is followed by `exit 1` on the same line.
+
+### Requirement: A failed tap commit or push reports an error
+
+In the "Open Homebrew formula pull request" step, a failing `git commit` or `git push` MUST stop the job with an `::error::` line naming the tap branch.
+
+#### Scenario: Commit and push failures are reported
+
+- **GIVEN** the "Open Homebrew formula pull request" step in `.github/workflows/release.yml`
+- **WHEN** it is read
+- **THEN** `git commit -m "factotum $VERSION"` and `git push --set-upstream origin "$branch"` each sit in an `if !` test whose branch prints an `::error::` line containing `$branch` and then runs `exit 1`.
