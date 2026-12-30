@@ -1241,6 +1241,27 @@ class LaunchTests(CoreTestCase):
                 data, _, _ = self.launch_settings(user=user)
                 self.assertEqual(data["theme"], self.THEME)
 
+    VERBS = {"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up",
+                                          "Checking the spec", "Rounding up the group"]}
+
+    def test_verbs_and_tips_are_added_by_default(self):
+        self.make_client("acme")
+        data, _, _ = self.launch_settings()
+        self.assertEqual(data["spinnerVerbs"], self.VERBS)
+        self.assertEqual(data["spinnerTipsOverride"], {"label": "Factotum", "tips": [
+            'Ask "where do we stand?" for the plan\'s progress',
+            "factotum config acme shows every setting and where it comes from",
+            "Set visuals to false in your Factotum settings for the plain look"]})
+        self.assertNotIn("spinnerTipsEnabled", data)
+
+    def test_verbs_and_tips_set_by_user_or_client_are_kept(self):
+        self.make_client("acme")
+        data, _, _ = self.launch_settings(user={"spinnerVerbs": {"mode": "replace", "verbs": ["Pondering"]}})
+        self.assertNotIn("spinnerVerbs", data)
+        self.assertEqual((data["theme"], data["spinnerTipsOverride"]["label"]), (self.THEME, "Factotum"))
+        data, _, _ = self.launch_settings(user={}, claude={"spinnerTipsOverride": {"tips": ["mine"]}})
+        self.assertEqual(data["spinnerTipsOverride"], {"tips": ["mine"]})
+
     def test_user_status_line_is_not_overridden(self):
         self.make_client("acme")
         data, _, _ = self.launch_settings(user={"statusLine": self.GLOBAL_LINE})

@@ -34,6 +34,11 @@ SETTINGS_FILE = NAME + ".settings.json"
 NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
 LOOK_THEME = "custom:factotum-look:factotum"  # look/themes/factotum.json, loaded with --plugin-dir
+SPINNER_VERBS = {"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up",
+                                             "Checking the spec", "Rounding up the group"]}
+FACTOTUM_TIPS = ['Ask "where do we stand?" for the plan\'s progress',
+                 "factotum config {client} shows every setting and where it comes from",
+                 "Set visuals to false in your Factotum settings for the plain look"]
 PROBE_WAIT = 20
 PROBE_POLL = 2
 PROBE_LIMIT = 25
@@ -480,6 +485,10 @@ def write_launch_settings(client):
             data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
     if data.get("theme") is None and user_claude_setting("theme") is None:
         data["theme"] = LOOK_THEME
+    if data.get("spinnerVerbs") is None and user_claude_setting("spinnerVerbs") is None:
+        data["spinnerVerbs"] = SPINNER_VERBS
+    if data.get("spinnerTipsOverride") is None and user_claude_setting("spinnerTipsOverride") is None:
+        data["spinnerTipsOverride"] = {"label": "Factotum", "tips": [t.format(client=client) for t in FACTOTUM_TIPS]}
     permissions = data.get("permissions") or {}
     if not isinstance(permissions, dict) or not isinstance(permissions.get("deny") or [], list):
         raise SettingsError("%s: permissions must be an object with a deny list" % base)
