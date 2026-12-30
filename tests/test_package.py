@@ -903,7 +903,7 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn("bump_for_commits", text)
 
 
-    def _branch_protection(self, rulesets, args=("acme/widget",)):
+    def _branch_protection(self, rulesets, args=("acme/widget",), fail_list=False):
         """Run branch-protection.sh with a fake gh; `rulesets` is the JSON list gh returns for existing rulesets."""
         script = ROOT / "scripts" / "branch-protection.sh"
         with tempfile.TemporaryDirectory() as tmp:
@@ -911,6 +911,8 @@ class PackageTest(unittest.TestCase):
             bin_dir = tmp / "bin"
             bin_dir.mkdir()
             (tmp / "list.json").write_text(json.dumps(rulesets))
+            if fail_list:
+                (tmp / "fail_list").write_text("")
             calls = tmp / "calls.txt"
             bodies = tmp / "bodies"
             bodies.mkdir()
@@ -938,7 +940,7 @@ class PackageTest(unittest.TestCase):
                 '  cp "%(tmp)s/in.tmp" "%(tmp)s/id-$id.json"\n'
                 'fi\n'
                 'case "$method $path" in\n'
-                '  "GET repos/acme/widget/rulesets") doc=$(cat "%(list)s");;\n'
+                '  "GET repos/acme/widget/rulesets") [ -f "%(tmp)s/fail_list" ] && { echo "gh: HTTP 502" >&2; exit 1; }; doc=$(cat "%(list)s");;\n'
                 '  "POST repos/acme/widget/rulesets") doc="{\\"id\\": $id}";;\n'
                 '  "PUT repos/acme/widget/rulesets/"*) doc="{\\"id\\": $id}";;\n'
                 '  "GET repos/acme/widget/rulesets/"*) '
@@ -1018,6 +1020,14 @@ class PackageTest(unittest.TestCase):
         self.assertIn("protect-main-from-deletion", result.stderr)
         self.assertFalse([c for c in calls if "--method" in c])
         self.assertEqual(sent, {})
+
+    def test_branch_protection_looks_each_ruleset_up_once_and_stops_when_the_lookup_fails(self):
+        result, calls, sent = self._branch_protection([{"id": 11, "name": "main"}])
+        listing = [c for c in calls if c.startswith("api repos/acme/widget/rulesets ") and "--method" not in c]
+        self.assertEqual(len(listing), 4)
+        result, calls, sent = self._branch_protection([], fail_list=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse([c for c in calls if "--method" in c])
 
     def test_branch_protection_prints_the_resulting_bypass_actors(self):
         result, calls, sent = self._branch_protection([{"id": 11, "name": "main"}])

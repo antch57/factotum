@@ -70,7 +70,8 @@ JSON
 # ruleset_ids <name>: print the ids of the rulesets with that name; stop if there are several.
 ruleset_ids() {
   local name="$1" ids count
-  ids="$(gh api "repos/${repo}/rulesets" --paginate --jq ".[] | select(.name == \"${name}\") | .id")"
+  # Command substitutions do not inherit set -e: stop explicitly if gh fails.
+  ids="$(gh api "repos/${repo}/rulesets" --paginate --jq ".[] | select(.name == \"${name}\") | .id")" || exit 1
   count="$(printf '%s' "$ids" | grep -c . || true)"
   if [ "$count" -gt 1 ]; then
     echo "error: ${count} rulesets are named ${name} (ids: $(echo $ids)); delete or rename the extras, then rerun" >&2
@@ -79,11 +80,10 @@ ruleset_ids() {
   printf '%s' "$ids"
 }
 
-# apply <name> <body command> [args...]: the body command prints the ruleset JSON.
+# apply <name> <existing id or empty> <body command> [args...]: the body command prints the ruleset JSON.
 apply() {
-  local name="$1" ids id
-  shift
-  ids="$(ruleset_ids "$name")"
+  local name="$1" ids="$2" id
+  shift 2
   if [ -n "$ids" ]; then
     id="$ids"
     "$@" | gh api --method PUT "repos/${repo}/rulesets/${id}" --input - --jq .id >/dev/null
@@ -96,19 +96,21 @@ apply() {
 }
 
 # Check every name for duplicates first, so a duplicate never leaves a partial apply.
-for name in main beta protect-beta-from-deletion protect-main-from-deletion; do
-  ruleset_ids "$name" >/dev/null
-done
+# Each name is looked up once; apply reuses the ids (no second lookup that could fail).
+ids_main="$(ruleset_ids main)"
+ids_beta="$(ruleset_ids beta)"
+ids_protect_beta="$(ruleset_ids protect-beta-from-deletion)"
+ids_protect_main="$(ruleset_ids protect-main-from-deletion)"
 
 # main: only beta promotions and hotfixes, always by merge commit.
-apply main ruleset main '["merge"]'
+apply main "$ids_main" ruleset main '["merge"]'
 # beta: feature PRs by squash; merge commits only for the main -> beta sync PR.
-apply beta ruleset beta '["squash", "merge"]'
+apply beta "$ids_beta" ruleset beta '["squash", "merge"]'
 
 # Deletion guards: no bypass actors, so even admins cannot delete main or beta.
 # Deleting a branch after its pull request merges ("delete branch on merge") is a
 # repository setting, untouched here, and never targets these two branches.
-apply protect-beta-from-deletion deletion_ruleset protect-beta-from-deletion beta
-apply protect-main-from-deletion deletion_ruleset protect-main-from-deletion main
+apply protect-beta-from-deletion "$ids_protect_beta" deletion_ruleset protect-beta-from-deletion beta
+apply protect-main-from-deletion "$ids_protect_main" deletion_ruleset protect-main-from-deletion main
 
 gh api "repos/${repo}/rulesets" --paginate --jq '.[] | {id, name, enforcement}'
