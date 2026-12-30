@@ -110,6 +110,9 @@ jobs:
       (github.event_name == 'release' ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'push' && needs.release.outputs.tag != '' && needs.release.outputs.pat != 'true'))
+    concurrency:
+      group: homebrew-tap
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -187,15 +190,18 @@ jobs:
           VERSION: ${{ steps.checksum.outputs.version }}
         run: |
           # Chosen once: a stable release leaves a newer beta formula alone.
-          list="$(python3 scripts/update_homebrew_formula.py --targets "$VERSION" --beta-formula homebrew-tap/factotum-beta.rb | paste -sd' ' -)"
+          list="$(python3 scripts/update_homebrew_formula.py --targets "$VERSION" --beta-formula homebrew-tap/factotum-beta.rb --stable-formula homebrew-tap/factotum.rb | paste -sd' ' -)"
           echo "list=$list" >> "$GITHUB_OUTPUT"
+          [ -n "$list" ] || echo "::warning::Homebrew tap already holds a newer version; skipping v$VERSION."
       - name: Add the fct alias when missing
+        if: steps.targets.outputs.list != ''
         run: |
           mkdir -p homebrew-tap/Aliases
           if [ ! -e homebrew-tap/Aliases/fct ] && [ ! -L homebrew-tap/Aliases/fct ]; then
             ln -s ../factotum.rb homebrew-tap/Aliases/fct
           fi
       - name: Update Homebrew formula
+        if: steps.targets.outputs.list != ''
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
@@ -209,6 +215,7 @@ jobs:
               --repository "$GITHUB_REPOSITORY"
           done
       - name: Open Homebrew formula pull request
+        if: steps.targets.outputs.list != ''
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.checksum.outputs.version }}

@@ -447,6 +447,19 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
         self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
 
+    def test_homebrew_job_updates_the_tap_one_release_at_a_time(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        job = workflow.split("\n  homebrew:\n", 1)[1].split("\n  deployment:\n", 1)[0]
+        head, steps = job.split("\n    steps:\n", 1)
+        self.assertIn("    concurrency:\n      group: homebrew-tap\n      cancel-in-progress: false\n", head)
+        self.assertIn("group: release-${{ github.ref }}", workflow)
+        self.assertIn("--stable-formula homebrew-tap/factotum.rb", workflow)
+        self.assertEqual(workflow.count("--targets"), 1)
+        select, rest = steps.split("- name: Select formulas to update", 1)[1].split("\n      - name: ", 1)
+        self.assertRegex(select, r'\[ -n "\$list" \] \|\| echo "::warning::[^"]*newer')
+        for step in ("- name: " + rest).split("\n      - name: "):
+            self.assertIn("if: steps.targets.outputs.list != ''", step.removeprefix("- name: "), step.splitlines()[0])
+
     def test_homebrew_job_requires_the_tap_token(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         job = workflow.split("\n  homebrew:\n", 1)[1].split("\n  deployment:\n", 1)[0]
