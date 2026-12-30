@@ -1435,6 +1435,52 @@ for line in sys.stdin:
             with self.subTest(label):
                 self.assertEqual(module.bar_lines("acme", names, states, columns), want)
 
+    def test_themed_bar_lines_badge_dots_and_layout(self):
+        module = self.load()
+        badge = "\x1b[1;38;2;255;255;255;48;2;109;40;217m factotum \x1b[0m \x1b[1;38;2;196;181;253macme\x1b[0m"
+        states = {"jira": "ok", "datadog": "reauth", "github": "not connected"}
+        four = ["jira", "datadog", "github", "slack"]
+        four_row = "● jira ok  ● datadog reauth  ● github not connected  ○ slack"
+        long_names = [c * 20 for c in "abcd"]
+        rows = [
+            ("badge only", [], {}, None, [" factotum  acme"]),
+            ("dots and words", four, states, None, [" factotum  acme", four_row]),
+            ("more than four", list("abcdef"), dict.fromkeys("abcdef", "ok"), None,
+             [" factotum  acme", "● a ok  ● b ok  ● c ok  ● d ok  +2 more"]),
+            ("short names", ["plugin-Linear", "claude.ai-Gmail", "My_Server"], {"claude.ai-Gmail": "ok"}, None,
+             [" factotum  acme", "○ linear  ● gmail ok  ○ my-server"]),
+            ("one row at 80", ["jira"], {"jira": "ok"}, "80", [" factotum  acme" + "● jira ok".rjust(61)]),
+            ("two rows at 40", ["jira", "datadog"], {"jira": "ok", "datadog": "reauth"}, "40",
+             [" factotum  acme", "● jira ok  ● datadog reauth".rjust(36)]),
+            ("no width", ["jira"], {"jira": "ok"}, None, [" factotum  acme", "● jira ok"]),
+            ("bad width", ["jira"], {"jira": "ok"}, "wide", [" factotum  acme", "● jira ok"]),
+        ]
+        for label, names, state, columns, want in rows:
+            with self.subTest(label):
+                out = module.bar_lines("acme", names, state, columns, look="themed")
+                got = out.split("\n")
+                self.assertEqual([module.visible(r) for r in got], want)
+                self.assertTrue(all(r.endswith("\x1b[0m") for r in got))
+        out = module.bar_lines("acme", [], {}, None, look="themed")
+        self.assertEqual(out, badge)
+        out = module.bar_lines("acme", four, states, None, look="themed")
+        for dot, word in (("20;184;166", "jira"), ("245;158;11", "datadog"), ("239;68;68", "github")):
+            self.assertIn("\x1b[38;2;%sm●\x1b[0m %s " % (dot, word), out)
+        self.assertIn("\x1b[38;2;20;184;166mok\x1b[0m", out)
+        self.assertIn("\x1b[38;2;169;159;201m○\x1b[0m slack", out)
+        out = module.bar_lines("acme", list("abcdef"), dict.fromkeys("abcdef", "ok"), None, look="themed")
+        self.assertTrue(out.endswith("\x1b[38;2;169;159;201m+2 more\x1b[0m"))
+        with self.subTest("cut at 30"):
+            out = module.bar_lines("acme", long_names, dict.fromkeys(long_names, "ok"), "30", look="themed")
+            row = out.split("\n")[1]
+            self.assertEqual(len(module.visible(row)), 26)
+            self.assertTrue(module.visible(row).endswith("…"))
+            self.assertTrue(row.endswith("\x1b[0m"))
+        with self.subTest("only SGR codes and allowed symbols"):
+            out = module.bar_lines("acme", four, states, "200", look="themed")
+            self.assertEqual(module.THEME_CODE.sub("", out).replace("\x1b", "!").count("!"), 0)
+            self.assertLessEqual({c for c in out if ord(c) > 127}, set("●○█░…·"))
+
     def test_plan_row_formats_progress_and_the_next_task(self):
         module = self.load()
         grouped = "## 1. Role\n- [x] 1.1 Write the test\n- [ ] 1.2 Add the role file\n- [ ] 1.3 Update docs\n"

@@ -669,9 +669,44 @@ def active_tasks(workspace):
         return best.parent.name, handle.read(PLAN_READ_MAX).decode("utf-8", "replace")
 
 
-def bar_lines(client, names, states, columns, plan=None):
+def paint(text, rgb, bold=False, bg=None):
+    """The text in a 24-bit foreground color (and optional background), reset after."""
+    codes = ("1;" if bold else "") + "38;2;" + rgb + (";48;2;" + bg if bg else "")
+    return "\x1b[" + codes + "m" + text + "\x1b[0m"
+
+
+def themed_rows(client, names, states, columns):
+    """The themed badge row and connectors, on one row when they fit, each cut to the terminal width."""
+    width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
+    badge = paint(" factotum ", THEME_TEXT, True, THEME_BRAND) + " " + paint(client, THEME_HEADING, True)
+    if not names:
+        return [fit(badge, width) if width else badge]
+    colors = {"ok": THEME_OK, "reauth": THEME_WARN, "not connected": THEME_BAD}
+    entries = []
+    for name in names[:CONNECTORS_SHOWN]:
+        word = states.get(name) if isinstance(states, dict) else None
+        label = short_name(name)
+        if word in colors:
+            entries.append(paint("●", colors[word]) + " " + label + " " + paint(word, colors[word]))
+        else:
+            entries.append(paint("○", THEME_MUTED) + " " + label)
+    extra = len(names) - CONNECTORS_SHOWN
+    row = "  ".join(entries) + ("  " + paint("+%d more" % extra, THEME_MUTED) if extra > 0 else "")
+    row += "" if row.endswith("\x1b[0m") else "\x1b[0m"
+    if not width:
+        return [badge, row]
+    gap = width - len(visible(badge)) - len(visible(row))
+    if gap >= 2:
+        return [badge + " " * gap + row]
+    pad = width - len(visible(row))
+    return [fit(badge, width), fit(" " * pad + row, width)]
+
+
+def bar_lines(client, names, states, columns, plan=None, look="plain"):
     """The status line text: the client row, the connectors row (right-aligned to columns when it fits), then the plan row from plan=(change, tasks text)."""
-    rows = ["factotum: " + client]
+    rows = themed_rows(client, names, states, columns) if look == "themed" else ["factotum: " + client]
+    if look == "themed":
+        names = []
     if names:
         words = set(STATE_WORDS.values())
         entries = []
