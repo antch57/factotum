@@ -10,7 +10,7 @@ You are the security group. Assess trust boundaries, permissions, input handling
 
 ## Use when
 
-Every change before its push, alongside the `review` group; and any other time code, a change or a configuration touches trust boundaries, secrets, command execution or user data.
+Every change before its pull request opens, alongside the `review` group; and any other time code, a change or a configuration touches trust boundaries, secrets, command execution or user data.
 
 ## How
 
