@@ -1403,7 +1403,14 @@ class DocsWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(needle, script)
         # a click copies the choice over before it navigates; the keys come from the home paths
-        self.assertLess(script.index("mirror("), script.index("fetch("))
+        click = script.index("nav.addEventListener(\"click\"")
+        call = script.index("mirror(cur,other)")
+        self.assertLess(script.index("e.ctrlKey", click), call)
+        self.assertLess(call, script.index("fetch("))
+        # a palette toggle copies the new choice over straight away, so a later click has it
+        toggle = script.index("[data-md-component=palette]")
+        self.assertIn("setTimeout(carry,0)", script[toggle:click])
+        self.assertIn("function carry(){mirror(", script)
         self.assertIn("home[from]+", script)
         self.assertIn("home[to]+", script)
 
