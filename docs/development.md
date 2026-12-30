@@ -65,8 +65,38 @@ python3 -m venv ~/.venvs/zensical
 ```
 
 the version is the one pinned in `.github/workflows/pages.yml`. the pages workflow runs
-`zensical build --clean --strict` on push to `main`. that build does not catch a nav entry
+`zensical build --clean --strict` for each channel on push to `main` and `beta`. that build does not catch a nav entry
 without a file, or a page missing from the nav; the unit tests do.
+
+the site has two channels in one pages site: stable at `https://<owner>.github.io/<repo>/` (from
+`main`) and beta under `/beta/` (from `beta`). the version switcher in the header and the beta
+banner are not in `zensical.toml`. `scripts/docs_site.py` writes them into a build copy of each
+channel (`.docs-channel/main.html`), and it also fills in the owner, the repository and the site
+name, url and edit links there. edit the switcher or the banner in `scripts/docs_site.py`, not in
+the tracked `zensical.toml`. the tracked files keep their `OWNER` and `REPO` placeholders.
+
+to preview both channels locally under the same paths as the site, use a scratch folder outside the
+checkout. replace `o` and `r` with any owner and repository names; they only appear in the links:
+
+```sh
+scratch="$(mktemp -d)"
+mkdir -p "$scratch/stable" "$scratch/beta"
+git archive origin/main | tar -x -C "$scratch/stable"
+git archive origin/beta | tar -x -C "$scratch/beta"
+python3 scripts/docs_site.py --channel stable --tree "$scratch/stable" --owner o --repo r
+python3 scripts/docs_site.py --channel beta --tree "$scratch/beta" --owner o --repo r
+(cd "$scratch/stable" && ~/.venvs/zensical/bin/zensical build --clean --strict)
+(cd "$scratch/beta" && ~/.venvs/zensical/bin/zensical build --clean --strict)
+mkdir -p "$scratch/preview/r"
+cp -R "$scratch/stable/site/." "$scratch/preview/r/"
+cp -R "$scratch/beta/site" "$scratch/preview/r/beta"
+python3 -m http.server -d "$scratch/preview" 8000
+```
+
+then open `http://localhost:8000/r/` for stable and `http://localhost:8000/r/beta/` for beta.
+the switcher works from these paths, because it reads the home paths from its own links.
+the local preview runs the helper from your checkout, so it shows the helper's current output for
+both channels.
 
 ## how it is organized
 
@@ -79,7 +109,7 @@ without a file, or a page missing from the nav; the unit tests do.
 | `personalities/`, `styles/` | built-in personalities and technical style |
 | `hooks/`, `skills/`, `.claude-plugin/` | plugin metadata, the hook entry and the skill |
 | `factotum.rb`, `factotum-beta.rb` | the homebrew formula seeds for stable and beta (the tap holds the live copies) |
-| `scripts/` | release and packaging scripts, and `lowercase_docs.py` for the docs prose rule |
+| `scripts/` | release and packaging scripts, `lowercase_docs.py` for the docs prose rule, and `docs_site.py` to prepare each docs channel |
 | `.github/workflows/` | CI and release workflows |
 | `openspec/` | factotum's own living specs and openspec changes |
 | `docs/` | these guides |
