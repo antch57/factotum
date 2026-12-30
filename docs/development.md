@@ -122,7 +122,6 @@ both channels.
 
 - a new setting: `KEYS` and `resolve()` in `factotum.py`, and
   [settings](reference/settings.md).
-- a new harness: the `HARNESSES` table; see [harnesses](supported-harnesses.md).
 - a new role: add `sub_agents/<role>.md`, and a default model in
   `DEFAULT_MODELS`.
 - how releases ship: [releases](release.md).

@@ -1,8 +1,8 @@
 # use as a plugin
 
 !!! note "claude code"
-    this page is about claude code's plugin system. it is the one harness with a
-    plugin format that factotum supports today.
+    this page is about claude code's plugin system, the only harness plugin format
+    factotum supports.
 
 the repository carries plugin metadata under `.claude-plugin/` (`plugin.json` and
 `marketplace.json`), a shared skill under `skills/factotum/`, and a hook entry in
