@@ -55,7 +55,7 @@ SCRIPT = """<script>
   });
   place();
   if(typeof document$!=="undefined")document$.subscribe(place);
-  nav.addEventListener("click",function(e){
+  function onSwitch(e){
     var a=e.target.closest("a");
     if(!a||a.getAttribute("aria-current"))return;
     var other=a.dataset.channel;
@@ -67,7 +67,9 @@ SCRIPT = """<script>
     var target=home[other]+rest+location.search+location.hash;
     var fallback=a.href;
     fetch(home[other]+rest,{method:"HEAD"}).then(function(r){location.href=r.ok?target:fallback;},function(){location.href=fallback;});
-  });
+  }
+  nav.addEventListener("click",onSwitch);
+  nav.addEventListener("auxclick",onSwitch);
 })();
 </script>"""
 

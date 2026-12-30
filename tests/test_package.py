@@ -790,6 +790,7 @@ class PackageTest(unittest.TestCase):
         self.assertIn("::error::", result.stdout + result.stderr)
         self.assertIn("could not check", result.stdout + result.stderr)
         self.assertNotIn("conflicts with beta", result.stdout + result.stderr)
+        self.assertEqual([c for c in calls if c.startswith("pr create")], [])
         self.assertEqual([c for c in calls if c.startswith("pr merge")], [])
 
     def test_sync_beta_reuses_an_open_pull_request(self):
@@ -1424,7 +1425,7 @@ class DocsWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(needle, script)
         # a click copies the choice over before it navigates; the keys come from the home paths
-        click = script.index("nav.addEventListener(\"click\"")
+        click = script.index("function onSwitch(")
         call = script.index("mirror(cur,other)")
         self.assertLess(call, script.index("fetch("))
         # a palette toggle copies the new choice over straight away, so a later click has it
@@ -1436,13 +1437,16 @@ class DocsWorkflowTest(unittest.TestCase):
 
     def test_docs_site_switcher_script_mirrors_the_palette_on_modified_clicks(self):
         script = self.load_docs_site().SCRIPT
-        click = script.index("nav.addEventListener(\"click\"")
+        click = script.index("function onSwitch(")
         handler = script[click:]
         # a ctrl/cmd/middle click opens a new tab: the palette is copied before the modifier
         # check returns, and the default is left alone so the browser opens the tab
         self.assertLess(handler.index("mirror(cur,other)"), handler.index("e.ctrlKey"))
         self.assertLess(handler.index("e.ctrlKey"), handler.index("e.preventDefault()"))
         self.assertRegex(handler, r"e\.button\)return;")
+        # a middle click fires auxclick, not click, so the same handler listens for both
+        self.assertRegex(script, r'nav\.addEventListener\("auxclick",\s*onSwitch\)')
+        self.assertRegex(script, r'nav\.addEventListener\("click",\s*onSwitch\)')
 
     def test_docs_site_refuses_unusable_configs(self):
         config_for = lambda tree: tree / "zensical.toml"
