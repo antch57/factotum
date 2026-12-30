@@ -1627,6 +1627,30 @@ class BetaChannelDocsTest(unittest.TestCase):
         self.assertIn("hotfix", text)
 
 
+class VersionedFormulaDocsTest(unittest.TestCase):
+    def doc(self, *parts):
+        return (ROOT.joinpath(*parts)).read_text()
+
+    def test_docs_describe_versioned_formulae(self):
+        needles = {
+            ("docs", "install.md"): ("factotum@", "keg-only", "brew --prefix", "brew link --force", "fct-beta"),
+            ("docs", "release.md"): (
+                "Formula/",
+                "factotum@<version>.rb",
+                "keg_only :versioned_formula",
+                "backfill",
+                "never rewritten",
+                "Aliases/fct-beta",
+            ),
+            ("README.md",): ("factotum@",),
+        }
+        for parts, wanted in needles.items():
+            text = self.doc(*parts)
+            self.assertNotIn("factotum@beta", text)
+            for needle in wanted:
+                self.assertIn(needle, text, f"{'/'.join(parts)}: {needle}")
+
+
 class DocsStyleTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
