@@ -1,38 +1,27 @@
 # harnesses
 
 a **harness** is the agent program factotum launches: the thing that talks to a
-model, runs tools and hosts sub-agents. factotum is harness agnostic by design.
-it owns clients, settings, the lead's prompt, role files and the blocked-owners
-check, and asks the harness only to run.
+model, runs tools and hosts sub-agents. factotum owns clients, settings, the
+lead's prompt, role files and the blocked-owners check, and asks the harness only
+to run.
 
 !!! info "status"
-    **claude code is the only supported harness today.** every other harness is
-    planned. none works yet, and factotum rejects any `harness` value other than
-    `claude`.
-
-## what a harness entry provides
-
-each harness is one entry in a lookup table in `factotum.py`. an entry is two
-functions:
-
-| part | job |
-|---|---|
-| **the command** | given a client, build the argument list that starts the lead, and the workspace folder to start it in. this is where the settings, connectors, role files, notes, threads, personality and style are turned into the harness's own flags. |
-| **a version check** | run before every launch. it refuses a harness that is too old to honor what factotum relies on, and only warns when the version cannot be read. |
-
-a harness also needs a way to run the **deny hook** before each tool call, because
-that is how [blocked owners](concepts/blocked-owners.md) are enforced. the hook
-command is `factotum hook <client>`: it reads a JSON payload (`tool_name`,
-`tool_input` and `cwd`) on standard input and prints a deny decision.
-
-launch settings for the harness are written under the client's `state/` folder
-at each launch, so the client's own files are never rewritten.
+    **claude code is the only supported harness.** factotum rejects any `harness`
+    value other than `claude`.
 
 ## claude code
 
 claude code is the supported harness, with a minimum version of **2.1.295**.
 the hook relies on its support for blocking a tool call when the hook itself
 fails.
+
+before each tool call, claude code runs the **deny hook**, `factotum hook <client>`.
+it reads a JSON payload (`tool_name`, `tool_input` and `cwd`) on standard input and
+prints a deny decision. that is how [blocked owners](concepts/blocked-owners.md)
+are enforced.
+
+launch settings for claude code are written under the client's `state/` folder
+at each launch, so the client's own files are never rewritten.
 
 factotum starts it as:
 
@@ -206,27 +195,3 @@ code may be trimming the leading spaces of the row. the rest works the same.
 
 you can also install the repository as a claude code plugin; see
 [use as a plugin](guides/plugin.md).
-
-## add a harness
-
-adding one is a small, contained change in `factotum.py`:
-
-1. write a launch function that returns the harness's argument list and the
-   workspace folder, using `resolve(client)` for settings and the same lead
-   prompt and role files.
-2. write a version check that raises a settings error when the harness is too
-   old or missing.
-3. add one line to the `HARNESSES` table, keyed by the harness name.
-4. make the harness run `factotum hook <client>` before tool calls, so blocked
-   owners are enforced.
-5. add tests in `tests/` (they use a stub program on `PATH`, never the real
-   harness), and update this page. see [development](development.md) and
-   [contributing](https://github.com/antch57/factotum/blob/main/CONTRIBUTING.md).
-
-until a second harness is added and tested, this page is the only place that
-says what "supported" means: **claude code only**.
-
-## planned
-
-other harnesses are planned. the names are not listed here on purpose: nothing
-listed is promised, and none of them works today.
