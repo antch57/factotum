@@ -31,11 +31,7 @@ release differs from a stable one, and stable releases never come from `beta`.
 
 ## the baseline
 
-a new repository starts at version `0.0.0` in `VERSION` and both plugin
-manifests. the maintainer seeds the tag by hand once, on the first commit of
-`main` (create `v0.0.0` and send it to the remote). from then on
-semantic-release finds that tag, so the first `feat` commit releases `0.1.0`.
-nothing else is ever tagged by hand.
+the first release was seeded with a hand-made `v0.0.0` tag; nothing is tagged by hand any more.
 
 ## releases
 
@@ -180,14 +176,8 @@ because both channels are rebuilt on every run, a missing `beta` branch, or a be
 strict build, fails the whole run. stable is then not deployed either, and the site stays as it was
 until beta is fixed.
 
-the first deployment happens when the change that adds this workflow is merged into `beta`: that push
-runs the new workflow from `beta` and publishes both channels. check `/beta/` and the switcher on
-both channels afterwards.
-
-until `beta` is promoted to `main`, `main` still runs its older workflow, which publishes only the
-stable docs. a push to `main` before promotion therefore drops `/beta/` and the switcher. to restore
-the beta docs, start **run workflow** on the `pages` workflow from `beta`. this ends at promotion,
-when `main` gets the same workflow.
+if the beta docs go missing from the site (for example after a push to `main` from an older
+workflow), start **run workflow** on the `pages` workflow from `beta` to rebuild both channels.
 
 a sync push made with the default `GITHUB_TOKEN` does not start any workflow, so it does not
 rebuild the docs either. after such a sync, the next push to `beta` or a manual **run workflow** on
