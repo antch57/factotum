@@ -1072,10 +1072,11 @@ class LaunchTests(CoreTestCase):
     def test_user_hooks_kept_factotum_hook_added_once(self):
         folder = self.make_client("acme", {"plugins": {"superpowers@claude-plugins-official": False}})
         (folder / ".claude").mkdir()
-        legacy = {"matcher": "*", "hooks": [{"type": "command", "command": "python3 /old/agentdeck.py hook acme"}]}
+        user = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo pre"}]}
+        stale = {"matcher": "*", "hooks": [{"type": "command", "command": "python3 /old/factotum.py hook acme"}]}
         (folder / ".claude" / "settings.json").write_text(json.dumps({
             "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo done"}]}],
-                      "PreToolUse": [legacy]}, "theme": "dark"}))
+                      "PreToolUse": [user, stale]}, "theme": "dark"}))
         module = self.load()
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
             module.write_launch_settings("acme")
@@ -1085,14 +1086,15 @@ class LaunchTests(CoreTestCase):
         self.assertEqual(data["theme"], "dark")
         self.assertEqual(data["hooks"]["Stop"][0]["hooks"][0]["command"], "echo done")
         pre = data["hooks"]["PreToolUse"]
-        self.assertEqual(len(pre), 1)
-        entry = pre[0]["hooks"][0]
+        self.assertEqual(len(pre), 2)
+        self.assertEqual(pre[0], user)
+        entry = pre[1]["hooks"][0]
         self.assertRegex(entry["command"], r"factotum\.py'? hook acme$")
-        self.assertEqual((entry["onFailure"], entry["timeout"], pre[0]["matcher"]), ("block", 5, "*"))
-        self.assertNotIn("/old/agentdeck.py", path.read_text())
+        self.assertEqual((entry["onFailure"], entry["timeout"], pre[1]["matcher"]), ("block", 5, "*"))
+        self.assertNotIn("/old/factotum.py", path.read_text())
         self.assertIs(data["enabledPlugins"]["superpowers@claude-plugins-official"], False)
         client_file = json.loads((folder / ".claude" / "settings.json").read_text())
-        self.assertEqual(client_file["hooks"]["PreToolUse"], [legacy])
+        self.assertEqual(client_file["hooks"]["PreToolUse"], [user, stale])
 
     RELIED = ("superpowers@claude-plugins-official", "sharp-edges@trailofbits")
 

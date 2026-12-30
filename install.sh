@@ -2,9 +2,7 @@
 # Install Factotum's local launcher and its command-line prerequisites.
 #
 # This script only changes tools and the launcher link. It never creates or
-# modifies a client profile, workspace, harness state, or client state. The one
-# exception is an old AgentDeck Copilot hook file, which it removes (not with
-# --check).
+# modifies a client profile, workspace, harness state, or client state.
 set -euo pipefail
 
 usage() {
@@ -12,7 +10,6 @@ usage() {
 Usage: ./install.sh [--check] [--prefix DIR]
 
   --check          Check prerequisites and the launcher link without changing anything
-                   (it also leaves an old Copilot hook file alone).
   --prefix DIR     Install the launcher in DIR (default: ~/bin).
 EOF
 }
@@ -41,15 +38,6 @@ optional_missing=()
 
 say() { printf '  %s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
-
-# Old AgentDeck versions wrote a Copilot hook file. Remove it only when it is a
-# regular file that is AgentDeck's; a check changes nothing.
-old_hook="${COPILOT_HOME:-$HOME/.copilot}/hooks/agentdeck.json"
-if [ "$check_only" -eq 0 ] && [ -f "$old_hook" ] && [ ! -L "$old_hook" ] \
-  && grep -q 'agentdeck\.py' "$old_hook" && grep -q 'hook-auto' "$old_hook"; then
-  rm "$old_hook"
-  echo "Removed old Copilot hook: $old_hook"
-fi
 
 if [ "$(uname -s)" != Darwin ]; then
   echo "Factotum currently supports macOS only (Darwin)." >&2

@@ -92,8 +92,6 @@ the installer:
 - links the `factotum` launcher into `~/bin`, refusing to replace a different
   file already there;
 - outside that, never touches client folders, workspaces or credentials.
-- removes an old agentdeck copilot hook file (`~/.copilot/hooks/agentdeck.json`, or under
-  `COPILOT_HOME`) when it is agentdeck's. `--check` leaves it alone.
 
 it is safe to run again. options:
 
@@ -135,10 +133,6 @@ bash uninstall.sh              # source clone: removes the launcher link
 
 neither removes `~/.factotum/`, your client folders or your workspaces. delete
 those yourself when you are sure; they hold your notes and settings.
-
-`uninstall.sh` also removes an old agentdeck copilot hook file,
-`~/.copilot/hooks/agentdeck.json` (or under `COPILOT_HOME`), when it is agentdeck's
-and no other file.
 
 ## check your install
 
