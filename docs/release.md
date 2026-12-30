@@ -206,19 +206,22 @@ repository admin rights, after the remote `beta` branch exists:
 bash scripts/branch-protection.sh <owner>/<repo>
 ```
 
-it applies four rulesets. the first two, `main` and `beta`, both forbid deleting the branch and force pushes, and
-require a pull request and the `validate` status check. `main` allows only
-merge commits; `beta` allows squash and merge commits (merge commits are for
-the sync pull request). the repository admin role bypasses both rulesets, and
-the script prints the resulting bypass actors so you can verify them.
+it applies four rulesets. the first two, `main` and `beta`, both forbid
+deleting the branch and force pushes, and require a pull request and the
+`validate` status check. `main` allows only merge commits; `beta` allows squash
+and merge commits (merge commits are for the sync pull request). the repository
+admin role bypasses the main and beta rulesets, and the script prints the
+resulting bypass actors so you can verify them. before it writes anything it
+checks that no ruleset name is duplicated.
 
 the script also manages two small rulesets, `protect-beta-from-deletion` and
 `protect-main-from-deletion`. each is active, targets one branch (`beta` or
 `main`), has only the `deletion` rule and no bypass actors, so nobody, admins
 included, can delete those branches. the script creates them if missing and
-updates them otherwise, so rerunning it is safe. the repository's "delete
-branch on merge" setting is not touched: it only removes feature branches
-after their pull request merges.
+updates them otherwise, so rerunning it is safe. deleting `main` or `beta` now
+requires disabling or removing the matching deletion ruleset first. the
+repository's "delete branch on merge" setting is not touched: it only removes
+feature branches after their pull request merges.
 
 `RELEASE_TOKEN` is only needed once rulesets are on. it is the owner's
 fine-grained token with contents and pull requests read/write on this
