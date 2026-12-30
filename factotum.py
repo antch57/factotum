@@ -669,8 +669,13 @@ def plan_progress(text):
 
 def usable_width(columns):
     """The row width for a COLUMNS value (columns minus 4), or None when it is unset, not a whole number or too small."""
-    if columns and columns.isascii() and columns.isdigit() and int(columns) > 4:
-        return int(columns) - 4
+    if columns and columns.isascii() and columns.isdigit():
+        try:
+            number = int(columns)
+        except ValueError:  # thousands of digits exceed int's conversion limit
+            return None
+        if number > 4:
+            return number - 4
     return None
 
 
@@ -761,7 +766,7 @@ def bar_lines(client, names, states, columns, plan=None, look="plain"):
     """The status line text: the client row, the connectors row (right-aligned to columns when it fits), then the plan row from plan=(change, tasks text)."""
     rows = themed_rows(client, names, states, columns) if look == "themed" else ["factotum: " + client]
     if look == "themed":
-        names = []
+        names = []  # the themed rows already show the connectors, so the plain rows below add none
     if names == [] and look != "themed":
         width = usable_width(columns)
         rows.append("no connectors".rjust(width) if width and len("no connectors") <= width else "no connectors")

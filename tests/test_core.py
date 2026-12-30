@@ -1626,6 +1626,10 @@ for line in sys.stdin:
             with self.subTest(columns):
                 self.assertEqual(module.bar_lines("acme", names, states, columns, plan=plan, look="themed"), want)
 
+    def test_an_oversized_columns_value_counts_as_unknown_width(self):
+        module = self.load()
+        self.assertEqual(module.bar_lines("acme", [], {}, "9" * 5000), module.bar_lines("acme", [], {}, None))
+
     def test_themed_plan_row_carries_a_progress_bar(self):
         module = self.load()
         part = "- [x] 1.1 A\n- [x] 1.2 B\n- [ ] 1.3 C\n- [ ] 1.4 D\n"
