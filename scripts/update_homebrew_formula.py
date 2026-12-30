@@ -135,7 +135,7 @@ def verify_versioned_text(text: str, base: str, version: str, sha256: str, repos
 
 
 def check_tap_files(names: list[str], targets: list[str]) -> list[str]:
-    """Changed files that are neither a selected target nor Aliases/fct; empty names are an error."""
+    """Changed files not in targets (formula or alias paths) and not Aliases/fct; empty names are an error."""
     if not names:
         raise ValueError("the pull request changes no files")
     allowed = {*targets, "Aliases/fct"}

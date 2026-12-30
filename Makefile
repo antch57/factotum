@@ -46,7 +46,7 @@ preview:
 	scripts/dev/sandbox --dir "$(SANDBOX)" fct $(CLIENT)
 
 sandbox-reset:
-	scripts/dev/sandbox --dir "$(SANDBOX)" --reset true
+	scripts/dev/sandbox --dir "$(SANDBOX)" --reset
 
 dev-tap:
 	scripts/dev/tap --dir "$(SANDBOX)"
