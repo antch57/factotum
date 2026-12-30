@@ -205,9 +205,10 @@ repeat them in the brief.
 | `security` | Security | casey, jordan | threat modeling and vulnerability review (read-only) |
 | `docs` | Documentation | alex, taylor | user and developer documentation |
 | `triage` | Triage | reese, skyler | issue reproduction, classification, and prioritization |
+| `planner` | Planning | juliet, kilo | ordering a goal or splitting an oversized one (read-only) |
 
-When a team is all out, borrow from the extras (juliet, kilo, papa,
-quebec, romeo).
+When a team is all out, borrow from the extras (papa, quebec,
+romeo).
 
 ## Starting a subagent member
 

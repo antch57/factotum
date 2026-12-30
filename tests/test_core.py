@@ -198,7 +198,30 @@ class AgentsJsonTests(CoreTestCase):
 
     def test_built_in_roles(self):
         self.assertEqual(sorted(self.agents()),
-                         ["build", "design", "docs", "research", "review", "security", "triage"])
+                         ["build", "design", "docs", "planner", "research", "review", "security", "triage"])
+
+    def test_planner_is_read_only_and_skill_free(self):
+        planner = self.agents()["planner"]
+        self.assertEqual(sorted(planner["disallowedTools"]), ["Edit", "MultiEdit", "NotebookEdit", "Write"])
+        self.assertEqual(planner["model"], "sonnet")
+        for text in ("## Job", "RESULT: done", "not approval"):
+            self.assertIn(text, planner["prompt"])
+        source = (ROOT / "sub_agents" / "planner.md").read_text()
+        for word in ("superpowers", "security-review", "sharp-edges"):
+            self.assertNotIn(word, source)
+
+    def test_lead_roster_matches_the_roles(self):
+        rows = {}
+        for line in (ROOT / "lead.md").read_text().split("## Teams and roles")[1].splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) >= 4 and re.fullmatch(r"`[^`]+`", cells[0]):
+                rows[cells[0].strip("`")] = cells[2]
+        roles = {p.stem for p in (ROOT / "sub_agents").glob("*.md")} - {"RULES"}
+        self.assertEqual(set(rows), roles)
+        self.assertEqual(rows["planner"], "juliet, kilo")
+
+    def test_design_sends_a_planner_first(self):
+        self.assertIn("planner", (ROOT / "sub_agents" / "design.md").read_text())
 
     def test_docs_role_table_matches_the_roles(self):
         spec = importlib.util.spec_from_file_location("factotum_docs_table", SCRIPT)

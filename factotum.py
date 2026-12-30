@@ -60,7 +60,7 @@ RELIED_PLUGINS = {
 DEFAULT_ON_PLUGINS = ("cc-plugin-you-should-know@builtin",)
 OPENSPEC_INSTALL = "npm install -g @fission-ai/openspec@latest"
 DEFAULT_MODELS = {"design": "opus", "build": "sonnet", "review": "sonnet", "security": "sonnet",
-                  "docs": "haiku", "triage": "haiku", "research": "sonnet"}
+                  "docs": "haiku", "triage": "haiku", "research": "sonnet", "planner": "sonnet"}
 COMPACT_WINDOW = "150k"
 
 
