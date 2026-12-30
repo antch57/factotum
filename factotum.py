@@ -37,6 +37,9 @@ PROBE_WAIT = 20
 PROBE_POLL = 2
 PROBE_LIMIT = 25
 CONNECTOR_NAME_MAX = 24
+PLAN_NAME_MAX = 40
+PLAN_BOX = re.compile(r"^\s*- \[\s*([xX ]?)\s*\]", re.M)
+PLAN_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b.?")
 STATE_TTL = 45
 STATE_SHOW = 180
 LOCK_STALE = PROBE_LIMIT + 5
@@ -554,8 +557,39 @@ def probe_states(client):
     return states
 
 
-def bar_lines(client, names, states, columns):
-    """The status line text: the client row, then the connectors row (right-aligned to columns when it fits)."""
+def plan_progress(text):
+    """Progress of a tasks.md as (done, total, number, title) for the first open box; None without boxes."""
+    boxes = list(PLAN_BOX.finditer(text))
+    if not boxes:
+        return None
+    done = sum(1 for box in boxes if box.group(1) in ("x", "X"))
+    for box in boxes:
+        if box.group(1) in ("x", "X"):
+            continue
+        line = text[box.end():].split("\n", 1)[0]
+        line = " ".join(PLAN_ESCAPE.sub("", line).split())
+        line = "".join(ch for ch in line if ch.isprintable()).strip()
+        first, _, rest = line.partition(" ")
+        if re.fullmatch(r"[0-9.]+", first):
+            return done, len(boxes), first.rstrip("."), rest.strip()
+        return done, len(boxes), "", line
+    return done, len(boxes), None, None
+
+
+def plan_row(change, text, columns):
+    """The plan row for a change's tasks.md text, cut to the terminal width; None without boxes."""
+    progress = plan_progress(text)
+    if progress is None:
+        return None
+    done, total, number, title = progress
+    nxt = "all done" if number is None else "next " + (number + " " + title if number else title)
+    row = "plan: %s %d/%d · %s" % (re.sub(r"[^A-Za-z0-9._-]+", "-", str(change)).strip("-")[:PLAN_NAME_MAX], done, total, nxt)
+    width = int(columns) - 4 if columns and columns.isdigit() else 0
+    return row[:max(width - 1, 0)] + "…" if width > 0 and len(row) > width else row
+
+
+def bar_lines(client, names, states, columns, plan=None):
+    """The status line text: the client row, the connectors row (right-aligned to columns when it fits), then the plan row from plan=(change, tasks text)."""
     rows = ["factotum: " + client]
     if names:
         words = set(STATE_WORDS.values())
@@ -567,6 +601,10 @@ def bar_lines(client, names, states, columns):
         row = "connectors: " + " · ".join(entries[:CONNECTORS_SHOWN]) + (" +%d more" % extra if extra > 0 else "")
         width = int(columns) - 4 if columns and columns.isdigit() else 0
         rows.append(row.rjust(width) if len(row) <= width else row)
+    if plan:
+        row = plan_row(plan[0], plan[1], columns)
+        if row:
+            rows.append(row)
     return "\n".join(rows)
 
 

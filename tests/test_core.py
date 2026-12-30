@@ -1284,6 +1284,36 @@ for line in sys.stdin:
             with self.subTest(label):
                 self.assertEqual(module.bar_lines("acme", names, states, columns), want)
 
+    def test_plan_row_formats_progress_and_the_next_task(self):
+        module = self.load()
+        grouped = "## 1. Role\n- [x] 1.1 Write the test\n- [ ] 1.2 Add the role file\n- [ ] 1.3 Update docs\n"
+        rows = [
+            ("grouped", "plan-role", grouped, None, "plan: plan-role 1/3 · next 1.2 Add the role file"),
+            ("flat upper-case X", "flat", "- [X] 1. First\n- [ ] 2. Second\n", None, "plan: flat 1/2 · next 2 Second"),
+            ("all done", "done-one", "- [x] 1.1 A\n- [x] 1.2 B\n", None, "plan: done-one 2/2 · all done"),
+            ("no boxes", "notes", "## 1. Notes\nplain text\n", None, None),
+            ("no number", "loose", "- [ ] Write the test\n", None, "plan: loose 0/1 · next Write the test"),
+            ("escapes stripped", "c", "- [ ] 1.1 Fix \x1b[31mred\x1b[0m\tthing\x07\n", None,
+             "plan: c 0/1 · next 1.1 Fix red thing"),
+            ("odd change name", "we ird/name", "- [ ] 1 Go\n", None, "plan: we-ird-name 0/1 · next 1 Go"),
+            ("long name cut", "n" * 60, "- [ ] 1 Go\n", None, "plan: " + "n" * 40 + " 0/1 · next 1 Go"),
+            ("cut to width", "c", "- [ ] 1 " + "x" * 100 + "\n", "40", None),
+        ]
+        for label, change, text, columns, want in rows:
+            with self.subTest(label):
+                row = module.plan_row(change, text, columns)
+                if label == "cut to width":
+                    self.assertEqual(len(row), 36)
+                    self.assertTrue(row.startswith("plan: c 0/1 · next ") and row.endswith("…"))
+                else:
+                    self.assertEqual(row, want)
+        self.assertEqual(module.plan_progress("- [x] 1.1 A\n- [ ] 1.2 B\n"), (1, 2, "1.2", "B"))
+        self.assertEqual(module.bar_lines("acme", [], {}, None), "factotum: acme")
+        self.assertEqual(
+            module.bar_lines("acme", ["jira"], {"jira": "ok"}, None, ("c", "- [ ] 1 Go\n")),
+            "factotum: acme\nconnectors: jira ok\nplan: c 0/1 · next 1 Go",
+        )
+
     def test_status_line_reads_the_cache_and_refreshes_when_stale(self):
         client = self.make_client("acme")
         module = self.load()
