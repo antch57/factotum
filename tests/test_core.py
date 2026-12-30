@@ -1551,6 +1551,7 @@ for line in sys.stdin:
             ("no connectors right-aligned", [], {}, "80", "factotum: acme\n" + "no connectors".rjust(76)),
             ("no connectors too narrow", [], {}, "10", "factotum: acme\nno connectors"),
             ("no connectors wider than the row", [], {}, "14", "factotum: acme\nno connectors"),
+            ("no connectors bad width", [], {}, "wide", "factotum: acme\nno connectors"),
             ("unknown connectors", None, {"jira": "ok"}, "80", "factotum: acme"),
             ("odd cached name", ["jira"], {"jira": "ok", "PWNED": "ok"}, None, "factotum: acme\nconnectors: jira ok"),
             ("right-aligned", ["jira"], {"jira": "ok"}, "80",
@@ -1822,6 +1823,9 @@ for line in sys.stdin:
             self.assertEqual(run("acme"), row)
         with self.subTest("a file with no servers"):
             self.mcp(client, {})
+            self.assertEqual(run("acme"), row)
+        with self.subTest("a non-object mcpServers"):
+            self.mcp(client, json.dumps({"mcpServers": []}))
             self.assertEqual(run("acme"), row)
         with self.subTest("broken connector file"):
             self.mcp(client, "{not json")
