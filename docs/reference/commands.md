@@ -13,6 +13,7 @@ factotum <client> fresh                    # start with a brand-new chat
 factotum config <client>                   # every setting, its value and its source
 factotum setup                             # check the relied-on plugins and openspec; install missing plugins on yes
 factotum use [stable | beta | <version>]   # list or switch the installed homebrew formula
+factotum upgrade [--beta]                  # upgrade the stable (or beta) homebrew formula
 factotum client --new <name>               # create a client
 factotum client --edit <name> [file]       # edit one of a client's files
 factotum client --delete <name>            # delete a client (terminal only)
@@ -172,6 +173,30 @@ formula. a target that is already linked changes nothing.
 exit codes: 0 on success, 1 when homebrew is missing or a brew step fails, 2 for a
 bad target or extra arguments. a client folder named `use` can no longer be
 launched as `factotum use`; the name is reserved.
+
+## `upgrade`
+
+```sh
+factotum upgrade
+factotum upgrade --beta
+```
+
+upgrades one homebrew formula. it only drives homebrew, and needs `brew` on `PATH`.
+
+| command | what it does |
+|---|---|
+| `factotum upgrade` | runs `brew upgrade factotum`: the stable formula only. |
+| `factotum upgrade --beta` | runs `brew upgrade factotum-beta`: the beta formula only. |
+
+the other channel, pinned `factotum@<version>` formulas and the links are never touched;
+switching stays with `factotum use`. the formula you ask for must already be installed:
+if it is not, the command prints `brew install antch57/tap/factotum` (or `factotum-beta`)
+and runs nothing. if `brew upgrade` fails, the message names the formula. an upgrade is an
+install, so an agent needs the user's yes first (see [the outward guard](../concepts/outward-guard.md)).
+
+exit codes: 0 on success, 1 when homebrew is missing, its formula list cannot be read, the
+formula is not installed or the upgrade fails, 2 for any other argument. a client folder
+named `upgrade` can no longer be launched as `factotum upgrade`; the name is reserved.
 
 ## `--harness`
 

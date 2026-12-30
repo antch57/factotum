@@ -19,7 +19,7 @@ agent cannot edit the settings that loosen it.
 | connector tools | creating or editing a jira issue, sending a slack message: any tool whose name says it writes, or does not clearly say it only reads |
 | cloud and infrastructure | any `aws` operation that is not a read, `kubectl apply`, `terraform apply`, `helm upgrade`, `docker push` |
 | HTTP writes | `curl` or `wget` sending a POST, PUT, PATCH, DELETE or data, except to `localhost` |
-| installs and migrations | `npm install`, `pip install`, `brew upgrade`, `prisma migrate`, `alembic upgrade` |
+| installs and migrations | `npm install`, `pip install`, `brew upgrade`, `fct upgrade`, `prisma migrate`, `alembic upgrade` |
 | lost work | `git reset --hard`, `git clean -f`, `git branch -D`, `git worktree remove` |
 
 reads pass without a word: `gh pr view`, `aws ... describe-*`, a connector's

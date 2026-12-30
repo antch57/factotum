@@ -18,8 +18,8 @@ factotum never runs `npm` itself. install openspec yourself, then run
 
 | mode | install with | you get |
 |---|---|---|
-| homebrew (recommended) | `brew install antch57/tap/factotum` | `factotum` and the short alias `fct`, from the latest release |
-| homebrew beta | `brew install antch57/tap/fct-beta` (or `factotum-beta`) | the same two commands, from the latest beta prerelease |
+| homebrew (recommended) | `brew install antch57/tap/factotum` | `factotum` and the short alias `fct`, from the latest release; update with `factotum upgrade` |
+| homebrew beta | `brew install antch57/tap/fct-beta` (or `factotum-beta`) | the same two commands, from the latest beta prerelease; update with `factotum upgrade --beta` |
 | homebrew, a specific version | `brew install antch57/tap/factotum@<version>` | that release, keg-only; switch to it with `factotum use <version>` (see [a specific version](#a-specific-version)) |
 | source clone | clone the repository and run `./install.sh` | `factotum` linked into `~/bin` (no `fct`) |
 | plugin | through the harness's plugin system (see [the plugin guide](guides/plugin.md)) | the skill and the blocked-owners hook only; no launcher |
@@ -28,8 +28,10 @@ factotum never runs `npm` itself. install openspec yourself, then run
 
 ```sh
 brew install antch57/tap/factotum
-brew upgrade antch57/tap/factotum     # later, to move to a new release
+factotum upgrade                      # later, to move to a new release
 ```
+
+older versions have no `upgrade` command; use `brew upgrade antch57/tap/factotum` there.
 
 the formula installs the released archive and links `factotum` and `fct` onto
 your `PATH`. it depends on `gh`, `git` and `python`, and on macos. once the tap
@@ -55,8 +57,10 @@ change reaches a stable release. they have their own formula:
 ```sh
 brew unlink factotum                    # only if the stable formula is installed
 brew install antch57/tap/factotum-beta
-brew upgrade antch57/tap/factotum-beta   # later, to move to a new beta
+factotum upgrade --beta                 # later, to move to a new beta
 ```
+
+older versions have no `upgrade` command; use `brew upgrade antch57/tap/factotum-beta` there.
 
 `factotum` and `fct` come from one formula at a time, so the two formulas
 conflict and homebrew refuses to link both. switch with unlink and link; both
@@ -89,7 +93,8 @@ brew install antch57/tap/factotum@<version>
 
 these formulas are keg-only: homebrew installs them but never links them, now or
 later, so `factotum` and `fct` stay on the channel formula you already use and
-nothing conflicts. switch to one on purpose with `factotum use`:
+nothing conflicts. `factotum upgrade` never upgrades a pinned `factotum@<version>` formula.
+switch to one on purpose with `factotum use`:
 
 ```sh
 factotum use                  # list installed formulas; * marks the linked one
@@ -165,9 +170,13 @@ add that line to `~/.zprofile` to keep it.
 
 | installed with | update with |
 |---|---|
-| homebrew | `brew upgrade antch57/tap/factotum` |
-| homebrew beta | `brew upgrade antch57/tap/factotum-beta` |
+| homebrew | `factotum upgrade` (or `brew upgrade antch57/tap/factotum`) |
+| homebrew beta | `factotum upgrade --beta` (or `brew upgrade antch57/tap/factotum-beta`) |
 | source clone | `git pull` in the checkout |
+
+`factotum upgrade` runs `brew upgrade factotum` and nothing else; `--beta` runs
+`brew upgrade factotum-beta`. if `HOMEBREW_NO_AUTO_UPDATE` is set, run `brew update` first so
+homebrew sees the new release. switching between the channels stays with `factotum use`.
 
 nothing updates itself, and nothing runs in the background.
 

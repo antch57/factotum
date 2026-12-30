@@ -164,6 +164,9 @@ factotum use beta           # switch back to the dev beta
 make dev-tap-clean          # uninstall its kegs, untap it and delete $SANDBOX/tap
 ```
 
+`factotum upgrade` and `factotum upgrade --beta` work against the dev tap too, because they
+call `brew upgrade` with the bare formula name.
+
 `factotum use` is available on beta; a `~/bin/factotum` earlier on `PATH` wins over
 brew's. only tracked files are packaged, so `git add` new files before `make dev-tap`.
 
