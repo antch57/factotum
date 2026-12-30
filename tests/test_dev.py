@@ -203,6 +203,15 @@ class DevTapTest(unittest.TestCase):
             self.assertEqual(self.calls(), [])
             self.assertEqual([p.name for p in self.home.iterdir()], ["keep.txt"])
 
+    def test_dev_tap_fails_hard_when_brew_cellar_fails(self):
+        script = self.stub / "brew"
+        script.write_text(f'#!/bin/sh\necho "$*" >> "{self.log}"\nexit 1\n')
+        done = self.run_tap()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("brew --cellar", done.stderr)
+        self.assertEqual(self.calls(), ["--cellar"])
+        self.assertFalse((self.sb / "tap").exists())
+
     def test_dev_tap_clean_removes_only_its_kegs(self):
         subprocess.run(["bash", str(SANDBOX), "--dir", str(self.sb), "true"], check=True, capture_output=True,
                        env={"HOME": str(self.home), "PATH": "/usr/bin:/bin:" + os.path.dirname(sys.executable)})
@@ -214,9 +223,7 @@ class DevTapTest(unittest.TestCase):
         done = self.run_tap("--clean")
         self.assertEqual(done.returncode, 0, done.stderr)
         uninstalls = [c for c in self.calls() if c.startswith("uninstall")]
-        self.assertEqual(len(uninstalls), 1)
-        self.assertIn("factotum@0.0.1", uninstalls[0])
-        self.assertNotIn("factotum ", uninstalls[0] + " ")
+        self.assertEqual(uninstalls, ["uninstall --force factotum@0.0.1"])
         self.assertIn("untap factotum-dev/tap", self.calls())
         self.assertFalse((self.sb / "tap").exists())
 

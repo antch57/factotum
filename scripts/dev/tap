@@ -46,10 +46,13 @@ def brew(brew_path, tap_dir, *args, capture=False):
 
 def kegs(brew_path, tap_dir, semver):
     """Map each installed factotum keg to the tap its install receipt names (None when unknown)."""
-    cellar = brew(brew_path, tap_dir, "--cellar", capture=True).stdout.strip()
+    done = brew(brew_path, tap_dir, "--cellar", capture=True)
+    cellar = done.stdout.strip()
+    if done.returncode or not cellar:
+        fail("brew --cellar failed or printed nothing; nothing was changed")
     found = {}
-    names = re.compile(r"factotum(-beta|@" + semver.pattern.rstrip(r"\Z") + ")?\\Z")
-    if not cellar or not Path(cellar).is_dir():
+    names = re.compile(r"factotum(-beta|@" + semver.pattern.removesuffix(r"\Z") + ")?\\Z")
+    if not Path(cellar).is_dir():
         return found
     for keg in sorted(Path(cellar).iterdir()):
         if not names.fullmatch(keg.name):
@@ -76,7 +79,7 @@ def clean(brew_path, tap_dir, owned):
     shutil.rmtree(tap_dir, ignore_errors=True)
 
 
-def build(brew_path, directory, tap_dir):
+def build(brew_path, tap_dir):
     package = load("package")
     release = load("update_homebrew_formula")
     repo, releases = tap_dir / "repo", tap_dir / "releases"
@@ -124,15 +127,17 @@ def main():
     parser.add_argument("--clean", action="store_true", help="remove the dev tap and its kegs")
     args = parser.parse_args()
     directory = Path(os.path.abspath(args.dir.rstrip("/") or "/"))
+    brew_path = shutil.which("brew")
+    if not brew_path:
+        fail("Homebrew (brew) is not installed or not on PATH")
     guard = subprocess.run([str(HERE / "sandbox"), "--dir", str(directory), "true"],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if guard.returncode:
         sys.stderr.write(guard.stderr)
         raise SystemExit(guard.returncode)
-    brew_path = shutil.which("brew")
-    if not brew_path:
-        fail("Homebrew (brew) is not installed or not on PATH")
     tap_dir = directory / "tap"
+    if tap_dir.is_symlink():
+        fail(f"{tap_dir} is a symlink; remove it and run again")
     found = kegs(brew_path, tap_dir, load("update_homebrew_formula").SEMVER)
     owned = [name for name, tap in found.items() if tap == TAP]
     if args.clean:
@@ -146,7 +151,7 @@ def main():
              f"  free it with: brew uninstall {names}\n"
              "  reinstall the real one later with: brew install antch57/tap/<name>")
     clean(brew_path, tap_dir, owned)
-    build(brew_path, directory, tap_dir)
+    build(brew_path, tap_dir)
     print(f"""
 dev tap installed: factotum-beta {BETA} is linked.
   factotum use            show the installed versions
