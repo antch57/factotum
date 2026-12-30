@@ -42,14 +42,16 @@ client.
 
     the file also sets a status line at the bottom of the screen: `factotum:
     <client>`, then a row with the connectors and their states, read from
-    `state/connectors.json`. a `statusLine` object in the client's own claude settings
+    `state/connectors.json`, then a `plan:` row for the newest `tasks.md` of an
+    open change in the client's workspace (its `projects/*/repos/*/openspec/changes/`
+    folders, `archive` skipped), read live from that file. a `statusLine` object in the client's own claude settings
     (`.claude/settings.json` in the client folder) is kept as it is. if your own
     claude code settings (`~/.claude/settings.json`) set a `statusLine` object,
     factotum leaves yours showing and prints one `note:` line at launch. only an
     object counts as a status line: a `null` or other non-object `statusLine`
     in either file is ignored.
 
-    `status_line: false` in a factotum settings file turns off both rows
+    `status_line: false` in a factotum settings file turns off all rows
     and that note. a client's own `statusLine` is still passed through.
 
     a `statusLine` in the workspace's own `.claude/settings*.json` is hidden by

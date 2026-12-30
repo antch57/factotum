@@ -79,6 +79,10 @@ built-in one. The global and client `.mcp.json` files both load.
    client row and the connectors row from `state/connectors.json`. When that check
    is 45 seconds old or more and no check is running (`state/connectors.lock`), it
    starts `factotum.py connector-state <client>` detached and returns at once.
+   After the connectors row, it adds a `plan:` row from the newest
+   `tasks.md` under the client's workspace projects, with the change's
+   done/total count and next task. The archive is skipped, no setting is
+   added, and nothing is cached or started for it.
 
 ## Where to read more
 

@@ -25,7 +25,7 @@ client file; "both" means either, with the client overriding the global.
 | `model` | both | `sonnet` | the lead's model. | `"opus"` |
 | `models` | both, merged per role | see below | model per role group. | `{"security": "opus"}` |
 | `plugins` | both, merged per plugin | `{"*": false, "superpowers@claude-plugins-official": false, "sharp-edges@trailofbits": false, "cc-plugin-you-should-know@builtin": true}` | which installed plugins are on or off in the lead's session. the two plugins the groups rely on are off by default. the built-in you-should-know plugin is on by default. | `{"some-plugin@market": true}` |
-| `status_line` | both | `true` | show factotum's status line at the bottom of claude code: `factotum: <client>`, then a row with the client's connectors and their states (`ok`, `reauth`, `not connected`), right-aligned when the width is known. `false` turns off both rows and factotum's note; a client's own `statusLine` is still passed through. | `false` |
+| `status_line` | both | `true` | show factotum's status line at the bottom of claude code: `factotum: <client>`, then a row with the client's connectors and their states (`ok`, `reauth`, `not connected`), right-aligned when the width is known, then a `plan:` row for the active change's progress when there is one. `false` turns off all rows and factotum's note; a client's own `statusLine` is still passed through. | `false` |
 | `blocked_owners` | both, union | `[]` | github owners nobody may touch. | `["blockedco"]` |
 | `guard_allow` | both, union | `[]` | connector tools the [outward guard](../concepts/outward-guard.md) lets through without asking. each starts with `mcp__`; `*` matches anything. | `["mcp__memory__save"]` |
 
@@ -57,8 +57,11 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
     `statusLine` in the client's own claude settings instead, or set
     `status_line: false`.
 
-    the second row of the status line, with the connectors and their states, is
-    under this same switch. see [harnesses](../supported-harnesses.md).
+    the second row of the status line, with the connectors and their states, and
+    the third row, `plan: <change> <done>/<total> · next <number> <title>`, are
+    under this same switch. the plan row reads the newest `tasks.md` in the
+    client's workspace and needs no setting of its own. see
+    [harnesses](../supported-harnesses.md).
 
     to turn the status line off for one client, set `status_line` to `false` in
     that client's settings; to turn it off everywhere, set it in the global
