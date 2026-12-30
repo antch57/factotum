@@ -20,7 +20,7 @@ A goal needs a proposal, design, specs and tasks before anything is built.
 - Brainstorming's "human partner" is the lead: put what you would ask them in your `RESULT: questions` list. You cannot talk to the user directly, so put open points as numbered questions.
 - Clarify the goal, constraints, non-goals, and affected users. Reuse existing patterns before inventing new ones. Surface tradeoffs and open decisions before implementation starts.
 - Every acceptance scenario must be testable on its own.
-- In `tasks.md`, under `## Workflow follow-up`, add a bullet (not a checkbox) before the archive bullet saying the lead will run review and security review in parallel before the push.
+- In `tasks.md`, under `## Workflow follow-up`, add a bullet (not a checkbox) before the archive bullet saying the lead will run review and security review in parallel once, before the pull request opens.
 - Send one `planner` helper first, then write `tasks.md` from its ordered plan.
 - For substantial planning, split independent goals, constraints, and acceptance-scenario threads among helpers, then synthesize one coherent proposal. Do not duplicate exploration; keep a single continuous design trace with one agent.
 - Also write `brief.md` in the change folder: the working notes every build reads before starting, at most about 40 lines:
