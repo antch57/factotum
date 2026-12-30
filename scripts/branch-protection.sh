@@ -7,7 +7,9 @@
 #
 # Idempotent: updates the ruleset with the same name, otherwise creates it. If
 # several rulesets share a name it stops and lists their ids (fix it by hand).
-# Bypass: the Repository admin role (actor_id 5), mode "always". RELEASE_TOKEN is
+# Two more rulesets, protect-beta-from-deletion and protect-main-from-deletion,
+# only forbid deleting the branch and have no bypass actors.
+# Bypass (main and beta rulesets): the Repository admin role (actor_id 5), mode "always". RELEASE_TOKEN is
 # the owner's token, so release-commit pushes to main and the beta fast-forward
 # from sync-beta.yml bypass these rules. Tags are not covered by branch rulesets.
 # After applying, the resulting bypass_actors are printed: check that actor_id 5
@@ -47,8 +49,26 @@ ruleset() {
 JSON
 }
 
+# A ruleset that only forbids deleting one branch, with no bypass actors: nobody,
+# admins included, can delete the branch through it.
+deletion_ruleset() {
+  local name="$1" branch="$2"
+  cat <<JSON
+{
+  "name": "${name}",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/heads/${branch}"], "exclude": []}},
+  "bypass_actors": [],
+  "rules": [{"type": "deletion"}]
+}
+JSON
+}
+
+# apply <name> <body command> [args...]: the body command prints the ruleset JSON.
 apply() {
-  local name="$1" methods="$2" ids id count
+  local name="$1" ids id count
+  shift
   ids="$(gh api "repos/${repo}/rulesets" --paginate --jq ".[] | select(.name == \"${name}\") | .id")"
   count="$(printf '%s' "$ids" | grep -c . || true)"
   if [ "$count" -gt 1 ]; then
@@ -57,18 +77,24 @@ apply() {
   fi
   if [ -n "$ids" ]; then
     id="$ids"
-    ruleset "$name" "$methods" | gh api --method PUT "repos/${repo}/rulesets/${id}" --input - --jq .id >/dev/null
+    "$@" | gh api --method PUT "repos/${repo}/rulesets/${id}" --input - --jq .id >/dev/null
     echo "updated ruleset ${name} (${id})"
   else
-    id="$(ruleset "$name" "$methods" | gh api --method POST "repos/${repo}/rulesets" --input - --jq .id)"
+    id="$("$@" | gh api --method POST "repos/${repo}/rulesets" --input - --jq .id)"
     echo "created ruleset ${name} (${id})"
   fi
   echo "bypass_actors ${name}: $(gh api "repos/${repo}/rulesets/${id}" --jq '.bypass_actors | tojson')"
 }
 
 # main: only beta promotions and hotfixes, always by merge commit.
-apply main '["merge"]'
+apply main ruleset main '["merge"]'
 # beta: feature PRs by squash; merge commits only for the main -> beta sync PR.
-apply beta '["squash", "merge"]'
+apply beta ruleset beta '["squash", "merge"]'
+
+# Deletion guards: no bypass actors, so even admins cannot delete main or beta.
+# Deleting a branch after its pull request merges ("delete branch on merge") is a
+# repository setting, untouched here, and never targets these two branches.
+apply protect-beta-from-deletion deletion_ruleset protect-beta-from-deletion beta
+apply protect-main-from-deletion deletion_ruleset protect-main-from-deletion main
 
 gh api "repos/${repo}/rulesets" --paginate --jq '.[] | {id, name, enforcement}'
