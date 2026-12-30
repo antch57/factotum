@@ -1365,6 +1365,24 @@ for line in sys.stdin:
             "factotum: acme\nconnectors: jira ok\nplan: c 0/1 · next 1 Go",
         )
 
+    def test_plan_progress_is_bounded_on_whitespace_runs(self):
+        module = self.load()
+        for label, text in (("newlines", "\n" * 200000), ("spaces", "- [" + " " * 200000)):
+            with self.subTest(label):
+                start = time.monotonic()
+                self.assertIsNone(module.plan_progress(text))
+                self.assertLess(time.monotonic() - start, 1)
+        start = time.monotonic()
+        self.assertEqual(module.plan_progress("\n" * 200000 + "- [ ] 1 Go\n"), (0, 1, "1", "Go"))
+        self.assertLess(time.monotonic() - start, 1)
+
+    def test_non_ascii_columns_are_ignored(self):
+        module = self.load()
+        self.assertEqual(
+            module.bar_lines("acme", ["jira"], {"jira": "ok"}, "\u00b2", ("c", "- [ ] 1 Go\n")),
+            "factotum: acme\nconnectors: jira ok\nplan: c 0/1 \u00b7 next 1 Go",
+        )
+
     def test_status_line_shows_the_active_change_plan(self):
         work = self.home / "work"
         client = self.make_client("acme", {"workspace": str(work)})

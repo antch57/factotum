@@ -40,7 +40,7 @@ CONNECTOR_NAME_MAX = 24
 NAMES_HEADING = "## Sub-agent names"
 PLAN_NAME_MAX = 40
 PLAN_READ_MAX = 256 * 1024
-PLAN_BOX = re.compile(r"^\s*- \[\s*([xX ]?)\s*\]", re.M)
+PLAN_BOX = re.compile(r"^[ \t]*- \[[ \t]*(?:([xX])[ \t]*)?\]", re.M)
 PLAN_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b.?")
 STATE_TTL = 45
 STATE_SHOW = 180
@@ -603,7 +603,7 @@ def plan_row(change, text, columns):
     done, total, number, title = progress
     nxt = "all done" if number is None else "next " + (number + " " + title if number else title)
     row = "plan: %s %d/%d · %s" % (re.sub(r"[^A-Za-z0-9._-]+", "-", str(change)).strip("-")[:PLAN_NAME_MAX], done, total, nxt)
-    width = int(columns) - 4 if columns and columns.isdigit() else 0
+    width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
     return row[:max(width - 1, 0)] + "…" if width > 0 and len(row) > width else row
 
 
@@ -636,7 +636,7 @@ def bar_lines(client, names, states, columns, plan=None):
             entries.append(name + " " + word if word in words else name)
         extra = len(entries) - CONNECTORS_SHOWN
         row = "connectors: " + " · ".join(entries[:CONNECTORS_SHOWN]) + (" +%d more" % extra if extra > 0 else "")
-        width = int(columns) - 4 if columns and columns.isdigit() else 0
+        width = int(columns) - 4 if columns and columns.isascii() and columns.isdigit() else 0
         rows.append(row.rjust(width) if len(row) <= width else row)
     if plan:
         row = plan_row(plan[0], plan[1], columns)
