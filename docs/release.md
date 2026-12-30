@@ -251,8 +251,8 @@ repository, then rewrites its `url`, `homepage` and checksum from the repository
 that made the release (the `OWNER/REPO` in the seed is a placeholder). if the tap
 lacks a formula and this repository has no seed for it, the `homebrew` job fails
 with an error that names the formula; add the formula to the tap by hand. the
-seed is excluded from the release archives because it belongs in the tap. each
-installs the archive under `libexec`, exposes `bin/factotum` and the `fct`
+seed is excluded from the release archives because it belongs in the tap. the
+formula installs the archive under `libexec`, exposes `bin/factotum` and the `fct`
 alias, and its `test` block checks that `factotum --version` prints `Factotum`
 and that `fct --version` prints the same output.
 
@@ -266,9 +266,9 @@ releases route by channel (`scripts/update_homebrew_formula.py --targets`):
 so a beta user is never behind stable, and a hotfix older than the current
 beta cannot roll `factotum-beta` back.
 
-the two formulas declare `conflicts_with` each other, because both install
+the tap formulas declare `conflicts_with` each other, because both install
 `factotum` and `fct`; see [install and update](install.md) for switching. the
-the workflow only rewrites a formula's `url`, `homepage` and checksum. a change
+workflow only rewrites a formula's `url`, `homepage` and checksum. a change
 to a formula's shape (deps, install, caveats, test) has to be made in both tap
 formulas by hand. for a local checksum of an archive built
 from the same commit, use `shasum -a 256 dist/factotum-<version>.tar.gz`; the

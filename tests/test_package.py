@@ -251,15 +251,15 @@ class PackageTest(unittest.TestCase):
         self.assertFalse((ROOT / "factotum-beta.rb").exists())
         self.assertTrue((ROOT / "factotum.rb").exists())
 
-    def test_both_formulas_link_both_commands(self):
+    def test_seed_formula_links_both_commands(self):
         formula = (ROOT / "factotum.rb").read_text()
         self.assertIn('bin.install_symlink libexec/"bin/factotum"\n', formula)
         self.assertIn('bin.install_symlink libexec/"bin/factotum" => "fct"', formula)
 
-    def test_each_formula_declares_its_conflict(self):
+    def test_seed_formula_declares_its_conflict(self):
         self.assertRegex((ROOT / "factotum.rb").read_text(), r'(?m)^  conflicts_with "factotum-beta", because: ".+"$')
 
-    def test_both_formula_tests_compare_fct_with_factotum(self):
+    def test_seed_formula_test_compares_fct_with_factotum(self):
         line = 'assert_equal shell_output("#{bin}/factotum --version"), shell_output("#{bin}/fct --version")'
         self.assertIn(line, (ROOT / "factotum.rb").read_text())
 
@@ -275,9 +275,8 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(class_s("factotum-beta"), "FactotumBeta")
         self.assertEqual(class_s("factotum@beta"), "Factotum@beta")
         self.assertEqual(class_s("factotum@2"), "FactotumAT2")
-        for name in ("factotum.rb",):
-            text = (ROOT / name).read_text()
-            self.assertIn(f"class {class_s(Path(name).stem)} < Formula", text, name)
+        text = (ROOT / "factotum.rb").read_text()
+        self.assertIn(f"class {class_s('factotum')} < Formula", text)
         self.assertFalse((ROOT / "factotum@beta.rb").exists())
 
     def test_homebrew_formula_update_rewrites_release_url_and_checksum(self):
@@ -412,7 +411,9 @@ class PackageTest(unittest.TestCase):
         step = workflow.split("- name: Seed missing formulas", 1)[1].split("- name:", 1)[0]
         self.assertIn('if [ -f "$target" ]; then', step)
         self.assertIn('cp "$target" "homebrew-tap/$target"', step)
-        self.assertIn("::error::homebrew-tap has no $target and this repository has no seed for it", step)
+        self.assertIn("::error::homebrew-tap has no $target and this repository has no seed for it; add it to the tap by hand", step)
+        positions = [step.index(s) for s in ('if [ -f', 'cp "$target"', "::error::", "exit 1")]
+        self.assertEqual(positions, sorted(positions))
 
     def test_release_workflow_uses_new_release_tag_script_and_serializes_runs(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()

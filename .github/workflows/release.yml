@@ -182,7 +182,7 @@ jobs:
               if [ -f "$target" ]; then
                 cp "$target" "homebrew-tap/$target"
               else
-                echo "::error::homebrew-tap has no $target and this repository has no seed for it"
+                echo "::error::homebrew-tap has no $target and this repository has no seed for it; add it to the tap by hand"
                 exit 1
               fi
             fi
