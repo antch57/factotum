@@ -170,33 +170,9 @@ jobs:
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
         run: |
-          # Chosen once, before seeding: a stable release leaves a newer beta formula alone.
+          # Chosen once: a stable release leaves a newer beta formula alone.
           list="$(python3 scripts/update_homebrew_formula.py --targets "$VERSION" --beta-formula homebrew-tap/factotum-beta.rb | paste -sd' ' -)"
           echo "list=$list" >> "$GITHUB_OUTPUT"
-      - name: Seed missing formulas
-        id: seed
-        env:
-          VERSION: ${{ steps.checksum.outputs.version }}
-          TARGETS: ${{ steps.targets.outputs.list }}
-        run: |
-          # A beta release must fail without its formula. A stable release skips a
-          # target it cannot seed, so a missing beta formula cannot block factotum.rb.
-          kept=""
-          for target in $TARGETS; do
-            if [ ! -f "homebrew-tap/$target" ]; then
-              if [ -f "$target" ]; then
-                cp "$target" "homebrew-tap/$target"
-              elif [[ "$VERSION" == *-beta.* ]]; then
-                echo "::error::homebrew-tap has no $target and this repository has no seed for it; add it to the tap by hand"
-                exit 1
-              else
-                echo "::warning::homebrew-tap has no $target and this repository has no seed for it; skipping it"
-                continue
-              fi
-            fi
-            kept="$kept $target"
-          done
-          echo "list=${kept# }" >> "$GITHUB_OUTPUT"
       - name: Add the fct alias when missing
         run: |
           mkdir -p homebrew-tap/Aliases
@@ -207,7 +183,7 @@ jobs:
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
-          TARGETS: ${{ steps.seed.outputs.list }}
+          TARGETS: ${{ steps.targets.outputs.list }}
         run: |
           for target in $TARGETS; do
             python3 scripts/update_homebrew_formula.py \
@@ -221,7 +197,7 @@ jobs:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.checksum.outputs.version }}
           TAP: ${{ github.repository_owner }}/homebrew-tap
-          TARGETS: ${{ steps.seed.outputs.list }}
+          TARGETS: ${{ steps.targets.outputs.list }}
         working-directory: homebrew-tap
         run: |
           read -r -a targets <<< "$TARGETS"
