@@ -669,8 +669,13 @@ def plan_progress(text):
 
 def usable_width(columns):
     """The row width for a COLUMNS value (columns minus 4), or None when it is unset, not a whole number or too small."""
-    if columns and columns.isascii() and columns.isdigit() and int(columns) > 4:
-        return int(columns) - 4
+    if columns and columns.isascii() and columns.isdigit():
+        try:
+            number = int(columns)
+        except ValueError:  # thousands of digits exceed int's conversion limit
+            return None
+        if number > 4:
+            return number - 4
     return None
 
 
@@ -714,8 +719,13 @@ def themed_rows(client, names, states, columns):
     """The themed badge row and connectors, on one row when they fit, each cut to the terminal width."""
     width = usable_width(columns)
     badge = paint(" factotum ", THEME_TEXT, True, THEME_BRAND) + " " + paint(client, THEME_HEADING, True)
-    if not names:
+    if names is None:
         return [fit(badge, width) if width else badge]
+    if not names:
+        muted = paint("no connectors", THEME_MUTED)
+        if not width:
+            return [badge, muted]
+        return [fit(badge, width), fit(" " * (width - len("no connectors")) + muted, width)]
     colors = {"ok": THEME_OK, "reauth": THEME_WARN, "not connected": THEME_BAD}
     entries = []
     for name in names[:CONNECTORS_SHOWN]:
@@ -756,7 +766,10 @@ def bar_lines(client, names, states, columns, plan=None, look="plain"):
     """The status line text: the client row, the connectors row (right-aligned to columns when it fits), then the plan row from plan=(change, tasks text)."""
     rows = themed_rows(client, names, states, columns) if look == "themed" else ["factotum: " + client]
     if look == "themed":
-        names = []
+        names = []  # the themed rows already show the connectors, so the plain rows below add none
+    if names == [] and look != "themed":
+        width = usable_width(columns)
+        rows.append("no connectors".rjust(width) if width and len("no connectors") <= width else "no connectors")
     if names:
         words = set(STATE_WORDS.values())
         entries = []
@@ -788,12 +801,12 @@ def read_states(client):
 
 def status_line(client):
     """Print the status line rows from the cache, then start a detached check when it is stale; never raise."""
-    names = []
+    names = None
     if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir():
         try:
             names = bar_names(client)
         except Exception:
-            names = []
+            names = None
     states, checked = {}, None
     try:
         states, checked = read_states(client) if names else ({}, None)
