@@ -111,6 +111,9 @@ the script compares `beta` with `main` and never forces anything:
   - **conflicting**: the run fails with an error and leaves the pull request
     open. resolve the conflict on that pull request by hand, then merge it with
     a **merge commit**.
+  - **check failed**: if git itself cannot check for a conflict (any failure
+    other than a plain conflict), the run fails with a separate error before it
+    opens a pull request.
 
   the script never squashes, rebases, merges with `--admin` or force-pushes. a
   sync merge is a push to `beta`, so the `beta` `Release` run can tag a new
