@@ -774,7 +774,17 @@ def status_line(client):
             plan = active_tasks(next(value for key, value, _ in resolve(client) if key == "workspace"))
         except Exception:
             plan = None
-    print(bar_lines(client, names, shown, os.environ.get("COLUMNS"), plan), flush=True)
+    columns = os.environ.get("COLUMNS")
+    text = None
+    try:
+        if not os.environ.get("NO_COLOR") and CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir() \
+                and next(value for key, value, _ in resolve(client) if key == "visuals"):
+            text = bar_lines(client, names, shown, columns, plan, "themed")
+    except Exception:
+        text = None
+    if text is None:
+        text = bar_lines(client, names, shown, columns, plan)
+    print(text, flush=True)
     try:
         if not names or (age is not None and 0 <= age < STATE_TTL):
             return 0

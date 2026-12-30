@@ -1269,6 +1269,14 @@ class LaunchTests(CoreTestCase):
             path = module.write_launch_settings("acme")
         self.assertEqual(json.loads(path.read_text())["statusLine"], first["statusLine"])
 
+    def test_visuals_does_not_change_the_launch_status_line(self):
+        launched = []
+        for value in (True, False):
+            self.make_client("acme", {"visuals": value})
+            data, _, _ = self.launch_settings()
+            launched.append(data["statusLine"])
+        self.assertEqual(launched[0], launched[1])
+
     def test_cellar_path_maps_to_opt(self):
         module = self.load()
         prefix = (self.home / "brew").resolve()
@@ -1600,6 +1608,46 @@ for line in sys.stdin:
             shutil.rmtree(work / "projects")
             put("archive", "- [ ] 1 Archived\n")
             self.assertEqual(run(), (0, "factotum: acme\n", 0))
+
+    def test_status_line_chooses_themed_or_plain_look(self):
+        self.make_client("acme")
+        module = self.load()
+        plain = "factotum: acme\n"
+        themed = "\x1b[1;38;2;255;255;255;48;2;109;40;217m factotum \x1b[0m \x1b[1;38;2;196;181;253macme\x1b[0m\n"
+
+        def run(no_color=None):
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                    mock.patch.object(module.subprocess, "Popen") as popen, contextlib.redirect_stdout(out):
+                os.environ.pop("NO_COLOR", None)
+                if no_color is not None:
+                    os.environ["NO_COLOR"] = no_color
+                code = module.main(["status-line", "acme"])
+            self.assertEqual((code, popen.call_count), (0, 0))
+            return out.getvalue()
+
+        with self.subTest("themed by default"):
+            self.assertEqual(run(), themed)
+        with self.subTest("empty NO_COLOR is ignored"):
+            self.assertEqual(run(""), themed)
+        with self.subTest("NO_COLOR gives plain"):
+            self.assertEqual(run("1"), plain)
+        with self.subTest("a flip between two runs"):
+            self.write_client("acme", {"visuals": True})
+            self.assertEqual(run(), themed)
+            self.write_client("acme", {"visuals": False})
+            self.assertEqual(run(), plain)
+        with self.subTest("global false, client true"):
+            self.write_global({"visuals": False})
+            self.write_client("acme", {"visuals": True})
+            self.assertEqual(run(), themed)
+        with self.subTest("unreadable settings give plain"):
+            self.write_client("acme", "{not json")
+            self.assertEqual(run(), plain)
+        with self.subTest("a failing themed builder falls back to plain"):
+            self.write_client("acme", {})
+            with mock.patch.object(module, "themed_rows", side_effect=RuntimeError("boom")):
+                self.assertEqual(run(), plain)
 
     def test_status_line_reads_the_cache_and_refreshes_when_stale(self):
         client = self.make_client("acme")
