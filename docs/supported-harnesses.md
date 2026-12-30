@@ -81,9 +81,13 @@ plan: plan-role 1/3 · next 1.2 Add the role file
 
 - **row 1** is `factotum: <client>`. it shows on every launch, unless the status
   line steps aside (see below).
+  - a client factotum does not know (an invalid name, or no client folder), or a
+    run where the connector files cannot be read, shows this row alone, with no
+    row 2. the one-row fallback in the launch settings does the same.
 - **row 2** lists the connectors from the global `.mcp.json` and the client's
-  `.mcp.json`, in file order, without repeats. it is left out when there are no
-  connectors. each name keeps letters, digits, `.`, `_` and `-`; any other run of
+  `.mcp.json`, in file order, without repeats. when there are none, row 2 reads
+  `no connectors`, right-aligned like the connectors row. it is the only row 2
+  with no `connectors:` label. each name keeps letters, digits, `.`, `_` and `-`; any other run of
   characters becomes one `-`, and a name is cut to 24 characters.
 - **words.** up to four names are shown, each with its state word: `connected`
   shows `ok`, `needs-auth` shows `reauth`, and `failed` shows `not connected`.
@@ -122,7 +126,8 @@ ok, amber for reauth and red for not connected. the text reads the same as the
 plain look, except for these rules:
 
 - **badge.** the first row starts with ` factotum ` in white on purple, then the
-  client name in bold lavender. with no connectors it is the whole first row.
+  client name in bold lavender. it is always the first row; with no connectors,
+  `no connectors` goes on the row below it.
 - **connectors.** each connector is a dot, then its short name, then its state
   word in the same color. a dot is `●` when the state is known, and a muted `○`
   with the name alone when it is not. entries are joined by two spaces, up to four
@@ -133,6 +138,11 @@ plain look, except for these rules:
 - **one row or two.** when the badge and the connectors fit in the width (`COLUMNS`
   minus 4 columns), they share one row. otherwise the connectors go on their own row,
   so the connectors row is then the second row.
+- **no connectors.** a known client with no connectors gets a row of `no
+  connectors` in muted lavender, with no dot or glyph, on its own row below the
+  badge. it is left-padded to the width minus 4 columns when that fits, and cut
+  with `…` when it does not. a client factotum does not know still shows the badge
+  alone.
 - **plan.** the plan row reads `plan <change> <bar> <done>/<total>`, with no colon
   after `plan`, and no next-task text. the bar is 10 cells: filled in purple for the done
   share, and dim for the rest. when every box is done the
