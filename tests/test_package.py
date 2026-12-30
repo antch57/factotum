@@ -1426,7 +1426,6 @@ class DocsWorkflowTest(unittest.TestCase):
         # a click copies the choice over before it navigates; the keys come from the home paths
         click = script.index("nav.addEventListener(\"click\"")
         call = script.index("mirror(cur,other)")
-        self.assertLess(script.index("e.ctrlKey", click), call)
         self.assertLess(call, script.index("fetch("))
         # a palette toggle copies the new choice over straight away, so a later click has it
         toggle = script.index("[data-md-component=palette]")
@@ -1434,6 +1433,16 @@ class DocsWorkflowTest(unittest.TestCase):
         self.assertIn("function carry(){mirror(", script)
         self.assertIn("home[from]+", script)
         self.assertIn("home[to]+", script)
+
+    def test_docs_site_switcher_script_mirrors_the_palette_on_modified_clicks(self):
+        script = self.load_docs_site().SCRIPT
+        click = script.index("nav.addEventListener(\"click\"")
+        handler = script[click:]
+        # a ctrl/cmd/middle click opens a new tab: the palette is copied before the modifier
+        # check returns, and the default is left alone so the browser opens the tab
+        self.assertLess(handler.index("mirror(cur,other)"), handler.index("e.ctrlKey"))
+        self.assertLess(handler.index("e.ctrlKey"), handler.index("e.preventDefault()"))
+        self.assertRegex(handler, r"e\.button\)return;")
 
     def test_docs_site_refuses_unusable_configs(self):
         config_for = lambda tree: tree / "zensical.toml"
