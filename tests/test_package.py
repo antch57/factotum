@@ -464,6 +464,21 @@ class PackageTest(unittest.TestCase):
         for line in token_lines:
             self.assertTrue(line.endswith("${{ secrets.HOMEBREW_TAP_TOKEN }}"), line)
 
+    def test_homebrew_job_checks_the_asset_digest(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        job = workflow.split("\n  homebrew:\n", 1)[1].split("\n  deployment:\n", 1)[0]
+        step = job.split("- name: Download release archive and calculate SHA-256", 1)[1]
+        step = step.split("\n      - uses: actions/checkout", 1)[0]
+        self.assertIn(".digest", step)
+        self.assertIn("sha256:", step)
+        error = step.index("::error::release asset")
+        self.assertIn("digest", step[error:].splitlines()[0])
+        self.assertTrue(step[error:].split("\n", 2)[1].strip() == "exit 1")
+        self.assertLess(error, step.index('echo "sha256='))
+        warning = step.index("::warning::release asset")
+        self.assertIn("digest", step[warning:].splitlines()[0])
+        self.assertNotIn("exit 1", step[warning:].split("\n", 2)[1])
+
     def test_release_workflow_uses_new_release_tag_script_and_serializes_runs(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("scripts/new_release_tag.sh", workflow)

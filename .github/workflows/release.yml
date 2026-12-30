@@ -141,9 +141,13 @@ jobs:
           downloaded=false
           for attempt in $(seq 1 "$max_attempts"); do
             echo "Locating release archive (attempt $attempt/$max_attempts): $asset_name"
-            asset_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
-              --jq ".assets[] | select(.name == \"$asset_name\") | .id" \
+            asset_info="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+              --jq ".assets[] | select(.name == \"$asset_name\") | \"\(.id) \(.digest // \"\")\"" \
               2>/dev/null || true)"
+            asset_id="${asset_info%% *}"
+            asset_digest="${asset_info#* }"
+            [ "$asset_digest" != "$asset_info" ] || asset_digest=""
+            asset_digest="${asset_digest#sha256:}"
             asset_endpoint="/repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"
             if [ -n "$asset_id" ] && gh api \
               --header "Accept: application/octet-stream" \
@@ -163,8 +167,15 @@ jobs:
             echo "::error::Release archive download failed unexpectedly: $asset_name"
             exit 1
           fi
+          computed="$(sha256sum factotum.tar.gz | cut -d' ' -f1)"
+          if [ -z "$asset_digest" ]; then
+            echo "::warning::release asset $asset_name has no recorded digest; using the computed SHA-256"
+          elif [ "$asset_digest" != "$computed" ]; then
+            echo "::error::release asset $asset_name digest $asset_digest does not match the downloaded archive $computed"
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(sha256sum factotum.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "sha256=$computed" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/homebrew-tap
