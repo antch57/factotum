@@ -236,17 +236,12 @@ asset and opens or updates the formula pull request.
 
 ## homebrew formulas
 
-`factotum.rb` is the only formula seed in this repository. `factotum-beta.rb`
-lives only in the tap, `antch57/homebrew-tap/`, and the workflow updates it in
-place. when the tap lacks a formula, the workflow copies its seed from this
-repository, then rewrites its `url`, `homepage` and checksum from the repository
-that made the release (the `OWNER/REPO` in the seed is a placeholder). if the tap
-lacks a formula and this repository has no seed for it, a beta release fails the
-`homebrew` job with an error that names the formula; add the formula to the tap by
-hand. a stable release skips that formula with a warning, so a missing tap
-`factotum-beta.rb` cannot block the `factotum.rb` update. the
-seed is excluded from the release archives because it belongs in the tap. the
-formula installs the archive under `libexec`, exposes `bin/factotum` and the `fct`
+`factotum.rb` and `factotum-beta.rb` live only in the tap,
+`antch57/homebrew-tap/`, and the workflow rewrites their `url`, `homepage` and
+checksum in place. if the tap lacks a formula the release updates, the `homebrew`
+job fails with an error that names the file, so add it to the tap by hand. a
+stable release skips a missing `factotum-beta.rb`, so it cannot block the
+`factotum.rb` update. the formula installs the archive under `libexec`, exposes `bin/factotum` and the `fct`
 alias, and its `test` block checks that `factotum --version` prints `Factotum`
 and that `fct --version` prints the same output.
 
@@ -255,7 +250,7 @@ releases route by channel (`scripts/update_homebrew_formula.py --targets`):
 | release | formulas updated in the tap pull request |
 |---|---|
 | beta `X.Y.Z-beta.N` | `factotum-beta.rb` only |
-| stable `X.Y.Z` | `factotum.rb`, and `factotum-beta.rb` only when the stable version is newer than the version in the beta formula (or when the tap has no beta formula yet, which then follows the missing-formula rule above) |
+| stable `X.Y.Z` | `factotum.rb`, and `factotum-beta.rb` only when the stable version is newer than the version in the beta formula (skipped when the tap has no beta formula) |
 
 so a beta user is never behind stable, and a hotfix older than the current
 beta cannot roll `factotum-beta` back.
