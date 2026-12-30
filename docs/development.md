@@ -17,6 +17,8 @@ run these from the checkout. a `Makefile` wraps the common ones; run `make` to l
 | `make sandbox` | open a shell in the fake-claude sandbox; `CMD=...` runs one command instead |
 | `make preview` | show the launch arguments for `CLIENT` (default `demo`) without starting claude |
 | `make sandbox-reset` | rebuild the sandbox from scratch |
+| `make dev-tap` | build a local homebrew tap from the working tree and install it with your real `brew` |
+| `make dev-tap-clean` | remove the dev tap and the kegs it installed |
 
 the raw commands, which `make` runs for you, are:
 
@@ -138,8 +140,30 @@ file passed with `--settings`. two variables tune it:
 - `FAKE_CLAUDE_LOG` names a file; the fake writes the launch arguments there as json.
 
 `fct config demo` inside the sandbox shows what would be launched, without launching
-anything. a scratch tap (`make dev-tap`) for trying the update flow is planned but does
-not exist yet.
+anything.
+
+## local tap
+
+`make dev-tap` builds a homebrew tap named `factotum-dev/tap` in `$SANDBOX/tap` from
+your working tree and installs it with your real `brew`, so you can try the version
+switching flow end to end. it packages the tracked files, writes two versions, `0.0.1`
+(stable) and `0.0.2-beta.1` (beta), each as a `factotum@<version>` formula, and installs
+both. `factotum` and `factotum-beta` are installed too, with beta linked at the end.
+
+it refuses to run while a factotum from another tap is installed, and prints the
+`brew uninstall` command to free it and the `brew install antch57/tap/<name>` command to
+reinstall the real one afterwards. it only removes kegs that came from `factotum-dev/tap`.
+
+```sh
+make dev-tap                # build the tap and install it
+factotum use                # show the installed versions
+factotum use 0.0.1          # switch to the dev stable
+factotum use beta           # switch back to the dev beta
+make dev-tap-clean          # uninstall its kegs, untap it and delete $SANDBOX/tap
+```
+
+`factotum use` is available on beta; a `~/bin/factotum` earlier on `PATH` wins over
+brew's. only tracked files are packaged, so `git add` new files before `make dev-tap`.
 
 ## how it is organized
 
@@ -152,8 +176,8 @@ not exist yet.
 | `personalities/`, `styles/` | built-in personalities and technical style |
 | `hooks/`, `skills/`, `.claude-plugin/` | plugin metadata, the hook entry and the skill |
 | `install.sh`, `uninstall.sh` | the curl installer and the uninstaller |
-| `Makefile` | `make` targets for the checks, the docs preview and the sandbox |
-| `scripts/dev/` | `sandbox` and `fake-claude`, the local sandbox |
+| `Makefile` | `make` targets for the checks, the docs preview, the sandbox and the dev tap |
+| `scripts/dev/` | `sandbox` and `fake-claude`, the local sandbox, and `tap` with its `formula/` files, the local dev tap |
 | `scripts/` | release and packaging scripts, `lowercase_docs.py` for the docs prose rule, and `docs_site.py` to prepare each docs channel |
 | `.github/workflows/` | CI and release workflows |
 | `openspec/` | factotum's own living specs and openspec changes |
