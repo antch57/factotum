@@ -844,6 +844,11 @@ class PackageTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("::error::", result.stdout)
         self.assertIn("#7", result.stdout)
+        # it states what happened and lists causes, rather than blaming one setting
+        self.assertIn("could not arm auto-merge", result.stdout)
+        self.assertIn("likely causes", result.stdout)
+        self.assertIn("allow auto-merge", result.stdout)
+        self.assertNotIn("check that allow auto-merge is on", result.stdout)
 
     def test_sync_beta_script_never_forces_or_merges(self):
         text = (ROOT / "scripts" / "sync_beta.sh").read_text()
