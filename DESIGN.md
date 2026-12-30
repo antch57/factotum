@@ -58,6 +58,9 @@ built-in one. The global and client `.mcp.json` files both load.
 | `skills/factotum/` | The skill that explains the tool to the lead |
 | `.claude-plugin/` | Plugin and marketplace manifests |
 | `scripts/` | Packaging and release helpers |
+| `factotum.rb` | The stable Homebrew formula seed |
+| `install.sh`, `uninstall.sh` | The curl installer and the uninstaller |
+| `docs/` | The user and developer guides, published as the docs site |
 | `openspec/` | Living specs and change history |
 
 ## Launch

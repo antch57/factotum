@@ -109,6 +109,7 @@ both channels.
 | `sub_agents/` | `RULES.md` and one markdown file per role |
 | `personalities/`, `styles/` | built-in personalities and technical style |
 | `hooks/`, `skills/`, `.claude-plugin/` | plugin metadata, the hook entry and the skill |
+| `install.sh`, `uninstall.sh` | the curl installer and the uninstaller |
 | `factotum.rb` | the stable homebrew formula seed (the tap holds the live formulas, and `factotum-beta.rb` lives only there) |
 | `scripts/` | release and packaging scripts, `lowercase_docs.py` for the docs prose rule, and `docs_site.py` to prepare each docs channel |
 | `.github/workflows/` | CI and release workflows |

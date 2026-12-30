@@ -129,7 +129,8 @@ the full docs site is published on github pages at
 - concepts: [clients](docs/concepts/clients.md), [the lead and its roles](docs/concepts/lead-and-roles.md),
   [notes and threads](docs/concepts/notes-and-threads.md),
   [blocked owners](docs/concepts/blocked-owners.md) (keep agents out of github accounts you list),
-  [how work flows](docs/concepts/workflow.md)
+  [how work flows](docs/concepts/workflow.md),
+  [the outward guard](docs/concepts/outward-guard.md)
 - [switching clients](docs/switching.md)
 - guides: [connectors](docs/guides/connectors.md), [roles and models](docs/guides/roles-and-models.md),
   [personality](docs/guides/personality.md), [blocking owners](docs/guides/blocked-owners.md),
