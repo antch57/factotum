@@ -294,6 +294,37 @@ jobs:
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
+      - name: Close superseded Homebrew pull requests
+        if: steps.targets.outputs.list != ''
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP: ${{ github.repository_owner }}/homebrew-tap
+          VERSION: ${{ steps.checksum.outputs.version }}
+          TARGETS: ${{ steps.targets.outputs.list }}
+          MERGED: ${{ steps.merge.outputs.number }}
+        working-directory: homebrew-tap
+        run: |
+          # Cleanup never fails the job: any problem here is a warning. Fork pull requests are never touched.
+          if [ -n "$MERGED" ]; then
+            comment="Superseded by #$MERGED (factotum $VERSION)."
+          else
+            comment="Superseded by factotum $VERSION, already in the tap."
+          fi
+          if ! prs="$(gh pr list --repo "$TAP" --state open --limit 200 --json number,headRefName,isCrossRepository)"; then
+            echo "::warning::could not list open tap pull requests; skipping cleanup."; exit 0
+          fi
+          branches="$(jq -r '.[] | select(.isCrossRepository | not) | .headRefName' <<< "$prs")"
+          stale="$(python3 ../scripts/update_homebrew_formula.py --superseded "$VERSION" $TARGETS <<< "$branches")" || {
+            echo "::warning::could not work out superseded tap pull requests; skipping cleanup."; exit 0
+          }
+          for branch in $stale; do
+            number="$(jq -r --arg branch "$branch" '.[] | select(.headRefName == $branch and (.isCrossRepository | not)) | .number' <<< "$prs")"
+            if ! gh pr close "$number" --repo "$TAP" --delete-branch --comment "$comment"; then
+              echo "::warning::could not close superseded Homebrew pull request #$number ($branch)."
+              continue
+            fi
+          done
+
   deployment:
     # Records each new release as a deployment to its channel's environment,
     # linked to the GitHub Release. Skipped when the run published nothing.

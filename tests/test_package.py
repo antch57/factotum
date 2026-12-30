@@ -441,7 +441,7 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn('cp "$target"', workflow)
         self.assertNotIn("seed", workflow.lower())
         later = workflow.split("- name: Add the fct alias when missing", 1)[1]
-        self.assertEqual(later.count("TARGETS: ${{ steps.targets.outputs.list }}"), 3)
+        self.assertEqual(later.count("TARGETS: ${{ steps.targets.outputs.list }}"), 4)
         self.assertIn('--formula "homebrew-tap/$target"', workflow)
         self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
@@ -472,9 +472,27 @@ class PackageTest(unittest.TestCase):
         self.assertLess(skip, step.index("gh pr create"))
         self.assertLess(step.index("Homebrew formula PR already exists"), skip)
 
+    def test_homebrew_job_closes_superseded_tap_prs(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        step = workflow.split("- name: Close superseded Homebrew pull requests", 1)[1].split("\n  deployment:\n", 1)[0]
+        self.assertIn("if: steps.targets.outputs.list != ''\n", step)
+        self.assertNotIn("always()", step)
+        self.assertNotIn("failure()", step)
+        self.assertRegex(step, r'gh pr list --repo "\$TAP" --state open --limit \d+')
+        self.assertIn("isCrossRepository", step)
+        self.assertRegex(step, r"select\(\.isCrossRepository \| not\)")
+        self.assertRegex(step, r'--superseded "\$VERSION" \$TARGETS')
+        self.assertIn("gh pr close", step)
+        self.assertIn("--delete-branch", step)
+        self.assertIn('comment="Superseded by #$MERGED (factotum $VERSION)."', step)
+        self.assertIn('comment="Superseded by factotum $VERSION, already in the tap."', step)
+        self.assertIn('--comment "$comment"', step)
+        self.assertRegex(step, r"::warning::[^\n]*\n[^\n]*(continue|done)")
+        self.assertNotIn("exit 1", step)
+
     def test_homebrew_job_verifies_then_merges_the_tap_pr(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-        step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n  deployment:\n", 1)[0]
+        step = workflow.split("- name: Verify and merge the Homebrew pull request", 1)[1].split("\n      - name: ", 1)[0]
         self.assertIn("id: merge\n", step)
         self.assertIn("if: steps.targets.outputs.list != '' && steps.pr.outputs.skipped != 'true'", step)
         self.assertIn("GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", step)
