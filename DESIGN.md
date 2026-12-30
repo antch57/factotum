@@ -3,8 +3,8 @@
 Factotum is a small launcher for Claude Code. `factotum <client>` reads one
 client's settings and starts a lead agent in that client's workspace, in your
 own terminal. The lead plans work with OpenSpec and hands each piece to a
-focused sub-agent group (design, build, review, research, QA, security and
-more), then gives you a short readout.
+focused sub-agent group (design, build, review, research, security, docs and
+triage), then gives you a short readout.
 
 This file describes the current design. The older tmux dashboard, desktop
 notifier and self-update command are gone; there is no pane layout and no
@@ -15,7 +15,7 @@ background process.
 - One command, one terminal. The lead is a normal Claude Code session.
 - A client is a folder, and only what differs from the global defaults lives
   there. Every file is optional.
-- Settings are plain JSON with ten keys; unknown keys warn and are ignored.
+- Settings are plain JSON with nine keys; unknown keys warn and are ignored.
 - The guard is a hook that denies tool calls reaching an owner on the
   `blocked_owners` list. It is a seatbelt for mistakes, not a security
   boundary.
