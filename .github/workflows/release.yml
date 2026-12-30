@@ -199,6 +199,7 @@ jobs:
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
         run: |
+          set -o pipefail
           # Releases without a factotum@<version>.rb in the tap; the current one first, with its computed checksum.
           if ! releases="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name as $tag | "\($tag) \([.assets[] | select(.name == "factotum-\($tag | ltrimstr("v")).tar.gz") | .digest // empty] | first // "")"')"; then
             echo "::warning::Could not list releases; adding only v$VERSION to the versioned formulas."
@@ -211,6 +212,7 @@ jobs:
         env:
           VERSION: ${{ steps.checksum.outputs.version }}
         run: |
+          set -o pipefail
           # Chosen once: a stable release leaves a newer beta formula alone.
           list="$(python3 scripts/update_homebrew_formula.py --targets "$VERSION" --beta-formula homebrew-tap/Formula/factotum-beta.rb --stable-formula homebrew-tap/Formula/factotum.rb | paste -sd' ' -)"
           echo "list=$list" >> "$GITHUB_OUTPUT"
