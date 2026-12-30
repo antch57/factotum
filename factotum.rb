@@ -22,6 +22,7 @@ class Factotum < Formula
   def caveats
     <<~EOS
       Factotum needs Claude Code 2.1.295 or newer.
+      Run `factotum setup` once to check the plugins factotum relies on.
     EOS
   end
 

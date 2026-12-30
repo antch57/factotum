@@ -217,6 +217,10 @@ class PackageTest(unittest.TestCase):
         self.assertNotIn('depends_on "tmux"', formula)
         self.assertIn("def caveats", formula)
         self.assertIn("2.1.295", formula)
+        self.assertIn(
+            "Run `factotum setup` once to check the plugins factotum relies on.",
+            formula,
+        )
         self.assertIn("def install", formula)
         self.assertIn("test do", formula)
 

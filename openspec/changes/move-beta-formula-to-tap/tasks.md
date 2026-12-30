@@ -26,8 +26,8 @@ Read `brief.md` first. Base branch: `beta`. Every test lives in `tests/test_pack
 
 ## 3. Caveats point at factotum setup
 
-- [ ] 3.1 Test first. Extend `test_homebrew_formula_is_a_valid_release_scaffold` to assert that `factotum.rb` contains ``Run `factotum setup` once to check the plugins factotum relies on.``, and keep the `2.1.295` assertion. Run the test and verify it fails.
-- [ ] 3.2 Add the line under `Factotum needs Claude Code 2.1.295 or newer.` in the `<<~EOS` caveats block of `factotum.rb`, at the same indentation. Verify the test passes and the full suite passes, then commit `build(homebrew): point the formula caveats at factotum setup`.
+- [x] 3.1 Test first. Extend `test_homebrew_formula_is_a_valid_release_scaffold` to assert that `factotum.rb` contains ``Run `factotum setup` once to check the plugins factotum relies on.``, and keep the `2.1.295` assertion. Run the test and verify it fails.
+- [x] 3.2 Add the line under `Factotum needs Claude Code 2.1.295 or newer.` in the `<<~EOS` caveats block of `factotum.rb`, at the same indentation. Verify the test passes and the full suite passes, then commit `build(homebrew): point the formula caveats at factotum setup`.
 
 ## 4. Docs
 
