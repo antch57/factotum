@@ -89,7 +89,7 @@ open it with `factotum client --edit <client> settings` and fix it. exit code 1.
 
 ### `warning: ... ignoring unknown key` or `ignoring workspaces`
 
-a key is outside the [nine](reference/settings.md), or is in the wrong file
+a key is outside the [ten keys](reference/settings.md), or is in the wrong file
 (`workspaces` is global only; `workspace` is client only). it is ignored; move or
 remove it.
 
