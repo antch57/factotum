@@ -51,7 +51,7 @@ STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connect
 RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "version"}
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
-        "status_line")
+        "status_line", "visuals")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
 MODEL_NAME = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 PROTECTED = "Factotum settings are changed by the user in their own terminal (factotum client --edit), not by the agent"
@@ -131,8 +131,9 @@ def load_settings(path, scope):
     for key in STRING_KEYS:
         if key in data and not isinstance(data[key], str):
             raise SettingsError("%s: %s must be a string" % (path, key))
-    if "status_line" in data and not isinstance(data["status_line"], bool):
-        raise SettingsError("%s: status_line must be true or false" % path)
+    for key in ("status_line", "visuals"):
+        if key in data and not isinstance(data[key], bool):
+            raise SettingsError("%s: %s must be true or false" % (path, key))
     owners = data.get("blocked_owners", [])
     if not isinstance(owners, str) and not (isinstance(owners, list) and all(isinstance(o, str) for o in owners)):
         raise SettingsError("%s: blocked_owners must be a string or a list of strings" % path)
@@ -168,6 +169,7 @@ def resolve(client, harness_flag=None):
     rows.append(("workspace",) + nearest("workspace", default))
     rows.append(("model",) + nearest("model", "sonnet"))
     rows.append(("status_line",) + nearest("status_line", True))
+    rows.append(("visuals",) + nearest("visuals", True))
     plugin_defaults = dict({"*": False}, **{key: False for key in RELIED_PLUGINS},
                           **{key: True for key in DEFAULT_ON_PLUGINS})
     for key, builtin in (("models", DEFAULT_MODELS), ("plugins", plugin_defaults)):

@@ -78,6 +78,22 @@ class ClientConfigTests(CoreTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.row(result, "status_line").split(), ["status_line", "false", "acme"])
 
+    def test_config_shows_visuals_default_right_after_status_line(self):
+        self.write_client("acme", {})
+        result = self.run_core("config", "acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.row(result, "visuals").split(), ["visuals", "true", "built-in"])
+        keys = [line.split()[0] for line in result.stdout.splitlines() if line.strip()]
+        self.assertEqual(keys[keys.index("status_line") + 1], "visuals")
+
+    def test_client_visuals_wins_without_a_warning(self):
+        self.write_global({"visuals": True})
+        self.write_client("acme", {"visuals": False})
+        result = self.run_core("config", "acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(self.row(result, "visuals").split(), ["visuals", "false", "acme"])
+
     def test_one_role_overridden(self):
         self.write_client("acme", {"models": {"build": "opus"}})
         result = self.run_core("config", "acme")
@@ -850,6 +866,14 @@ class WrongTypeTests(CoreTestCase):
         result = self.run_core("config", "acme")
         self.assertEqual(result.returncode, 1)
         self.assertTrue(result.stderr.strip().endswith("status_line must be true or false"), result.stderr)
+
+    def test_wrong_typed_visuals_says_true_or_false(self):
+        self.write_client("acme", {"visuals": "off"})
+        result = self.run_core("config", "acme")
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(len(result.stderr.strip().splitlines()), 1, result.stderr)
+        self.assertTrue(result.stderr.strip().endswith("visuals must be true or false"), result.stderr)
 
     def test_unknown_key_warns_once(self):
         self.write_client("acme", {"autopilot": True})
