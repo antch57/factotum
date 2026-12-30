@@ -533,6 +533,8 @@ class PackageTest(unittest.TestCase):
         script = ROOT / "scripts" / "update_homebrew_formula.py"
         for targets, names, failing in (
             (["factotum.rb", "factotum-beta.rb"], ["factotum.rb", "factotum-beta.rb", "Aliases/fct"], None),
+            (["Formula/factotum-beta.rb"], ["Formula/factotum-beta.rb", "Aliases/fct"], None),
+            (["Formula/factotum-beta.rb"], ["factotum-beta.rb"], "factotum-beta.rb"),
             (["factotum-beta.rb"], ["factotum-beta.rb", "README.md"], "README.md"),
             (["factotum-beta.rb"], ["factotum.rb"], "factotum.rb"),
             (["factotum.rb"], [], ""),
@@ -578,13 +580,14 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(workflow.count("    permissions:\n"), 3)
         self.assertIn("Homebrew formula PR already exists", workflow)
         self.assertIn("Aliases/fct", workflow)
-        self.assertIn("../factotum.rb", workflow)
+        self.assertIn("../Formula/factotum.rb", workflow)
+        self.assertNotIn("../factotum.rb", workflow)
 
     def test_homebrew_job_routes_formulas_by_channel(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn(r"(-beta\.(0|[1-9][0-9]*))?$", workflow)
         self.assertNotIn(r"\.(0|[1-9][0-9]*)$ ]]", workflow)
-        self.assertIn('--targets "$VERSION" --beta-formula homebrew-tap/factotum-beta.rb', workflow)
+        self.assertIn('--targets "$VERSION" --beta-formula homebrew-tap/Formula/factotum-beta.rb', workflow)
         self.assertNotIn("factotum@beta", workflow)
         self.assertEqual(workflow.count("--targets"), 1)
         self.assertIn('list="$(python3 scripts/update_homebrew_formula.py', workflow)
@@ -594,12 +597,25 @@ class PackageTest(unittest.TestCase):
         self.assertIn('read -r -a targets <<< "$TARGETS"', workflow)
         self.assertNotIn('cp "$target"', workflow)
         self.assertNotIn("seed", workflow.lower())
-        later = workflow.split("- name: Add the fct alias when missing", 1)[1]
+        later = workflow.split("- name: Select formulas to update", 1)[1]
         self.assertEqual(later.count("TARGETS: ${{ steps.targets.outputs.list }}"), 4)
-        self.assertIn('--formula "homebrew-tap/$target"', workflow)
+        self.assertIn('--formula "homebrew-tap/Formula/$target"', workflow)
         self.assertIn('git add "${targets[@]}" Aliases/fct', workflow)
         self.assertNotIn("git add factotum.rb Aliases/fct", workflow)
         self.assertNotIn("--formula homebrew-tap/factotum.rb", workflow)
+
+    def test_homebrew_job_moves_formulas_into_formula_dir(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertNotIn("Add the fct alias when missing", workflow)
+        self.assertLess(workflow.index("path: homebrew-tap"), workflow.index("- name: Move the formulas into Formula/"))
+        step = workflow.split("- name: Move the formulas into Formula/", 1)[1].split("\n      - name: ", 1)[0]
+        self.assertNotIn("if:", step)
+        self.assertIn("mkdir -p Formula", step)
+        for name in ("factotum.rb", "factotum-beta.rb"):
+            self.assertIn(f'[ -f {name} ]', step)
+            self.assertIn(f"git mv {name} Formula/{name}", step)
+        self.assertIn("ln -sfn ../Formula/factotum.rb Aliases/fct", step)
+        self.assertIn("ln -sfn ../Formula/factotum-beta.rb Aliases/fct-beta", step)
 
     def test_homebrew_job_updates_the_tap_one_release_at_a_time(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text()
@@ -607,7 +623,7 @@ class PackageTest(unittest.TestCase):
         head, steps = job.split("\n    steps:\n", 1)
         self.assertIn("    concurrency:\n      group: homebrew-tap\n      cancel-in-progress: false\n", head)
         self.assertIn("group: release-${{ github.ref }}", workflow)
-        self.assertIn("--stable-formula homebrew-tap/factotum.rb", workflow)
+        self.assertIn("--stable-formula homebrew-tap/Formula/factotum.rb", workflow)
         self.assertEqual(workflow.count("--targets"), 1)
         select, rest = steps.split("- name: Select formulas to update", 1)[1].split("\n      - name: ", 1)
         self.assertRegex(select, r'\[ -n "\$list" \] \|\| echo "::warning::[^"]*newer')
