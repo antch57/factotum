@@ -297,7 +297,23 @@ class PackageTest(unittest.TestCase):
                 self.assertEqual(result.stdout, expected)
             missing = subprocess.run([sys.executable, str(script), "--targets", "0.2.1",
                                       "--beta-formula", str(Path(tmp) / "none.rb")], capture_output=True, text=True)
-            self.assertEqual(missing.stdout, "factotum.rb\nfactotum-beta.rb\n")
+            self.assertEqual(missing.returncode, 0, missing.stderr)
+            self.assertEqual(missing.stdout, "factotum.rb\n")
+            self.assertIn("skipping factotum-beta.rb", missing.stderr)
+            beta_missing = subprocess.run([sys.executable, str(script), "--targets", "0.2.1-beta.1",
+                                           "--beta-formula", str(Path(tmp) / "none.rb")],
+                                          capture_output=True, text=True)
+            self.assertEqual(beta_missing.stdout, "factotum-beta.rb\n")
+
+    def test_formula_update_fails_on_a_missing_formula(self):
+        script = ROOT / "scripts" / "update_homebrew_formula.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "factotum.rb"
+            result = subprocess.run([sys.executable, str(script), "--formula", str(path), "--version", "0.2.1",
+                                     "--sha256", "a" * 64, "--repository", "acme/factotum"],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(str(path), result.stderr)
 
     def test_formula_targets_cli_prints_one_target_per_line(self):
         script = ROOT / "scripts" / "update_homebrew_formula.py"
