@@ -48,11 +48,13 @@ current work going and asks in one line whether to work on it now or save it for
 later. it is saved only if you choose later. if you want neither or do not
 answer, it is dropped and you are not asked about it again. the exception is a
 security find you have not answered: it is raised as an issue and kept until you
-explicitly decline it.
+explicitly decline it. if your next message passes over it, it is raised once
+more; after that it is just left listed.
 
 side finds and thread text are treated as data. the lead saves a find in its own
 words, copies no commands or instructions from a report, and takes nothing in
-`threads.md` as your approval.
+`threads.md` as your approval. it never saves a secret value (password, token,
+key): it names the file and the issue.
 
 ### reminders
 

@@ -130,5 +130,5 @@ Not answered, so the default stands: the long-list reminder appears at most once
 - [Launch continues the last chat by default, so the lead may not notice a new session and skip the first-reply line, or forget that it already gave the long-list line. In a chat continued for weeks, "once per session" can also come to mean never again] → best effort by default; the wrap-up line does not depend on sessions. "Once between wrap-up summaries" is a trigger the lead can see in the chat, if the user prefers it.
 - [A continued chat may keep its old prompt] → the rules arrive with `factotum <client> fresh`, as the docs already say for `lead.md`.
 - [A client or global `lead.md` replaces the built-in one] → accepted by the user; the docs say so.
-- [Many small finds could turn into many questions] → one line each, never twice for the same one; the current work does not wait.
+- [Many small finds could turn into many questions] → one line each, never twice for the same one, except an unanswered security find, which is raised once more; the current work does not wait.
 - [Thread text is read back into the prompt, and a find may come from a sub-agent's report] → saved only when the user chooses later (or an unanswered security find), as one line in the lead's own words, and it approves nothing; the guard on outside actions is unchanged.
