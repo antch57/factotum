@@ -1052,6 +1052,13 @@ class LaunchTests(CoreTestCase):
         index = self.home / "factotum" / "acme" / "INDEX.md"
         self.assertIn("# acme workspace index", index.read_text())
 
+    def test_lead_prompt_tells_the_lead_to_keep_the_index(self):
+        self.make_client("acme")
+        module = self.load()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            prompt = module.lead_prompt("acme")
+        self.assertIn("## Workspace index", prompt)
+
     def test_launch_keeps_an_existing_workspace_index(self):
         self.make_client("acme")
         index = self.home / "factotum" / "acme" / "INDEX.md"

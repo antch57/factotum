@@ -890,7 +890,7 @@ def connector_state(client):
 INDEX_TEMPLATE = """# %(client)s workspace index
 
 Read this first. A map of this workspace, kept by the lead. Live status goes in
-`~/.factotum/clients/%(client)s/threads.md`; standing facts in `notes.md` beside it.
+`threads.md` and standing facts in `notes.md` (paths in the lead's prompt).
 
 ## Layout
 
