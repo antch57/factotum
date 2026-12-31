@@ -119,7 +119,9 @@ source clone it is the checkout.
 the folder named by `workspace` (default `~/factotum/<client>`) is where the
 lead runs. its layout is described in
 [the lead and its roles](../concepts/lead-and-roles.md). factotum creates the
-folder at launch if it is missing and touches nothing else in it.
+folder and a starter `INDEX.md` at launch if they are missing. it never
+overwrites an `INDEX.md` and touches nothing else in it; the lead keeps that
+file current.
 
 ## minimum harness version
 

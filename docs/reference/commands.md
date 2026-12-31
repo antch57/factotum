@@ -43,8 +43,8 @@ in order, a launch:
    with `visuals` on, it also passes `--plugin-dir <factotum folder>/look`
    to `claude`, and sets the look in the launch settings whatever a theme of
    yours or the client's says;
-4. creates the workspace folder if it is missing, changes into it and replaces
-   itself with the harness.
+4. creates the workspace folder and a starter `INDEX.md` in it if they are
+   missing, changes into the folder and replaces itself with the harness.
 
 the last chat continues unless you pass `fresh`, or the workspace has no saved
 chat yet. edits to `lead.md`, `notes.md` or `threads.md` reach the lead after

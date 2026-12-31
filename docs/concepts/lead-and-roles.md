@@ -74,6 +74,7 @@ the lead's workspace follows one layout, so every agent knows where things are:
 
 ```text
 <workspace>/
+  INDEX.md                                     # map of the workspace, kept by the lead
   projects/<project>/repos/<repo>              # the clones (main checkouts)
   projects/<project>/worktrees/<repo>/<branch> # sub-agent working copies
   projects/<project>/docs/                     # project notes
