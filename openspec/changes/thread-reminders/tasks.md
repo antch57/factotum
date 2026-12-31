@@ -47,6 +47,14 @@ The user decided that the pull request carries this folder. This task is the one
 
 - [x] 8.1 Tick this box in the main checkout, then copy `openspec/changes/thread-reminders/` from there to the same path in the worktree and commit only that folder. Verify: `diff -r` between the two folders prints nothing, every box is ticked, and `make check` still passes.
 
+## 9. Hold go mode during a detour (`fix(lead): hold go mode while a detour is active`)
+
+A review finding: `## Go mode` still started the next task after a switch to a detour. This commit also carries the change folder.
+
+- [x] 9.1 Add the new test `test_go_mode_holds_the_parked_change_during_a_detour` with the phrases of "Go mode holds the parked change", looked up only in the `## Go mode` section. Verify: it fails on the first phrase.
+- [x] 9.2 In `lead.md`, add the sentence from `design.md` to the first paragraph of `## Go mode`. Verify: the class passes.
+- [x] 9.3 Run `make check` and `openspec validate thread-reminders --strict`, then copy the change folder to the main checkout. Verify: both pass and `diff -r` prints nothing.
+
 ## Workflow follow-up
 
 - The lead will run review and security review in parallel once, before the pull request opens.

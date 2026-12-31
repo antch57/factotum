@@ -309,6 +309,15 @@ class LeadPromptTests(CoreTestCase):
         ):
             self.assertIn(phrase, change)
 
+    def test_go_mode_holds_the_parked_change_during_a_detour(self):
+        lead = (ROOT / "lead.md").read_text()
+        go_mode = " ".join(lead.split("\n## Go mode\n")[1].split("\n## ")[0].split())
+        for phrase in (
+            "If he has switched to a detour (`## Open threads`), do not start the next task in the parked change",
+            "resume it when the detour is done",
+        ):
+            self.assertIn(phrase, go_mode)
+
     def test_sub_agents_report_side_finds(self):
         rules = " ".join((ROOT / "sub_agents" / "RULES.md").read_text().split())
         self.assertIn("notice a bug or side issue outside the job, do not fix it: name it in your report", rules)

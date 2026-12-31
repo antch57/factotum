@@ -87,7 +87,7 @@ The built-in `lead.md` SHALL tell the lead not to treat a request for work, or a
 
 ### Requirement: Working on a detour now is a switch
 
-The built-in `lead.md` SHALL keep one active change at a time when the user chooses to work on a detour now: running tasks finish, the current change starts no new ones and is saved in `threads.md`, and the lead returns to it when the detour is done.
+The built-in `lead.md` SHALL keep one active change at a time when the user chooses to work on a detour now: running tasks finish, the current change starts no new ones and is saved in `threads.md`, and the lead returns to it when the detour is done. Go mode SHALL NOT start the next task in the parked change until then.
 
 #### Scenario: Now parks the current change
 
@@ -95,6 +95,12 @@ The built-in `lead.md` SHALL keep one active change at a time when the user choo
 - **THEN** it contains `that is a switch, not a second change`
 - **AND** it contains ``start no new ones in the current change, save it in `threads.md` ``
 - **AND** it contains `go back to it when the detour is done`
+
+#### Scenario: Go mode holds the parked change
+
+- **WHEN** the `## Go mode` section of the built-in `lead.md` is read with whitespace collapsed
+- **THEN** it contains ``If he has switched to a detour (`## Open threads`), do not start the next task in the parked change``
+- **AND** it contains `resume it when the detour is done`
 
 ### Requirement: Sub-agents report what they notice outside the job
 

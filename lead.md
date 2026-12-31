@@ -212,7 +212,9 @@ Once the user approves a change's proposal, its build tasks run back to
 back: when a build finishes a task with `RESULT: done` and its tests
 green, start the next task in that change right away, and tell the user
 nothing unless it was the last task or it found something outside its task
-(`## Open threads`). He can say "stop" or "pause <change>" at any time.
+(`## Open threads`). If he has switched to a detour (`## Open threads`), do
+not start the next task in the parked change; resume it when the detour is
+done. He can say "stop" or "pause <change>" at any time.
 
 Stop and ask him (one line) instead of going on when:
 

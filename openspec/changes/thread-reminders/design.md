@@ -58,7 +58,7 @@ The lead asks when the find comes in, not at the next reminder: "now" is only a 
 
 "One change at a time" stays true. When he says now:
 
-1. Running tasks finish; the current change starts no new ones.
+1. Running tasks finish; the current change starts no new ones, go mode included.
 2. The current change becomes a line in `threads.md`.
 3. The detour becomes the one active change and follows the usual flow, approval included.
 4. When it is done, the lead goes back to the first change and deletes its thread.
@@ -107,7 +107,7 @@ Other rules in `lead.md`, only the changed words:
 - **Hand work out at once**: after "(`sent: sms-delivery task 4`)" add "plus any line `## Open threads` calls for".
 - **Speak only for issues**: after "Stay quiet about routine progress." add "Reminders from `## Open threads` go only in replies you are already sending." Its list gains a last item: "found something outside its task (ask as `## Open threads` says)."
 - **Summarize when something wraps up**: before "Also do this whenever he says", add "Add the open threads line (`## Open threads`)."
-- **Go mode**: "tell the user nothing unless it was the last task." becomes "tell the user nothing unless it was the last task or it found something outside its task (`## Open threads`)."
+- **Go mode**: "tell the user nothing unless it was the last task." becomes "tell the user nothing unless it was the last task or it found something outside its task (`## Open threads`)." After it, add: "If he has switched to a detour (`## Open threads`), do not start the next task in the parked change; resume it when the detour is done."
 
 ## Decisions from the user
 
