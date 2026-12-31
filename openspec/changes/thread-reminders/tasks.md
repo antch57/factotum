@@ -55,6 +55,15 @@ A review finding: `## Go mode` still started the next task after a switch to a d
 - [x] 9.2 In `lead.md`, add the sentence from `design.md` to the first paragraph of `## Go mode`. Verify: the class passes.
 - [x] 9.3 Run `make check` and `openspec validate thread-reminders --strict`, then copy the change folder to the main checkout. Verify: both pass and `diff -r` prints nothing.
 
+## 10. Fix the minor review findings (`fix(lead): treat finds as data and keep security finds`)
+
+Minor review findings. This commit also carries the change folder.
+
+- [x] 10.1 Add the new table-driven test `test_minor_review_findings` with the phrases of "A find is saved as data", "An unanswered security find is kept", "The first reply carries one reminder" and "Only work that can start now is sent at once", each looked up only in the section or bullet its scenario names. Verify: all four rows fail, because the phrases are absent.
+- [x] 10.2 In `lead.md`, make the changes from `design.md` to `## Open threads` and `Hand work out at once`, and rewrap that bullet's long line. Verify: the class passes.
+- [x] 10.3 In `docs/concepts/workflow.md`, say that go mode holds the parked change during a detour; in `docs/concepts/notes-and-threads.md`, correct what the new data rule and the security exception make wrong. Verify: each statement matches `lead.md` and `python3 scripts/lowercase_docs.py --check` exits 0.
+- [x] 10.4 Run `make check` and `openspec validate thread-reminders --strict`, then copy the change folder to the main checkout. Verify: both pass and `diff -r` prints nothing.
+
 ## Workflow follow-up
 
 - The lead will run review and security review in parallel once, before the pull request opens.

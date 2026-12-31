@@ -76,7 +76,8 @@ on CI, or on an outside system).
 when an idea, bug or side issue comes up outside the current task and you choose
 to work on it now, that is a switch, not a second change: running tasks finish,
 the current change starts no new ones and is saved in `threads.md`, and the lead
-goes back to it when the detour is done. anything else you ask for is queued in
+goes back to it when the detour is done. until then go mode does not start the
+next task in the parked change. anything else you ask for is queued in
 `threads.md` without asking, and confirmed in one line such as
 `queued: sms retry alarm`. this keeps each agent's context small and your
 attention on one thing.
