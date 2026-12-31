@@ -22,11 +22,15 @@ the lead's behaviour comes from `lead.md`. in short, it:
 
 - is calm and concise, and gives you the result first, then the evidence;
 - **dispatches**: every request goes to a background sub-agent right away, and
-  the lead replies in a line, so you can queue the next thing;
+  the lead replies in a line (plus a reminder line when one is due), so you can
+  queue the next thing;
 - works on **one change at a time** from design to merge, and parks the rest in
-  `threads.md`;
-- **speaks up only for issues**: a blocker, a failure, questions, or a task that
-  needs your go-ahead;
+  `threads.md`, confirming with a line such as `queued: sms retry alarm`;
+- **speaks up only for issues**: a blocker, a failure, questions, a task that
+  needs your go-ahead, or a side find outside a sub-agent's task, where it asks
+  whether to work on it now or save it for later;
+- **reminds you of open threads** with a line in replies it is already sending
+  (see [notes and threads](notes-and-threads.md#reminders));
 - never pushes, merges, deploys or touches a real external system without your
   yes in the chat.
 
@@ -58,7 +62,8 @@ those tool blocks, not a sandbox.
 
 every role shares the same sub-agent rules (`RULES.md`): stay inside the brief,
 never push or change external systems, report blockers instead of working
-around them, and use at most three helpers per job.
+around them, and use at most three helpers per job. a sub-agent that notices a
+bug or side issue outside its job does not fix it: it names it in its report.
 
 change the models with the `models` setting; see
 [roles and models](../guides/roles-and-models.md).
@@ -85,6 +90,6 @@ sub-agents are never sent outside the workspace. the default workspace is
 3. the group works, then reports `done`, `failed` or `questions` with exact
    evidence (files, commands, commit ids).
 4. the lead tells you only what needs your attention, and summarizes when a
-   change wraps up.
+   change wraps up, with a line on your open threads if there are any.
 
 [how work flows](workflow.md) walks through a full change.

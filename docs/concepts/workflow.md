@@ -35,7 +35,8 @@ the design group stops and reports it instead of writing a change by hand. then:
    fails, is blocked, or does anything outside the machine or hard to undo:
    pushing, deploying, merging, migrations, deleting data, or touching a real
    external system. say "stop" or "pause <change>" at any time, or "one at a
-   time" to approve every task yourself.
+   time" to approve every task yourself. if a build finds a bug or side issue
+   outside its task, the lead asks you about it without stopping the build.
 4. **review.** once per change, before it opens the pull request, the lead
    sends the `review` and `security` groups in parallel, on every change. `review` checks correctness, conventions
    and maintainability; `security` looks for exploitable risks. "read-only" here
@@ -70,5 +71,12 @@ the design group stops and reports it instead of writing a change by hand. then:
 
 the lead runs a single change from design to merge before starting another,
 and starts a second only when the first is hard blocked (waiting on your yes,
-on CI, or on an outside system). everything else is queued in `threads.md`.
-this keeps each agent's context small and your attention on one thing.
+on CI, or on an outside system).
+
+when an idea, bug or side issue comes up outside the current task and you choose
+to work on it now, that is a switch, not a second change: running tasks finish,
+the current change starts no new ones and is saved in `threads.md`, and the lead
+goes back to it when the detour is done. anything else you ask for is queued in
+`threads.md` without asking, and confirmed in one line such as
+`queued: sms retry alarm`. this keeps each agent's context small and your
+attention on one thing.
