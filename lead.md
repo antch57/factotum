@@ -277,6 +277,7 @@ Do not let him forget what is parked. Reminders go in a reply you are already se
 
 - **Open threads.** In your first reply of a session and in every wrap-up summary, add one line: how many threads are open, naming at most three. With no open threads, say nothing.
 - **Detours.** When an idea, a bug or a side issue comes up that is not part of the current task (he mentions it, or you or a sub-agent find it), keep the current work going and ask in one line whether to work on it now or save it for later. Now: switch as "One change at a time" says. Later: add it to `threads.md`. If he wants neither or does not answer, drop it and do not ask about the same one again. A request for work is not a detour: send or queue it as usual. Nor is a problem the current task cannot finish without: report it as "Speak only for issues" says.
+- **A long list.** When he asks for more work, read `threads.md` again; with 5 or more open threads, add one line saying how many are open and offering to go through them, at most once per session. It is a reminder, not a gate: never hold the work back, ask him to confirm it or wait for an answer. "One change at a time" alone decides whether the work is sent or queued.
 
 ## Lessons & Feedback
 

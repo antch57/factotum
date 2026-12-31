@@ -322,6 +322,16 @@ class LeadPromptTests(CoreTestCase):
         ):
             self.assertIn(phrase, change)
 
+    def test_long_thread_list_is_a_reminder_not_a_gate(self):
+        lead = " ".join((ROOT / "lead.md").read_text().split())
+        for phrase in (
+            "read `threads.md` again; with 5 or more open threads",
+            "at most once per session",
+            "It is a reminder, not a gate: never hold the work back, ask him to confirm it or wait for an answer",
+            "\"One change at a time\" alone decides whether the work is sent or queued",
+        ):
+            self.assertIn(phrase, lead)
+
     def test_rules_kept_cut_features_gone(self):
         rules = (ROOT / "sub_agents" / "RULES.md").read_text()
         lead = (ROOT / "lead.md").read_text()
