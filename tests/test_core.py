@@ -890,6 +890,12 @@ class OutwardGuardTests(CoreTestCase):
         self.assertEqual(self.decide("Bash", {"command": "python3.12 /opt/factotum/factotum.py upgrade"}), "deny")
         self.assertEqual(self.decide("Bash", {"command": "python3.11 -m factotum upgrade"}), "deny")
         self.assertIsNone(self.decide("Bash", {"command": "fct --version"}))
+        for opts in ("-W ignore", "-X dev", "-BW ignore", "-R"):
+            command = "python3 %s /opt/factotum/factotum.py upgrade" % opts
+            self.assertEqual(self.decide("Bash", {"command": command}), "deny", command)
+        self.assertEqual(self.decide("Bash", {"command": "python3.13t /opt/factotum/factotum.py upgrade"}), "deny")
+        self.assertEqual(self.decide("Bash", {"command": "python3 -X factotum.py factotum.py upgrade"}), "deny")
+        self.assertIsNone(self.decide("Bash", {"command": "python3 -W ignore /opt/factotum/factotum.py --version"}))
 
     def test_a_blocked_owner_is_denied_for_the_lead_too(self):
         self.write_client("acme", {"blocked_owners": ["blockedco"]})

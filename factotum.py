@@ -1497,6 +1497,24 @@ def plain_words(args):
     return out
 
 
+def python_script(args):
+    """The index of the script in a python call's arguments, read by Python's option rules, or None."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--":
+            return i + 1 if i + 1 < len(args) else None
+        if arg == "-" or not arg.startswith("-"):
+            return None if arg == "-" else i
+        if arg.startswith("--"):
+            i += 2 if arg == "--check-hash-based-pycs" else 1
+            continue
+        letters = arg[1:]
+        taken = next((n for n, c in enumerate(letters) if c in "cmWX"), None)
+        i += 2 if taken is not None and taken == len(letters) - 1 else 1
+    return None
+
+
 def forge_api_write(args):
     """Is this `gh api` or `glab api` call anything but a GET? Fields without a method make it a POST."""
     method, fields = None, False
@@ -1571,11 +1589,12 @@ def call_reason(words):
         return "aws %s %s" % (first, plain[1])
     if program in ("curl", "wget"):
         return "an HTTP write" if http_write(args) else None
-    is_python = re.fullmatch(r"python(3(\.\d+)?)?", program) is not None
+    is_python = re.fullmatch(r"python(3(\.\d+)?t?)?", program) is not None
     if is_python and "-m" in args:
         return call_reason(args[args.index("-m") + 1:])
-    if is_python and first.rsplit("/", 1)[-1] == "factotum.py":
-        return call_reason(["factotum.py"] + args[args.index(first) + 1:])
+    script = python_script(args) if is_python else None
+    if script is not None and args[script].rsplit("/", 1)[-1] == "factotum.py":
+        return call_reason(["factotum.py"] + args[script + 1:])
     if program in MIGRATORS and (any(MIGRATION.match(a) for a in plain)
                                  or (program == "prisma" and plain[:2] == ["db", "push"])):
         return "a database migration"
