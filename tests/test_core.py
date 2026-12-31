@@ -2187,6 +2187,46 @@ for line in sys.stdin:
             put("archive", "- [ ] 1 Archived\n")
             self.assertEqual(run(), (0, "factotum: acme\nno connectors\n", 0))
 
+    def test_status_line_follows_the_focused_change(self):
+        work = self.home / "work"
+        client = self.make_client("acme", {"workspace": str(work)})
+        module = self.load()
+        changes = work / "projects" / "p" / "repos" / "r" / "openspec" / "changes"
+
+        def put(change, text, age=0):
+            path = changes / change / "tasks.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            os.utime(path, (time.time() - age, time.time() - age))
+
+        def focus(text):
+            (client / "state").mkdir(exist_ok=True)
+            (client / "state" / "focus.json").write_text(text)
+
+        def run():
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, {"HOME": str(self.home), "NO_COLOR": "1"}), \
+                    mock.patch.object(module.subprocess, "Popen") as popen, \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                module.main(["status-line", "acme"])
+            self.assertEqual((popen.call_count, err.getvalue()), (0, ""))
+            return out.getvalue().splitlines()[2:]
+
+        put("old-one", "- [ ] 1 Old\n", age=100)
+        put("new-one", "- [ ] 1 Go\n")
+        with self.subTest("the focused change wins over a newer tasks.md"):
+            focus(json.dumps({"project": "p", "repo": "r", "change": "old-one"}))
+            self.assertEqual(run(), ["plan: old-one 0/1 · next 1 Old"])
+        with self.subTest("a focus without tasks shows no plan row"):
+            (changes / "draft").mkdir()
+            focus(json.dumps({"project": "p", "repo": "r", "change": "draft"}))
+            self.assertEqual(run(), [])
+        with self.subTest("a stale or damaged focus falls back to the newest tasks.md"):
+            for text in (json.dumps({"project": "p", "repo": "r", "change": "gone"}),
+                         json.dumps({"project": "..", "repo": "r", "change": "x"}), "{not json"):
+                focus(text)
+                self.assertTrue(run()[0].startswith("plan: new-one "), text)
+
     def test_status_line_chooses_themed_or_plain_look(self):
         self.make_client("acme")
         module = self.load()

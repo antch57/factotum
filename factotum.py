@@ -687,8 +687,16 @@ def plan_row(change, text, columns):
     return row[:width - 1] + "…" if width and len(row) > width else row
 
 
-def active_tasks(workspace):
-    """(change, text) of the newest tasks.md under the workspace's projects, archive skipped; None when there is none."""
+def active_tasks(workspace, focus=None):
+    """(change, text) of the focused change's tasks.md, else the newest one under the workspace's projects; None when there is none."""
+    if focus:
+        folder = Path(workspace).expanduser() / "projects" / focus[0] / "repos" / focus[1] / "openspec" / "changes" / focus[2]
+        if folder.is_dir() and not folder.is_symlink():
+            path = folder / "tasks.md"
+            if path.is_symlink() or not path.is_file():
+                return None
+            with open(path, "rb") as handle:
+                return focus[2], handle.read(PLAN_READ_MAX).decode("utf-8", "replace")
     best, best_time = None, None
     for path in Path(workspace).expanduser().glob("projects/*/repos/*/openspec/changes/*/tasks.md"):
         if path.parent.name == "archive" or path.is_symlink() or not path.is_file():
@@ -813,7 +821,7 @@ def status_line(client):
     plan = None
     if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir():
         try:
-            plan = active_tasks(next(value for key, value, _ in resolve(client) if key == "workspace"))
+            plan = active_tasks(next(value for key, value, _ in resolve(client) if key == "workspace"), read_focus(client))
         except Exception:
             plan = None
     columns = os.environ.get("COLUMNS")
