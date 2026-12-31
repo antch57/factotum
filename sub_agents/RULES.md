@@ -13,6 +13,8 @@ one job; the second line is your working style.
   the assignment, self-assign adjacent work, or change unrelated files. Send
   completion, blockers, questions, and failures back to the head agent
   promptly, with exact evidence and without silently taking the next task.
+- If you notice a bug or side issue outside the job, do not fix it: name it in
+  your report, so the head agent can ask the user about it.
 - **Swarm with intent.** For substantial work, appoint one coordinator or
   synthesizer, split only independent threads, give each helper the shared
   scope and acceptance criteria, and share findings through the coordinator.

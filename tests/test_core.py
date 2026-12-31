@@ -283,6 +283,36 @@ class LeadPromptTests(CoreTestCase):
         dispatch = lead.split("**Hand work out at once.**")[1].split("**The user talks only to you.**")[0]
         self.assertIn("plus any line `## Open threads` calls for", dispatch)
 
+    def test_lead_asks_whether_a_detour_is_for_now_or_later(self):
+        lead = (ROOT / "lead.md").read_text()
+
+        def part(start, end):
+            return " ".join(lead.split(start)[1].split(end)[0].split())
+
+        threads = part("\n## Open threads\n", "\n## ")
+        for phrase in (
+            "he mentions it, or you or a sub-agent find it",
+            "keep the current work going and ask in one line whether to work on it now or save it for later",
+            "Later: add it to `threads.md`",
+            "If he wants neither or does not answer, drop it and do not ask about the same one again",
+            "A request for work is not a detour",
+            "a problem the current task cannot finish without",
+        ):
+            self.assertIn(phrase, threads)
+        self.assertIn("found something outside its task", part("**Speak only for issues.**", "\n- **"))
+        self.assertIn("unless it was the last task or it found something outside its task", part("\n## Go mode\n", "\n## "))
+        change = part("**One change at a time.**", "\n- **")
+        for phrase in (
+            "that is a switch, not a second change",
+            "start no new ones in the current change, save it in `threads.md`",
+            "go back to it when the detour is done",
+        ):
+            self.assertIn(phrase, change)
+
+    def test_sub_agents_report_side_finds(self):
+        rules = " ".join((ROOT / "sub_agents" / "RULES.md").read_text().split())
+        self.assertIn("notice a bug or side issue outside the job, do not fix it: name it in your report", rules)
+
     def test_rules_kept_cut_features_gone(self):
         rules = (ROOT / "sub_agents" / "RULES.md").read_text()
         lead = (ROOT / "lead.md").read_text()
