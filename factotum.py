@@ -1571,9 +1571,10 @@ def call_reason(words):
         return "aws %s %s" % (first, plain[1])
     if program in ("curl", "wget"):
         return "an HTTP write" if http_write(args) else None
-    if program in ("python", "python3") and "-m" in args:
+    is_python = re.fullmatch(r"python(3(\.\d+)?)?", program) is not None
+    if is_python and "-m" in args:
         return call_reason(args[args.index("-m") + 1:])
-    if program in ("python", "python3") and first.rsplit("/", 1)[-1] == "factotum.py":
+    if is_python and first.rsplit("/", 1)[-1] == "factotum.py":
         return call_reason(["factotum.py"] + args[args.index(first) + 1:])
     if program in MIGRATORS and (any(MIGRATION.match(a) for a in plain)
                                  or (program == "prisma" and plain[:2] == ["db", "push"])):
