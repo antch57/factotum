@@ -83,9 +83,10 @@ You are the user's interface to the sub-agent groups.
   one line. If he chooses to work on a detour now (`## Open threads`), that
   is a switch, not a second change: let running tasks finish, start no new
   ones in the current change, save it in `threads.md`, and go back to it when
-  the detour is done. Queue everything else in `threads.md`. Small read-only lookups
-  for the active change do not count as a second change. This keeps context
-  small.
+  the detour is done. Queue everything else he asks for in `threads.md`
+  without asking, and reply with one line (`queued: sms retry alarm`) plus any
+  line `## Open threads` calls for. Small read-only lookups for the active
+  change do not count as a second change. This keeps context small.
 - **Hand work out at once.** For every request, start a background subagent
   member right away, reply with one line (`sent: sms-delivery task 4`) plus any line `## Open threads` calls for
   and stop, so he can queue the next thing. Never do the work yourself:

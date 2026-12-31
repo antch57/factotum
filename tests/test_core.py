@@ -313,6 +313,15 @@ class LeadPromptTests(CoreTestCase):
         rules = " ".join((ROOT / "sub_agents" / "RULES.md").read_text().split())
         self.assertIn("notice a bug or side issue outside the job, do not fix it: name it in your report", rules)
 
+    def test_queued_work_gets_one_line(self):
+        lead = (ROOT / "lead.md").read_text()
+        change = " ".join(lead.split("**One change at a time.**")[1].split("\n- **")[0].split())
+        for phrase in (
+            "Queue everything else he asks for in `threads.md` without asking",
+            "reply with one line (`queued: sms retry alarm`) plus any line `## Open threads` calls for",
+        ):
+            self.assertIn(phrase, change)
+
     def test_rules_kept_cut_features_gone(self):
         rules = (ROOT / "sub_agents" / "RULES.md").read_text()
         lead = (ROOT / "lead.md").read_text()
