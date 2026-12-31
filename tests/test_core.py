@@ -341,7 +341,7 @@ class LeadPromptTests(CoreTestCase):
         ):
             self.assertIn(phrase, lead)
 
-    def test_minor_review_findings(self):
+    def test_lead_rules_for_finds_reminders_and_ready_work(self):
         lead = (ROOT / "lead.md").read_text()
 
         def part(start, end):
@@ -357,6 +357,8 @@ class LeadPromptTests(CoreTestCase):
             (threads, "If your first reply already carries the open-threads line, this one waits for the next "
                       "time he asks for work"),
             (dispatch, "For every request that can start now, start a background subagent"),
+            (threads, "Never save a secret value (password, token, key): name the file and the issue."),
+            (threads, "If his next message passes over it, raise it once more; after that just leave it listed."),
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, where)

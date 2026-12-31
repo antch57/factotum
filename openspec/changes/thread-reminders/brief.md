@@ -34,5 +34,5 @@ Checked against `beta` at `838a5b1`, the branch the pull request targets.
 - Do not create `threads.md` in `lead_prompt` or `new_client`.
 - Tests keep `HOME` in the temporary folder; never touch the real home.
 - macOS `sed -i` fails here; edit with the edit tool or Python.
-- Tick tasks in the main checkout. The pull request carries `openspec/changes/thread-reminders/`, but only through tasks 8.1, 9 and 10; keep it out of every other commit.
+- Tick tasks in the main checkout. The pull request carries `openspec/changes/thread-reminders/`, but only through tasks 8.1, 9, 10 and 11; keep it out of every other commit.
 - Factotum's guard refuses a shell call that lists real settings files; read the code, not the files.

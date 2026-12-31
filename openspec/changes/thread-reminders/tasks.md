@@ -64,6 +64,15 @@ Minor review findings. This commit also carries the change folder.
 - [x] 10.3 In `docs/concepts/workflow.md`, say that go mode holds the parked change during a detour; in `docs/concepts/notes-and-threads.md`, correct what the new data rule and the security exception make wrong. Verify: each statement matches `lead.md` and `python3 scripts/lowercase_docs.py --check` exits 0.
 - [x] 10.4 Run `make check` and `openspec validate thread-reminders --strict`, then copy the change folder to the main checkout. Verify: both pass and `diff -r` prints nothing.
 
+## 11. Fix the remaining minor findings (`fix(lead): never save secrets and re-raise a security find once`)
+
+Minor findings from the second review. This commit also carries the change folder.
+
+- [x] 11.1 Rename `test_minor_review_findings` to `test_lead_rules_for_finds_reminders_and_ready_work` and add two rows to its table, with the phrases of "A secret value is never saved" and the new phrase of "An unanswered security find is kept". Verify: exactly the two new rows fail, because the phrases are absent.
+- [x] 11.2 In `lead.md`, add the two sentences from `design.md` to `## Open threads`. Verify: the class passes.
+- [x] 11.3 In `docs/concepts/lead-and-roles.md`, say that every request that can start now goes out right away and the rest is queued. Verify: it matches `lead.md` and `python3 scripts/lowercase_docs.py --check` exits 0.
+- [x] 11.4 Run `make check` and `openspec validate thread-reminders --strict`, then copy the change folder to the main checkout. Verify: both pass and `diff -r` prints nothing.
+
 ## Workflow follow-up
 
 - The lead will run review and security review in parallel once, before the pull request opens.

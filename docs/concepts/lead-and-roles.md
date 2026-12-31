@@ -21,9 +21,9 @@ You
 the lead's behaviour comes from `lead.md`. in short, it:
 
 - is calm and concise, and gives you the result first, then the evidence;
-- **dispatches**: every request goes to a background sub-agent right away, and
-  the lead replies in a line (plus a reminder line when one is due), so you can
-  queue the next thing;
+- **dispatches**: every request that can start now goes to a background
+  sub-agent right away and the rest is queued. the lead replies in a line (plus a
+  reminder line when one is due), so you can queue the next thing;
 - works on **one change at a time** from design to merge, and parks the rest in
   `threads.md`, confirming with a line such as `queued: sms retry alarm`;
 - **speaks up only for issues**: a blocker, a failure, questions, a task that
