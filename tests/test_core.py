@@ -884,6 +884,9 @@ class OutwardGuardTests(CoreTestCase):
         self.assertEqual(self.decide("Bash", {"command": "fct upgrade --beta"}), "deny")
         self.assertEqual(self.decide("Bash", {"command": "factotum upgrade"}, sub=False), "ask")
         self.assertEqual(self.decide("Bash", {"command": "sudo fct upgrade"}), "deny")
+        self.assertEqual(self.decide("Bash", {"command": "fct-beta upgrade"}), "deny")
+        self.assertEqual(self.decide("Bash", {"command": "factotum-beta upgrade"}), "deny")
+        self.assertEqual(self.decide("Bash", {"command": "python3 -u /opt/factotum/factotum.py upgrade"}), "deny")
         self.assertIsNone(self.decide("Bash", {"command": "fct --version"}))
 
     def test_a_blocked_owner_is_denied_for_the_lead_too(self):
