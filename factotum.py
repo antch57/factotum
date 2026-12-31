@@ -1226,6 +1226,31 @@ def list_command(client):
     return 0
 
 
+def switch_command(client, name):
+    """Point the client's focus at the one change in flight that name matches; refuse none or several."""
+    workspace = next(value for key, value, _ in resolve(client) if key == "workspace")
+    found = scan_changes(workspace)
+    matches = [item for item in found if name in (item[2], "%s/%s" % (item[1], item[2]), "%s/%s/%s" % item[:3])]
+    if not matches:
+        print("no change '%s' in flight; see: %s list %s" % (name, NAME, client), file=sys.stderr)
+        return 1
+    if len(matches) > 1:
+        print("'%s' matches several changes; name one of:" % name, file=sys.stderr)
+        print("\n".join("%s/%s/%s" % item[:3] for item in matches), file=sys.stderr)
+        return 1
+    project, repo, change, _ = matches[0]
+    state = home_dir() / "clients" / client / "state"
+    private_dir(state)
+    temp = state / ("focus.json.%d.tmp" % os.getpid())
+    try:
+        write_private(temp, json.dumps({"project": project, "repo": repo, "change": change}))
+        os.replace(temp, state / "focus.json")
+    finally:
+        temp.unlink(missing_ok=True)
+    print(change_line(workspace, matches[0], (project, repo, change)))
+    return 0
+
+
 def use_command(args):
     """List the installed factotum formulae, or link one into Homebrew's bin folder."""
     target = None
@@ -1758,12 +1783,11 @@ def main(argv):
         if not CLIENT_NAME.match(args[1]) or not (home_dir() / "clients" / args[1]).is_dir():
             print("No client '%s'. Create it with: %s client --new %s" % (args[1], NAME, args[1]), file=sys.stderr)
             return 1
-        if args[0] == "list":
-            try:
-                return list_command(args[1])
-            except SettingsError as err:
-                print(err, file=sys.stderr)
-                return 1
+        try:
+            return list_command(args[1]) if args[0] == "list" else switch_command(args[1], args[2])
+        except SettingsError as err:
+            print(err, file=sys.stderr)
+            return 1
     if args[0] == "status-line" and len(args) == 2:
         return status_line(args[1])
     if args[0] == "connector-state" and len(args) == 2:

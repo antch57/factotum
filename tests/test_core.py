@@ -1791,6 +1791,43 @@ class ListTests(CoreTestCase):
             self.assertEqual(self.main(module, "list", "acme"), (0, "  p/r/a-one 0/1 · next 1 Go\n", "", 0))
             self.assertEqual(before, sorted((str(p), p.stat().st_mtime_ns) for root in (work, client) for p in root.rglob("*")))
 
+    def test_switch_focuses_one_change(self):
+        two = ["p/r/a-one", "p/r/b-one"]
+        sms = ["p/r/sms", "q/s/sms"]
+        old = {"project": "p", "repo": "r", "change": "a-one"}
+        cases = [
+            ("by change name", dict(changes=two), "b-one", 0, "* p/r/b-one no tasks yet\n", "",
+             {"project": "p", "repo": "r", "change": "b-one"}),
+            ("by qualified name", dict(changes=sms), "s/sms", 0, "* q/s/sms no tasks yet\n", "",
+             {"project": "q", "repo": "s", "change": "sms"}),
+            ("by full name replaces the focus", dict(changes=two, focus=old), "p/r/b-one", 0, "* p/r/b-one no tasks yet\n", "",
+             {"project": "p", "repo": "r", "change": "b-one"}),
+            ("unknown name keeps the focus", dict(changes=["p/r/a-one"], focus=old), "nope", 1, "",
+             "no change 'nope' in flight; see: factotum list acme\n", old),
+            ("ambiguous name", dict(changes=sms), "sms", 1, "",
+             "'sms' matches several changes; name one of:\np/r/sms\nq/s/sms\n", None),
+        ]
+        for label, spec, name, code, out, err, focus in cases:
+            with self.subTest(label):
+                self.setUp()
+                module, _, client = self.setup_work(**spec)
+                path = client / "state" / "focus.json"
+                before = path.read_bytes() if path.exists() else None
+                self.assertEqual(self.main(module, "switch", "acme", name), (code, out, err, 0))
+                if focus is None:
+                    self.assertFalse(path.exists())
+                elif code:
+                    self.assertEqual(path.read_bytes(), before)
+                else:
+                    self.assertEqual(json.loads(path.read_text()), focus)
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        with self.subTest("the list follows the switch"):
+            self.setUp()
+            module, _, _ = self.setup_work(changes=two, focus={"project": "p", "repo": "r", "change": "b-one"})
+            self.assertEqual(self.main(module, "switch", "acme", "a-one")[0], 0)
+            self.assertEqual(self.main(module, "list", "acme"),
+                             (0, "* p/r/a-one no tasks yet\n  p/r/b-one no tasks yet\n", "", 0))
+
     def test_list_and_switch_are_reserved_client_names(self):
         for name in ("list", "switch"):
             with self.subTest(name):
