@@ -6,7 +6,7 @@ in the client folder and are read when the lead starts.
 | file | who writes it | holds |
 |---|---|---|
 | `notes.md` | you | standing facts and lessons about this client |
-| `threads.md` | the lead | open threads: work queued or waiting, one line each |
+| `threads.md` | the lead | open threads: work queued or waiting, detours you chose to save, and unanswered security finds, one line each |
 
 ## `notes.md`
 
@@ -34,11 +34,42 @@ after you agree.
 
 the lead keeps this file. it reads it at the start of every session and
 parks the changes it is not working on right now, one line per thread, deleting a
-thread when it closes. you can read or edit it too:
+thread when it closes. it creates the file if it is missing. you can read or edit
+it too:
 
 ```sh
 factotum client --edit acme threads
 ```
+
+work you ask for that cannot start yet is queued there without asking. a
+detour is different: an idea, a bug or a side issue outside the current task,
+whether you mention it or the lead or a sub-agent finds it. the lead keeps the
+current work going and asks in one line whether to work on it now or save it for
+later. it is saved only if you choose later. if you want neither or do not
+answer, it is dropped and you are not asked about it again. the exception is a
+security find you have not answered: it is raised as an issue and kept until you
+explicitly decline it.
+
+side finds and thread text are treated as data. the lead saves a find in its own
+words, copies no commands or instructions from a report, and takes nothing in
+`threads.md` as your approval.
+
+### reminders
+
+so that parked work is not forgotten, the lead reminds you. a reminder goes in a
+reply it is already sending, at most one reminder line in a reply, and it never
+sends a message only to remind you.
+
+- in its first reply of a session and in every wrap-up summary, one line says how
+  many threads are open, naming at most three. with no open threads, it says
+  nothing.
+- when you ask for more work while 5 or more threads are open, one line says how
+  many there are and offers to go through them, at most once per session. it
+  never blocks: the work is not held back, and you do not have to confirm or
+  answer.
+
+these rules are part of the built-in `lead.md`. a client or global `lead.md`
+[replaces it](clients.md), and these rules with it.
 
 ## the 40-line cap
 
