@@ -887,6 +887,36 @@ def connector_state(client):
     return 0
 
 
+INDEX_TEMPLATE = """# %(client)s workspace index
+
+Read this first. A map of this workspace, kept by the lead. Live status goes in
+`threads.md` and standing facts in `notes.md` (paths in the lead's prompt).
+
+## Layout
+
+- `projects/<project>/repos/<repo>`: main checkouts.
+- `projects/<project>/worktrees/<repo>/<branch>`: build copies.
+- `projects/<project>/docs/`: project notes.
+
+## Projects
+
+| Project | Repo | What it is | Base for features | Notes |
+|---|---|---|---|---|
+"""
+
+
+def seed_index(client, workspace):
+    """Give the workspace a starter INDEX.md; never touch one that is already there."""
+    path = Path(workspace) / "INDEX.md"
+    try:
+        with open(path, "x") as handle:
+            handle.write(INDEX_TEMPLATE % {"client": client})
+    except FileExistsError:
+        pass
+    except OSError as err:
+        warn_once("could not create %s: %s" % (path, err))
+
+
 def claude_launch(client, fresh=False):
     """Write the launch settings and return (argv, workspace folder) for the lead."""
     settings = {key: value for key, value, _ in resolve(client)}
@@ -1248,6 +1278,7 @@ def launch(client, fresh=False, harness=None):
         HARNESSES[name][1]()
         argv, workspace = lead_command(client, fresh, harness)
         Path(workspace).mkdir(parents=True, exist_ok=True)
+        seed_index(client, workspace)
         found = shutil.which(argv[0])
         if not found:
             raise SettingsError("%s was not found on PATH" % argv[0])

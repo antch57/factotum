@@ -1045,6 +1045,29 @@ class LaunchTests(CoreTestCase):
                 os.environ["NO_COLOR"] = no_color
             return module.lead_command(client, fresh)
 
+    def test_launch_seeds_the_workspace_index(self):
+        self.make_client("acme")
+        result = self.run_launcher("acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        index = self.home / "factotum" / "acme" / "INDEX.md"
+        self.assertIn("# acme workspace index", index.read_text())
+
+    def test_lead_prompt_tells_the_lead_to_keep_the_index(self):
+        self.make_client("acme")
+        module = self.load()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            prompt = module.lead_prompt("acme")
+        self.assertIn("## Workspace index", prompt)
+
+    def test_launch_keeps_an_existing_workspace_index(self):
+        self.make_client("acme")
+        index = self.home / "factotum" / "acme" / "INDEX.md"
+        index.parent.mkdir(parents=True)
+        index.write_text("mine\n")
+        result = self.run_launcher("acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(index.read_text(), "mine\n")
+
     def test_two_clients_are_listed(self):
         self.make_client("acme")
         self.make_client("beta")
