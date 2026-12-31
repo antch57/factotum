@@ -1383,7 +1383,8 @@ JS_TOOLS = {"npm", "pnpm", "yarn", "bun"}
 OUTWARD_VERBS = dict({tool: {"add", "ci", "i", "install", "publish", "update", "upgrade"} for tool in JS_TOOLS}, **{
     "alembic": {"downgrade", "upgrade"}, "brew": {"install", "reinstall", "uninstall", "upgrade"},
     "cargo": {"add", "install", "publish"}, "cdk": {"deploy", "destroy"}, "docker": {"push"},
-    "factotum": {"upgrade"}, "fct": {"upgrade"}, "flyway": {"clean", "migrate"}, "gem": {"install", "push"}, "go": {"get", "install"},
+    "factotum": {"upgrade"}, "factotum-beta": {"upgrade"}, "factotum.py": {"upgrade"}, "fct": {"upgrade"},
+    "fct-beta": {"upgrade"}, "flyway": {"clean", "migrate"}, "gem": {"install", "push"}, "go": {"get", "install"},
     "helm": {"install", "push", "rollback", "uninstall", "upgrade"},
     "kubectl": {"apply", "create", "delete", "drain", "edit", "exec", "patch", "replace", "rollout", "scale", "set"},
     "liquibase": {"rollback", "update"}, "pip": {"install"}, "pip3": {"install"}, "podman": {"push"},
@@ -1570,8 +1571,11 @@ def call_reason(words):
         return "aws %s %s" % (first, plain[1])
     if program in ("curl", "wget"):
         return "an HTTP write" if http_write(args) else None
-    if program in ("python", "python3") and "-m" in args:
+    is_python = re.fullmatch(r"python(3(\.\d+)?)?", program) is not None
+    if is_python and "-m" in args:
         return call_reason(args[args.index("-m") + 1:])
+    if is_python and first.rsplit("/", 1)[-1] == "factotum.py":
+        return call_reason(["factotum.py"] + args[args.index(first) + 1:])
     if program in MIGRATORS and (any(MIGRATION.match(a) for a in plain)
                                  or (program == "prisma" and plain[:2] == ["db", "push"])):
         return "a database migration"
