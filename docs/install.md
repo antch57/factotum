@@ -176,9 +176,10 @@ add that line to `~/.zprofile` to keep it.
 | homebrew beta | `factotum upgrade --beta` (or `brew upgrade antch57/tap/factotum-beta`) |
 | source clone | `git pull` in the checkout |
 
-`factotum upgrade` invokes only `brew upgrade factotum`; `--beta` invokes only
-`brew upgrade factotum-beta`. brew's own side effects (tap auto-update, dependencies, relinking the upgraded keg) still apply. if `HOMEBREW_NO_AUTO_UPDATE` is set, run `brew update` first so
-homebrew sees the new release. switching between the channels stays with `factotum use`.
+`factotum upgrade` runs `brew update`, so a new release is seen, then only
+`brew upgrade factotum`; `--beta` upgrades only `factotum-beta`. brew's own side effects (dependencies, relinking the upgraded keg) still apply. with the plain
+`brew upgrade` command, or a version of factotum that does not update first, run
+`brew update` yourself. switching between the channels stays with `factotum use`.
 
 nothing updates itself, and nothing runs in the background.
 

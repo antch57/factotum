@@ -96,7 +96,7 @@ every push to `main` or `beta` runs `.github/workflows/release.yml`:
    - any failed check fails the job and the pull request is left open for a
      person to look at.
 
-   once the run passes, `brew upgrade factotum` picks the release up.
+   once the run passes, `factotum upgrade` picks the release up.
 
 the tap job runs once per release: from the release event when the optional
 `RELEASE_TOKEN` made the release, otherwise from the push run (the default
