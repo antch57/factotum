@@ -3,7 +3,8 @@
 ### Requirement: A launch seeds the workspace index
 
 A launch SHALL create `INDEX.md` in the client's workspace when the file does not exist, and SHALL NOT
-change a file that is already there. A failure to create it SHALL warn and SHALL NOT stop the launch.
+change a file that is already there. The starter SHALL NOT name a Factotum home path. A failure to create
+it SHALL warn and SHALL NOT stop the launch.
 
 #### Scenario: A missing index is created
 
