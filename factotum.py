@@ -233,7 +233,7 @@ def names_section(text):
 
 
 def lead_prompt(client):
-    """Build the lead prompt: lead, style, personality, then notes and threads when present."""
+    """Build the lead prompt: lead, style, personality, then notes when present and threads always."""
     parts = []
     for name, builtin in (("lead.md", "lead.md"), ("style.md", "styles/conventional.md"),
                           ("personality.md", "personalities/default.md")):
@@ -246,12 +246,14 @@ def lead_prompt(client):
                     parts.append(default)
     for name in ("notes.md", "threads.md"):
         path = home_dir() / "clients" / client / name
-        if not path.is_file():
+        if name == "notes.md" and not path.is_file():
             continue
-        lines = path.read_text().splitlines()
+        lines = path.read_text().splitlines() if path.is_file() else []
         text = "\n".join(lines[:NOTE_LINES])
         if len(lines) > NOTE_LINES:
             text += "\n(%s was cut at %d lines; trim it.)" % (name, NOTE_LINES)
+        if name == "threads.md" and not text.strip():
+            text = "No open threads yet. Create this file when you save the first one."
         parts.append("## %s\n%s" % (path, text))
     return "\n\n".join(parts) + "\n"
 

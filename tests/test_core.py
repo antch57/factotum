@@ -169,6 +169,18 @@ class LeadPromptTests(CoreTestCase):
         self.assertIn("THREAD-1", prompt)
         self.assertIn(str(path), prompt)
         self.assertNotIn(str(path.with_name("notes.md")), prompt)
+        self.assertNotIn("No open threads yet", prompt)
+
+    def test_missing_or_empty_threads_file_is_still_named(self):
+        path = self.home / ".factotum" / "clients" / "acme" / "threads.md"
+        for case in ("missing", "empty"):
+            with self.subTest(case):
+                if case == "empty":
+                    self.write_md("threads.md", "", "acme")
+                prompt = self.build()
+                self.assertIn("No open threads yet", prompt)
+                self.assertIn(str(path), prompt)
+                self.assertEqual(path.exists(), case == "empty")
 
     def test_a_long_threads_file_is_cut(self):
         self.write_md("threads.md", "".join("T%d\n" % n for n in range(1, 51)), "acme")
