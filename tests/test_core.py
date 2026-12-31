@@ -271,6 +271,18 @@ class LeadPromptTests(CoreTestCase):
             self.assertIn(phrase, lead)
         self.assertNotIn("suggest archiving", lead)
 
+    def test_lead_reminds_about_open_threads(self):
+        lead = " ".join((ROOT / "lead.md").read_text().split())
+        for phrase in (
+            "In your first reply of a session and in every wrap-up summary, add one line",
+            "With no open threads, say nothing",
+            "never send a message only to remind him",
+            "at most one reminder line in a reply",
+        ):
+            self.assertIn(phrase, lead)
+        dispatch = lead.split("**Hand work out at once.**")[1].split("**The user talks only to you.**")[0]
+        self.assertIn("plus any line `## Open threads` calls for", dispatch)
+
     def test_rules_kept_cut_features_gone(self):
         rules = (ROOT / "sub_agents" / "RULES.md").read_text()
         lead = (ROOT / "lead.md").read_text()
