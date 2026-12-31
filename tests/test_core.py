@@ -1659,13 +1659,13 @@ class UseTests(CoreTestCase):
         self.brew_stub(installed=("factotum", "factotum-beta", "factotum@0.2.0"))
         result = self.run_cmd("upgrade")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.changes(), ["upgrade factotum"])
+        self.assertEqual(self.changes(), ["update", "upgrade factotum"])
 
     def test_upgrade_beta_flag_upgrades_only_beta(self):
         self.brew_stub(installed=("factotum", "factotum-beta", "factotum@0.2.0"))
         result = self.run_cmd("upgrade", "--beta")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.changes(), ["upgrade factotum-beta"])
+        self.assertEqual(self.changes(), ["update", "upgrade factotum-beta"])
 
     def test_upgrade_failures(self):
         cases = [
@@ -1673,6 +1673,7 @@ class UseTests(CoreTestCase):
             ("no beta", ["upgrade", "--beta"], dict(installed=("factotum",), tapped=""), 1,
              "brew install antch57/tap/factotum-beta"),
             ("brew fails", ["upgrade", "--beta"], dict(fail="upgrade factotum-beta"), 1, "factotum-beta"),
+            ("update fails", ["upgrade", "--beta"], dict(fail="update"), 1, "brew update"),
         ]
         for label, args, stub, code, text in cases:
             with self.subTest(label):
@@ -1684,6 +1685,8 @@ class UseTests(CoreTestCase):
                 self.assertIn(text, result.stderr)
                 if "fails" not in label:
                     self.assertEqual(self.changes(), [])
+                if label == "update fails":
+                    self.assertEqual(self.changes(), ["update"])
         for args in (["--stable"], ["foo"], ["--beta", "--beta"]):
             with self.subTest(args=args):
                 self.brew_stub()

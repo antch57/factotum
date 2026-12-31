@@ -1227,7 +1227,7 @@ def use_command(args):
 
 
 def upgrade_command(args):
-    """Run `brew upgrade` for the stable formula, or the beta one with --beta; touch nothing else."""
+    """Run `brew update`, then `brew upgrade` for the stable formula, or the beta one with --beta."""
     if args not in ([], ["--beta"]):
         print("usage: %s upgrade [--beta]" % NAME, file=sys.stderr)
         return 2
@@ -1242,6 +1242,9 @@ def upgrade_command(args):
         return 1
     if formula not in installed:
         print("%s is not installed; install it with: brew install %s/%s" % (formula, TAP, formula), file=sys.stderr)
+        return 1
+    if brew_run(brew, "update"):  # brew's own auto-update is throttled and can miss a new release
+        print("`brew update` failed; %s was not upgraded." % formula, file=sys.stderr)
         return 1
     if brew_run(brew, "upgrade", formula):
         print("Upgrading %s failed." % formula, file=sys.stderr)
