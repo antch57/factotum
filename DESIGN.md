@@ -11,7 +11,7 @@ triage), then gives you a short readout.
 - One command, one terminal. The lead is a normal Claude Code session.
 - A client is a folder, and only what differs from the global defaults lives
   there. Every file is optional.
-- Settings are plain JSON with ten keys; unknown keys warn and are ignored.
+- Settings are plain JSON with nine keys; unknown keys warn and are ignored.
 - The guard is a hook that denies tool calls reaching an owner on the
   `blocked_owners` list. It is a seatbelt for mistakes, not a security
   boundary.

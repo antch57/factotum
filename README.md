@@ -12,7 +12,7 @@ and launches an agent harness in that client's workspace, in your terminal. the
 agent it starts is a lead that hands work to focused sub-agent groups (design, planner,
 build, review, research, security, docs and triage) and gives you a concise readout.
 
-claude code is the only supported harness.
+factotum launches claude code.
 
 ## quick start
 
