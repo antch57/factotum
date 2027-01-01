@@ -57,25 +57,33 @@ filesystem ignores it. two more rules cover what a path check cannot see:
 
 - **any file with the settings name is protected**, in any folder, and so is any
   single word that ends in one of the protected names, wherever it sits.
-- **a shell command the hook cannot follow is checked by name on the whole text.**
-  that is any command with a `cd` or `pushd`, a `$` variable other than `$HOME` or
-  an assignment such as `d=...`, a heredoc or here-string, an interpreter (`sh`,
-  `bash`, `zsh`, `python3`, `node`, `perl`, `ruby`, `eval` and similar) that is
-  piped into or given code in a flag (`-c`, `-e`, `-E`, `-p`, including attached
-  forms like `-c"..."`, and `--eval`). the call is denied when its text names a
-  protected file.
+- **the hook follows `cd`, `pushd` and simple variables.** a later word is resolved
+  against the folder the command has moved to, and `d=...` or `export d=...` is
+  substituted into later words, so `cd <client>/.claude && cat <file>` is denied by path.
+- **code is checked by name on its text.** that is the code given to an interpreter
+  (`sh`, `bash`, `zsh`, `python3`, `node`, `perl`, `ruby`, `eval` and similar) in a flag
+  (`-c`, `-e`, `-E`, `-p`, including attached forms like `-c"..."`, and `--eval`), text
+  piped into one, and a heredoc fed to one. the call is denied when that text names a
+  protected file. a `cd`, a variable or a heredoc alone does not trigger a name check.
 
 `ln`, `mount`, `tar`, and `cp` or `rsync` with a recursive flag are denied when
 they name the factotum home folder, something inside it, or a folder that holds it.
 
-where a single word has a glob character such as `*` or `?` or a backtick, the
-hook falls back to a name check on that word. tool calls to connector tools are
+a word with a glob character such as `*`, `?` or `[` is expanded, also ignoring letter
+case, and denied when any match is a protected file or inside the factotum home. a
+glob whose fixed start is already inside the home is denied even when nothing matches.
+a word with a backtick or an unknown variable gets a name check on that word. `Grep`
+and `Glob` are denied when their `path` is the factotum home or inside its `clients`
+folder, or when a `Glob` pattern starts there. tool calls to connector tools are
 checked by name on the whole call, and so are the `glob` and `pattern` of the
-search tools (`Grep`, `Glob`).
+search tools.
 
-text that only mentions one of these files does not trip the check. a commit
-message, the content of a file you write, an agent's prompt and an `echo` of the
-name are all allowed. so the lead can write about the settings without being
+text that only mentions one of these files does not trip the check. the text of
+`git commit -m` or `-F`, `git tag -m`, and `gh pr` or `gh issue` `create`, `edit` and
+`comment` (`--body`, `--title`, `--body-file`), including a heredoc fed to them, is
+never matched by name, though a file named by `-F` or `--body-file` is still checked by path.
+a commit message, the content of a file you write, an agent's prompt and an `echo` of
+the name are all allowed. so the lead can write about the settings without being
 denied for it.
 
 ## agent calls
@@ -153,7 +161,9 @@ the checks that the gate cannot make:
   (any case), with `-e`, `--edit`, `-f` or `--file`, or on an `include` key, is
   denied. a sub-agent's edit, write, redirect, `tee`, `sed -i` or copy onto a
   repository's `.git/config` or a `config.worktree` is denied too, so sub-agents
-  cannot mark their own work as reviewed.
+  cannot mark their own work as reviewed. a sub-agent's shell text that contains
+  `.fct-reviewed`, `.git/config` or `config.worktree` in any form, or that runs
+  `git config` inside `-c` or `eval` code, is denied as well.
 - **a push inside `bash -c` is not checked for a marker.** it gets the
   plain ask, `git push needs your yes`, with no marker check. the lead should write
   the push as a plain `git push`.
@@ -185,8 +195,9 @@ shell commands cannot be listed. both files add up; check the result with
       harness's settings; see [security](../security.md).
     - **settings paths have gaps.** a glob that does not spell out the file name,
       such as `*.settings.json` in a folder, is not matched. a script, a git alias
-      or a program that builds the path at run time is not followed. after a `cd`,
-      only the name check on the whole text applies.
+      or a program that builds the path at run time is not followed. a `cd` or a
+      variable the hook cannot resolve (from a command, say) is not followed, and
+      a script written by one command and run by another is not read.
     - **it runs only where the client's settings are read.** factotum writes the
       guard's hook into each client's claude settings. a `claude` session that
       does not read those settings does not run the hook, so it checks nothing there.
