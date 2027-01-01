@@ -69,8 +69,8 @@ connectors: jira ok · github reauth · db not connected · notes ok +1 more
 plan: plan-role 1/3 · next 1.2 Add the role file
 ```
 
-- **row 1** is `factotum: <client>`. it shows on every launch, unless the status
-  line steps aside (see below).
+- **row 1** is `factotum: <client>`. it shows on every launch, unless the client's
+  own `statusLine` is set or `status_line` is `false` (see below).
   - a client name that is not valid (`factotum: bad name` in the plain look), or a
     run where reading the connector files fails unexpectedly, shows this row
     alone, with no row 2. a valid name with no client folder shows the badge
@@ -183,13 +183,15 @@ a new check starts about 45 seconds after the last one was saved, so a change in
 a connector's state usually shows within about a minute, and within about two
 minutes at most.
 
-**stepping aside.** factotum adds its line only when no status line is set:
+**precedence.** factotum's line wins in factotum launches:
 
 - a `statusLine` object in the client's own claude settings is kept, and factotum
   adds none.
-- a `statusLine` object in your own claude code settings also means factotum adds
-  none. when `status_line` is on, factotum prints one `note:` line at launch.
-- `status_line: false` turns off all rows. see [settings](reference/settings.md).
+- a `statusLine` in your own claude code settings or in the workspace's
+  `.claude/settings.json` or `.claude/settings.local.json` does not stop it.
+  plain `claude` sessions keep yours.
+- `status_line: false` turns off all rows, and the connector states with them. see
+  [settings](reference/settings.md).
 
 an old `bar` key does nothing. it is ignored with the unknown-key warning, printed
 once.

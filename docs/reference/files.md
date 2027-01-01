@@ -54,14 +54,16 @@ client.
     `factotum switch` put in focus (`state/focus.json`) while its folder exists,
     otherwise the newest `tasks.md` of an open change in the client's workspace
     (its `projects/*/repos/*/openspec/changes/` folders, `archive` skipped), read live from that file. a `statusLine` object in the client's own claude settings
-    (`.claude/settings.json` in the client folder) is kept as it is. if your own
-    claude code settings (`~/.claude/settings.json`) set a `statusLine` object,
-    factotum leaves yours showing and prints one `note:` line at launch. only an
+    (`.claude/settings.json` in the client folder) is kept as it is. only an
     object counts as a status line: a `null` or other non-object `statusLine`
-    in either file is ignored.
+    there is ignored. a `statusLine` in your own claude code settings
+    (`~/.claude/settings.json`) or in the workspace's `.claude/settings.json` or
+    `.claude/settings.local.json` does not stop factotum's line from showing in
+    factotum launches.
 
-    `status_line: false` in a factotum settings file turns off all rows
-    and that note. a client's own `statusLine` is still passed through.
+    `status_line: false` in a factotum settings file turns off all rows, so
+    connector states are not shown either. a client's own `statusLine` is still
+    passed through.
     the rows are themed by default; `visuals: false` in a factotum settings
     file, or `NO_COLOR` set to a non-empty value, prints the plain rows. with
     the look on, the launch settings always hold a `theme`
@@ -70,10 +72,11 @@ client.
     are written either way. the theme comes from the `look/` folder next to
     `factotum.py`.
 
-    a `statusLine` in the workspace's own `.claude/settings*.json` is hidden by
-    factotum's line, because `--settings` outranks project settings. to keep
-    it, set `statusLine` in the client's own claude settings, or set
-    `status_line: false`.
+    factotum's line wins only in factotum launches: `--settings` outranks your
+    user and workspace settings, and factotum never writes `~/.claude` or the
+    workspace's `.claude` folder, so a plain `claude` session keeps your own
+    status line. to show another line in factotum launches, set `statusLine` in
+    the client's own claude settings, or set `status_line: false`.
 
 ### compact window
 
