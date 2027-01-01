@@ -15,14 +15,13 @@ a missing file counts as `{}`. for a plain value the client file wins over the
 global file, which wins over the built-in default. there is no `home` key:
 client folders always live in `~/.factotum/clients/`.
 
-## the ten keys
+## the nine keys
 
 "global" means only the global file may set the key; "client" means only the
 client file; "both" means either, with the client overriding the global.
 
 | key | where | default | what it does | example |
 |---|---|---|---|---|
-| `harness` | both, plus `--harness` for one run | `claude` | which agent harness to launch. `claude` is the only supported value. | `"claude"` |
 | `workspaces` | global | `~/factotum` | parent folder of the client workspaces. | `"~/code/clients"` |
 | `workspace` | client | `<workspaces>/<client>` | this client's work folder, where the lead starts. a folder that does not exist is created at launch. | `"~/code/acme"` |
 | `model` | both | `sonnet` | the lead's model. | `"opus"` |
@@ -85,7 +84,7 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
 
 ## how values merge
 
-- `harness`, `workspaces`, `workspace`, `model`, `status_line` and `visuals` take the nearest value.
+- `workspaces`, `workspace`, `model`, `status_line` and `visuals` take the nearest value.
 - `models` and `plugins` merge entry by entry, the nearest value winning per
   entry.
 - `blocked_owners` and `guard_allow` are the union of both lists. a client file
@@ -96,13 +95,12 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
 | mistake | result |
 |---|---|
 | a key in the wrong file (`workspaces` in a client file, `workspace` in the global file) | ignored, with one warning on stderr. |
-| a key outside the ten | ignored, with one warning on stderr. |
+| a key outside the nine | ignored, with one warning on stderr. |
 | a file that is not valid JSON, or not a JSON object | the command stops with exit 1 and a line naming the file. |
 | `models` or `plugins` that is not an object | the command stops with exit 1. |
-| `--harness <name>` or `harness` other than `claude` | stops with `invalid harness <value> from <source>: expected claude`. |
 | `status_line` that is not `true` or `false` | the command stops with exit 1. |
 | `visuals` that is not `true` or `false` | the command stops with exit 1 and one line ending `visuals must be true or false`. |
-| `harness`, `workspaces`, `workspace` or `model` that is not a string | the command stops with exit 1 and a line `<file>: <key> must be a string`. |
+| `workspaces`, `workspace` or `model` that is not a string | the command stops with exit 1 and a line `<file>: <key> must be a string`. |
 | `model` with characters other than letters, digits and `. _ : [ ] -` | a launch stops with exit 1 and `invalid model '<value>': use letters, digits and . _ : [ ] - only`. `config` still prints it. |
 | `blocked_owners` that is not a string or a list of strings | the deny hook denies every call and says why; fix the file. |
 | `guard_allow` with an entry that does not start with `mcp__` | the command stops with exit 1, and the hook denies every call until the file is fixed. |
@@ -136,11 +134,9 @@ factotum config acme
 ```
 
 prints one row per setting (one per `models` and `plugins` entry) with its value
-and its source: the client name, `global`, `built-in`, or `--harness` for that
-run's override. with the two files above:
+and its source: the client name, `global` or `built-in`. with the two files above:
 
 ```text
-harness                          claude                   built-in
 workspaces                       ~/code/clients           global
 workspace                        ~/code/acme              acme
 model                            sonnet                   global

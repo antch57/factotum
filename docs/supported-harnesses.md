@@ -6,8 +6,7 @@ lead's prompt, role files and the blocked-owners check, and asks the harness onl
 to run.
 
 !!! info "status"
-    **claude code is the only supported harness.** factotum rejects any `harness`
-    value other than `claude`.
+    factotum launches claude code.
 
 ## claude code
 

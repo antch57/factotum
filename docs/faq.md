@@ -16,7 +16,7 @@ and the global files, never another client. see
 [switching clients](switching.md).
 
 **which harnesses work?**
-only claude code is supported. see [harnesses](supported-harnesses.md).
+factotum launches claude code. see [harnesses](supported-harnesses.md).
 
 **what is `fct`?**
 a link to `factotum`, installed by homebrew. it takes the same arguments.
@@ -70,12 +70,6 @@ the harness CLI is not installed or not on your `PATH`. install claude code
 upgrade to 2.1.295 or later. if the version cannot be read at all, factotum warns
 and continues.
 
-### `invalid harness <value> from <source>: expected claude`
-
-`claude` is the only accepted `harness`. the message names where the value came
-from: a settings file, the client name, or `--harness`. remove the key or the
-flag and run again.
-
 ### `invalid client name`
 
 names use letters, digits, `.`, `_` and `-`, and must start with a letter or
@@ -89,7 +83,7 @@ open it with `factotum client --edit <client> settings` and fix it. exit code 1.
 
 ### `warning: ... ignoring unknown key` or `ignoring workspaces`
 
-a key is outside the [ten keys](reference/settings.md), or is in the wrong file
+a key is outside the [nine keys](reference/settings.md), or is in the wrong file
 (`workspaces` is global only; `workspace` is client only). it is ignored; move or
 remove it.
 
