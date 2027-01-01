@@ -66,7 +66,7 @@ every push to `main` or `beta` runs `.github/workflows/release.yml`:
    github release with the archives attached.
 3. **homebrew tap pull request.** after a release the `homebrew` job downloads
    the tarball, computes its SHA-256 and opens a pull request in
-   `antch57/homebrew-tap` (the owner of the repository that released) that
+   `antch57/homebrew-tap` that
    updates the formula for the channel (see [homebrew formulas](#homebrew-formulas)),
    adds a `Formula/factotum@<version>.rb` file for the release (and for any
    earlier release the tap lacks), and keeps the two alias symlinks
@@ -150,7 +150,7 @@ deployments section and environments page show the latest beta and stable
 release. the `deployment` job of `release.yml` does this after the `release`
 job: a release from `beta` goes to the `beta` environment, and a release from
 `main` goes to the `stable` environment. the deployment's link opens the
-release page (`<server>/<owner>/<repo>/releases/tag/<tag>`). the job runs only
+release page (`<server>/antch57/factotum/releases/tag/<tag>`). the job runs only
 for push runs that published a release. runs that release nothing, the
 `release` event and homebrew retries started with **run workflow** record no
 deployment.
@@ -169,10 +169,10 @@ repository admin rights (the first command is safe to repeat; the second fails
 harmlessly if the policy already exists):
 
 ```sh
-gh api -X PUT repos/<owner>/<repo>/environments/beta \
+gh api -X PUT repos/antch57/factotum/environments/beta \
   -F 'deployment_branch_policy[protected_branches]=false' \
   -F 'deployment_branch_policy[custom_branch_policies]=true'
-gh api -X POST repos/<owner>/<repo>/environments/beta/deployment-branch-policies \
+gh api -X POST repos/antch57/factotum/environments/beta/deployment-branch-policies \
   -f name=beta -f type=branch
 ```
 
@@ -184,8 +184,8 @@ then run the same two commands for `stable`, with `environments/stable` and
 the docs site is published by `.github/workflows/pages.yml` as two channels in one
 github pages site:
 
-- **stable** is built from `main` and served at the root, `https://<owner>.github.io/<repo>/`.
-- **beta** is built from `beta` and served under `/beta/`, at `https://<owner>.github.io/<repo>/beta/`.
+- **stable** is built from `main` and served at the root, `https://antch57.github.io/factotum/`.
+- **beta** is built from `beta` and served under `/beta/`, at `https://antch57.github.io/factotum/beta/`.
   its pages carry a banner saying they describe unreleased changes, and a `noindex` tag so search
   engines skip them.
 
@@ -210,37 +210,23 @@ a sync push made with the default `GITHUB_TOKEN` does not start any workflow, so
 rebuild the docs either. after such a sync, the next push to `beta` or a manual **run workflow** on
 `beta` brings the beta docs up to date.
 
-## branch protection (optional)
+## branch rulesets
 
-branch protection is optional and off by default; with a single contributor it
-is not needed, and releases and the sync workflow work with the default
-`GITHUB_TOKEN`. if you want it, the repository carries
-`scripts/branch-protection.sh`, which is never run automatically (not by the
-build, CI or any workflow). run it only with the maintainer's own go and
-repository admin rights, after the remote `beta` branch exists:
-
-```sh
-bash scripts/branch-protection.sh <owner>/<repo>
-```
-
-it applies four rulesets. the first two, `main` and `beta`, both forbid
+four rulesets live on the repository, managed in its settings (settings, rules,
+rulesets); no script applies them. the first two, `main` and `beta`, both forbid
 deleting the branch and force pushes, and require a pull request and the
 `validate` status check. `main` allows only merge commits; `beta` allows squash
 and merge commits (merge commits are for the sync pull request). the repository
-admin role bypasses the main and beta rulesets, and the script prints the
-resulting bypass actors so you can verify them. before it writes anything it
-checks that no ruleset name is duplicated.
+admin role is a bypass actor on both.
 
-the script also manages two small rulesets, `protect-beta-from-deletion` and
-`protect-main-from-deletion`. each is active, targets one branch (`beta` or
-`main`), has only the `deletion` rule and no bypass actors, so nobody, admins
-included, can delete those branches. the script creates them if missing and
-updates them otherwise, so rerunning it is safe. deleting `main` or `beta` now
-requires disabling or removing the matching deletion ruleset first. the
-repository's "delete branch on merge" setting is not touched: it only removes
-feature branches after their pull request merges.
+the other two, `protect-beta-from-deletion` and `protect-main-from-deletion`,
+are each active, target one branch (`beta` or `main`), have only the `deletion`
+rule and no bypass actors, so nobody, admins included, can delete those
+branches. deleting `main` or `beta` requires disabling or removing the matching
+deletion ruleset first. the repository's "delete branch on merge" setting is
+not touched: it only removes feature branches after their pull request merges.
 
-`RELEASE_TOKEN` is only needed once rulesets are on. it is the owner's
+`RELEASE_TOKEN` is needed because of these rulesets. it is the owner's
 fine-grained token with contents and pull requests read/write on this
 repository, so that the release commit on `main` and the fast-forward of `beta`
 can bypass the rules. `release.yml` and `sync-beta.yml` use it in place of

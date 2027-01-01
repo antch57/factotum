@@ -1399,7 +1399,6 @@ class BetaChannelDocsTest(unittest.TestCase):
             "sync-beta.yml",
             "RELEASE_TOKEN",
             "factotum-beta",
-            "branch-protection.sh",
         ):
             self.assertIn(needle, text)
         self.assertNotIn("factotum@beta", text)
@@ -1431,7 +1430,7 @@ class BetaChannelDocsTest(unittest.TestCase):
             "`stable` environment",
             "deployment branch polic",
             "required reviewers",
-            "gh api -X PUT repos/<owner>/<repo>/environments/",
+            "gh api -X PUT repos/antch57/factotum/environments/",
             "deployment-branch-policies",
             "releases/tag/",
         ):
@@ -1442,17 +1441,18 @@ class BetaChannelDocsTest(unittest.TestCase):
         for needle in ("## docs site", "/beta/", "version switcher", "run workflow"):
             self.assertIn(needle, text)
 
-    def test_release_docs_make_branch_protection_optional(self):
+    def test_release_docs_describe_the_branch_rulesets(self):
         text = self.doc("docs", "release.md")
-        self.assertIn("scripts/branch-protection.sh <owner>/<repo>", text)
+        self.assertNotIn("branch-protection", text)
         self.assertNotIn("openspec/changes", text)
-        self.assertIn("optional", text)
-        self.assertIn("never run automatically", text)
-        self.assertIn("bypass actors", text)
-        self.assertIn("workflow_dispatch", text)
-        self.assertIn("does not trigger CI", text)
-        self.assertIn("newer than", text)
-        self.assertNotIn("the rest of this step", text)
+        for needle in (
+            "## branch rulesets",
+            "protect-beta-from-deletion",
+            "protect-main-from-deletion",
+            "RELEASE_TOKEN",
+            "bypass",
+        ):
+            self.assertIn(needle, text)
         self.assertNotRegex(text, r"RELEASE_TOKEN[^\n]*(is required|must)")
 
     def test_the_tag_check_example_follows_version(self):
@@ -1534,7 +1534,7 @@ class DocsStyleTest(unittest.TestCase):
         rows = [
             ("```sh\nFactotum 0.3.0\n```\n", "```sh\nFactotum 0.3.0\n```\n"),
             ("Run `factotum --version` Now\n", "run `factotum --version` now\n"),
-            ("[Docs](https://github.com/OWNER/REPO/Docs)\n", "[docs](https://github.com/OWNER/REPO/Docs)\n"),
+            ("[Docs](https://github.com/antch57/Factotum/Docs)\n", "[docs](https://github.com/antch57/Factotum/Docs)\n"),
             ('<div class="grid cards" markdown>\n', '<div class="grid cards" markdown>\n'),
             (":material-folder:{ .lg .middle } **A Client**\n", ":material-folder:{ .lg .middle } **a client**\n"),
             ("---\nhide:\n  - navigation\n---\n\n# Home\n", "---\nhide:\n  - navigation\n---\n\n# home\n"),
@@ -1573,8 +1573,8 @@ class DocsStyleTest(unittest.TestCase):
     def test_zensical_text_values_are_lowercased(self):
         source = (
             'site_name = "Factotum"\n'
-            'repo_url = "https://github.com/OWNER/REPO"\n'
-            'repo_name = "OWNER/REPO"\n'
+            'repo_url = "https://github.com/antch57/Factotum"\n'
+            'repo_name = "antch57/Factotum"\n'
             'nav = [\n'
             '  { "Home" = "index.md" },\n'
             '  { "Getting started" = [\n    "overview.md",\n  ] },\n'
@@ -1592,7 +1592,7 @@ class DocsStyleTest(unittest.TestCase):
             .replace("Switch to light mode", "switch to light mode")
             .replace("Factotum on GitHub", "factotum on github"),
         )
-        self.assertEqual(tomllib.loads(result)["repo_url"], "https://github.com/OWNER/REPO")
+        self.assertEqual(tomllib.loads(result)["repo_url"], "https://github.com/antch57/Factotum")
 
     def test_docs_are_lowercase(self):
         self.assertEqual(self.tool.check(ROOT), [], "run python3 scripts/lowercase_docs.py")
