@@ -399,15 +399,6 @@ def installed_plugins():
     return keys
 
 
-def user_status_line():
-    """Does the user's own Claude settings file set a statusLine object?"""
-    try:
-        data = json.loads((Path.home() / ".claude" / "settings.json").read_text())
-    except (OSError, ValueError):
-        return False
-    return isinstance(data, dict) and isinstance(data.get("statusLine"), dict)
-
-
 def visuals_on(client):
     """Is the look on: the client's visuals setting true and NO_COLOR unset or empty?"""
     return not os.environ.get("NO_COLOR") and next(value for key, value, _ in resolve(client) if key == "visuals")
@@ -477,13 +468,10 @@ def write_launch_settings(client):
         data["enabledPlugins"] = dict(sorted(enabled.items()))
     data.pop("disableAllHooks", None)
     if not isinstance(data.get("statusLine"), dict) and next(v for k, v, _ in resolve(client) if k == "status_line"):
-        if user_status_line():
-            warn_once("note: keeping your Claude Code status line; factotum: %s is not shown" % client)
-        else:
-            command = "%s %s status-line %s 2>/dev/null || printf '%%s\\n' %s" % (
-                shlex.quote(sys.executable), shlex.quote(str(factotum_script())), shlex.quote(client),
-                shlex.quote("factotum: " + client))
-            data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
+        command = "%s %s status-line %s 2>/dev/null || printf '%%s\\n' %s" % (
+            shlex.quote(sys.executable), shlex.quote(str(factotum_script())), shlex.quote(client),
+            shlex.quote("factotum: " + client))
+        data["statusLine"] = {"type": "command", "refreshInterval": STATUS_REFRESH, "command": command}
     if visuals_on(client):
         data["theme"] = LOOK_THEME
         data["spinnerVerbs"] = SPINNER_VERBS
