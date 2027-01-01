@@ -2,7 +2,7 @@
 """Prepare a checked-out docs tree for one channel of the combined docs site.
 
 The pages workflow runs this once for the stable tree and once for the beta tree before
-`zensical build`. It fills the owner and repository, sets the channel's site name, site URL and
+`zensical build`. It sets the channel's site name, site URL and
 edit links in `zensical.toml`, and writes `.docs-channel/main.html`: the version switcher on both
 channels, plus the beta banner and a `noindex` tag on beta. Docs pages are never touched.
 """
@@ -12,6 +12,8 @@ import re
 import sys
 import tomllib
 from pathlib import Path
+
+STABLE_HOME = "https://antch57.github.io/factotum/"
 
 CHANNELS = {
     "stable": {"name": "factotum", "branch": "main"},
@@ -102,20 +104,16 @@ def set_value(config, key, value):
     return pattern.sub(lambda _: f'{key} = "{value}"', config, count=1)
 
 
-def prepare(channel, tree, owner, repo):
+def prepare(channel, tree):
     info = CHANNELS[channel]
-    if not (re.fullmatch(r"[A-Za-z0-9._-]+", owner) and re.fullmatch(r"[A-Za-z0-9._-]+", repo)):
-        raise ValueError("owner and repo may only use letters, digits, dots, hyphens and underscores")
     config_path = tree / "zensical.toml"
     config = config_path.read_text()
     if re.search(r"(?m)^\s*custom_dir\s*=", config):
         raise ValueError("zensical.toml already sets custom_dir, which the docs channel needs")
     if (tree / "docs" / "beta").exists():
         raise ValueError("docs/beta exists and would collide with the beta docs path")
-    stable_home = f"https://{owner}.github.io/{repo}/"
-    beta_home = stable_home + "beta/"
-    names = {"OWNER": owner, "REPO": repo}
-    config = re.sub(r"OWNER|REPO", lambda match: names[match.group()], config)
+    stable_home = STABLE_HOME
+    beta_home = STABLE_HOME + "beta/"
     config = set_value(config, "site_name", info["name"])
     config = set_value(config, "site_url", beta_home if channel == "beta" else stable_home)
     config = set_value(config, "edit_uri", f"edit/{info['branch']}/docs/")
@@ -133,11 +131,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--channel", required=True, choices=sorted(CHANNELS))
     parser.add_argument("--tree", required=True, type=Path)
-    parser.add_argument("--owner", required=True)
-    parser.add_argument("--repo", required=True)
     args = parser.parse_args(argv)
     try:
-        prepare(args.channel, args.tree, args.owner, args.repo)
+        prepare(args.channel, args.tree)
     except (OSError, ValueError) as error:
         print(f"docs_site: {error}", file=sys.stderr)
         return 1

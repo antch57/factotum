@@ -1784,8 +1784,9 @@ class DocsWorkflowTest(unittest.TestCase):
         positions = [workflow.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
         self.assertLess(workflow.rindex("zensical build --clean --strict"), positions[-1])
-        for gone in ("github.sha", "github-pages", "sed -i"):
+        for gone in ("github.sha", "github-pages", "sed -i", "--owner", "--repo"):
             self.assertNotIn(gone, workflow)
+        self.assertNotRegex((ROOT / "zensical.toml").read_text(), r"OWNER|REPO")
 
     def load_docs_site(self):
         path = ROOT / "scripts" / "docs_site.py"
@@ -1795,9 +1796,9 @@ class DocsWorkflowTest(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
-    def prepare(self, channel, tree, owner="o", repo="r"):
+    def prepare(self, channel, tree):
         docs_site = self.load_docs_site()
-        argv = ["--channel", channel, "--tree", str(tree), "--owner", owner, "--repo", repo]
+        argv = ["--channel", channel, "--tree", str(tree)]
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
             code = docs_site.main(argv)
@@ -1811,10 +1812,10 @@ class DocsWorkflowTest(unittest.TestCase):
         return tmp
 
     def test_docs_site_prepares_each_channel(self):
-        page = "the formula seeds use `OWNER/REPO`.\n"
+        page = "the formula seeds use a version and a checksum.\n"
         expected = {
-            "stable": ("factotum", "https://o.github.io/r/", "edit/main/docs/"),
-            "beta": ("factotum beta", "https://o.github.io/r/beta/", "edit/beta/docs/"),
+            "stable": ("factotum", "https://antch57.github.io/factotum/", "edit/main/docs/"),
+            "beta": ("factotum beta", "https://antch57.github.io/factotum/beta/", "edit/beta/docs/"),
         }
         for channel, (name, url, edit) in expected.items():
             with self.subTest(channel=channel):
@@ -1826,13 +1827,13 @@ class DocsWorkflowTest(unittest.TestCase):
                 self.assertEqual(project["site_name"], name)
                 self.assertEqual(project["site_url"], url)
                 self.assertEqual(project["edit_uri"], edit)
-                self.assertEqual(project["repo_url"], "https://github.com/o/r")
+                self.assertEqual(project["repo_url"], "https://github.com/antch57/factotum")
                 config = (tree / "zensical.toml").read_text()
                 self.assertNotRegex(config, r"OWNER|REPO")
                 self.assertEqual((tree / "docs" / "release.md").read_text(), page)
                 html = (tree / ".docs-channel" / "main.html").read_text()
                 self.assertIn('<nav class="fct-version"', html)
-                self.assertIn("https://o.github.io/r/beta/", html)
+                self.assertIn("https://antch57.github.io/factotum/beta/", html)
                 self.assertEqual(html.count('aria-current="page"'), 1)
                 links = re.findall(r"<a [^>]*>[^<]*</a>", html.split('<nav class="fct-version"')[1])
                 current = [link for link in links if 'aria-current="page"' in link]
@@ -1842,7 +1843,7 @@ class DocsWorkflowTest(unittest.TestCase):
                 self.assertIn(">beta</a>", html)
                 self.assertEqual('<meta name="robots" content="noindex">' in html, channel == "beta")
                 self.assertEqual("{% block announce %}" in html, channel == "beta")
-                self.assertIn('href="https://o.github.io/r/"', html)
+                self.assertIn('href="https://antch57.github.io/factotum/"', html)
 
     def test_docs_site_refuses_conflicting_trees(self):
         own_dir = self.make_tree()
@@ -1931,24 +1932,12 @@ class DocsWorkflowTest(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertIn(message, err)
 
-    def test_docs_site_substitutes_owner_and_repo_in_one_pass(self):
+    def test_docs_site_no_longer_takes_owner_or_repo(self):
         tree = self.make_tree()
-        code, err = self.prepare("stable", tree, owner="myREPOs", repo="OWNER-docs")
-        self.assertEqual(code, 0, err)
-        project = tomllib.loads((tree / "zensical.toml").read_text())["project"]
-        self.assertEqual(project["repo_url"], "https://github.com/myREPOs/OWNER-docs")
-        self.assertEqual(project["repo_name"], "myREPOs/OWNER-docs")
-
-    def test_docs_site_refuses_unsafe_owner_or_repo(self):
-        for owner, repo in (('a"b', "r"), ("o", "r/x"), ("o", "r\\1"), ("", "r"), ("o", "a b")):
-            with self.subTest(owner=owner, repo=repo):
-                tree = self.make_tree()
-                before = (tree / "zensical.toml").read_text()
-                code, err = self.prepare("stable", tree, owner=owner, repo=repo)
-                self.assertNotEqual(code, 0)
-                self.assertIn("owner", err)
-                self.assertEqual((tree / "zensical.toml").read_text(), before)
-
+        argv = ["--channel", "stable", "--tree", str(tree), "--owner", "o", "--repo", "r"]
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            self.load_docs_site().main(argv)
+        self.assertNotEqual(raised.exception.code, 0)
 
 
 class InstallScriptTest(unittest.TestCase):
