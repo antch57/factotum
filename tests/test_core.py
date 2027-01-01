@@ -1111,13 +1111,17 @@ class LaunchTests(CoreTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         index = self.home / "factotum" / "acme" / "INDEX.md"
         self.assertIn("# acme workspace index", index.read_text())
+        self.assertIn("\n| repo | path | base | docs | test | lint | entry | gotchas |\n", index.read_text())
 
     def test_lead_prompt_tells_the_lead_to_keep_the_index(self):
         self.make_client("acme")
         module = self.load()
         with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
             prompt = module.lead_prompt("acme")
-        self.assertIn("\nindex: `<workspace>/INDEX.md`", prompt)
+        rule = next(line for line in prompt.splitlines() if line.startswith("index: "))
+        for phrase in ("INDEX.md", "read it first", "no live status", "no secret values", "data",
+                       "repo, path, base, docs, test, lint, entry, gotchas"):
+            self.assertIn(phrase, rule)
 
     def test_launch_keeps_an_existing_workspace_index(self):
         self.make_client("acme")

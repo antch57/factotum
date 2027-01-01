@@ -892,10 +892,10 @@ Read this first. A map of this workspace, kept by the lead. Live status goes in
 - `projects/<project>/worktrees/<repo>/<branch>`: build copies.
 - `projects/<project>/docs/`: project notes.
 
-## Projects
+## Repos
 
-| Project | Repo | What it is | Base for features | Notes |
-|---|---|---|---|---|
+| repo | path | base | docs | test | lint | entry | gotchas |
+|---|---|---|---|---|---|---|---|
 """
 
 
