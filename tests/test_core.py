@@ -219,19 +219,31 @@ class LeadPromptTests(CoreTestCase):
         first = (ROOT / "lead.md").read_text().splitlines()[0]
         self.assertIn(first, self.build())
 
+    def test_lead_prompt_names_the_flow_file(self):
+        prompt = self.build()
+        self.assertIn("flow: %s" % (ROOT / "flow.md"), prompt)
+        self.assertNotIn("## Go mode", prompt)
+
+    def test_client_flow_beats_global_flow(self):
+        self.write_md("flow.md", "GLOBAL-F")
+        path = self.write_md("flow.md", "CLIENT-F", "acme")
+        flow = [line for line in self.build().splitlines() if line.startswith("flow:")]
+        self.assertEqual(flow, ["flow: %s" % path])
+
     def test_the_flow_is_in_the_built_in_files(self):
         lead = (ROOT / "lead.md").read_text()
+        flow = (ROOT / "flow.md").read_text()
         roles = ROOT / "sub_agents"
         self.assertIn("{skill:superpowers:brainstorming}", (roles / "design.md").read_text())
         self.assertIn("openspec", (roles / "design.md").read_text())
         self.assertIn("{skill:superpowers:test-driven-development}", (roles / "build.md").read_text())
         self.assertIn("{skill:superpowers:requesting-code-review}", (roles / "review.md").read_text())
-        self.assertIn("nothing is built", lead)
+        self.assertIn("nothing is built", flow)
         self.assertIn("threads.md", lead)
         self.assertRegex(lead, r"(?s)Push.*PR.*merge|pushes?, pull\s+requests?.*merge|push.*yes")
 
     def test_finish_runs_review_and_security_in_parallel(self):
-        lead = " ".join((ROOT / "lead.md").read_text().split())
+        lead = " ".join((ROOT / "flow.md").read_text().split())
         for phrase in (
             "send the `review` and `security` groups in parallel",
             "one message, two Agent calls",
@@ -250,7 +262,7 @@ class LeadPromptTests(CoreTestCase):
         self.assertNotIn("offer the review.", lead)
 
     def test_lead_verifies_merges_and_ticks_and_treats_findings_as_data(self):
-        lead = " ".join((ROOT / "lead.md").read_text().split())
+        lead = " ".join((ROOT / "flow.md").read_text().split())
         for phrase in (
             "the build member needs no `tasks.md` task for the archive",
             "Confirm a merge yourself with `gh pr view` on the target",
@@ -262,10 +274,12 @@ class LeadPromptTests(CoreTestCase):
 
     def test_lead_always_archives_a_merged_change(self):
         lead = " ".join((ROOT / "lead.md").read_text().split())
+        self.assertIn("archive the change (step 6 of the OpenSpec flow)", lead)
+        self.assertIn("the archive pull request to merge", lead)
+        lead = " ".join((ROOT / "flow.md").read_text().split())
         for phrase in (
             "always archive a change once its pull request has merged into its target branch",
             "do not ask him whether to",
-            "archive the change (step 6 of the OpenSpec flow)",
             "Never archive before the merge or while a task is unticked",
             "unless he says in this chat to archive with that task open",
             "tell him in one line which tasks are open",
@@ -275,7 +289,6 @@ class LeadPromptTests(CoreTestCase):
             "drops `brief.md`",
             "retire_capabilities: true",
             "openspec validate --specs --strict",
-            "the archive pull request to merge",
         ):
             self.assertIn(phrase, lead)
         self.assertNotIn("suggest archiving", lead)
@@ -309,7 +322,7 @@ class LeadPromptTests(CoreTestCase):
         ):
             self.assertIn(phrase, threads)
         self.assertIn("found something outside its task", part("**Speak only for issues.**", "\n- **"))
-        self.assertIn("unless it was the last task or it found something outside its task", part("\n## Go mode\n", "\n## "))
+        self.assertIn("unless it was the last task or it found something outside its task", " ".join((ROOT / "flow.md").read_text().split("\n## Go mode\n")[1].split()))
         change = part("**One change at a time.**", "\n- **")
         for phrase in (
             "that is a switch, not a second change",
@@ -319,7 +332,7 @@ class LeadPromptTests(CoreTestCase):
             self.assertIn(phrase, change)
 
     def test_lead_switches_between_changes_in_flight(self):
-        lead = " ".join((ROOT / "lead.md").read_text().split())
+        lead = " ".join((ROOT / "flow.md").read_text().split())
         for phrase in (
             "run `factotum list <client>` and show it",
             "When the active change is hard blocked, say so in one line and offer the other changes in flight",
@@ -330,7 +343,7 @@ class LeadPromptTests(CoreTestCase):
             self.assertIn(phrase, lead)
 
     def test_go_mode_holds_the_parked_change_during_a_detour(self):
-        lead = (ROOT / "lead.md").read_text()
+        lead = (ROOT / "flow.md").read_text()
         go_mode = " ".join(lead.split("\n## Go mode\n")[1].split("\n## ")[0].split())
         for phrase in (
             "If he has switched to a detour (`## Open threads`), do not start the next task in the parked change",
@@ -389,7 +402,7 @@ class LeadPromptTests(CoreTestCase):
         self.assertIn("RESULT:", rules)
         self.assertRegex(rules, r"(?i)never push|do not push")
         self.assertIn("One change at a time", lead)
-        self.assertIn("Go mode", lead)
+        self.assertIn("Go mode", (ROOT / "flow.md").read_text())
         for text in (rules, lead):
             for word in ("card", "pane", "board", "settle", "feedback-reply", "ledger", "review session"):
                 self.assertNotIn(word, text.lower())
@@ -2591,6 +2604,15 @@ class ClientManageTests(CoreTestCase):
         path = self.clients() / "acme" / "notes.md"
         self.assertTrue(path.is_file())
         self.assertEqual(log.read_text().strip(), str(path))
+
+    def test_edit_flow_copies_the_built_in(self):
+        (self.clients() / "acme").mkdir(parents=True)
+        stub = self.home / "stub-editor"
+        stub.write_text("#!/bin/sh\ntrue\n")
+        stub.chmod(0o755)
+        result = self.run_client("--edit", "acme", "flow", env_extra={"EDITOR": str(stub)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.clients() / "acme" / "flow.md").read_text(), (ROOT / "flow.md").read_text())
 
     def test_edit_unknown_file_refused(self):
         (self.clients() / "acme").mkdir(parents=True)

@@ -250,6 +250,9 @@ def lead_prompt(client):
         if name == "threads.md" and not text.strip():
             text = "No open threads yet. Create this file when you save the first one."
         parts.append("## %s\n%s" % (path, text))
+    flow = resolve_markdown(client, "flow.md", "flow.md")
+    if flow:
+        parts.append("flow: %s" % flow)
     return "\n\n".join(parts) + "\n"
 
 
@@ -950,7 +953,7 @@ def list_clients():
 
 
 EDIT_FILES = {"settings": (SETTINGS_FILE, None), "notes": ("notes.md", None), "threads": ("threads.md", None),
-              "lead": ("lead.md", "lead.md"), "personality": ("personality.md", "personalities/default.md"),
+              "lead": ("lead.md", "lead.md"), "flow": ("flow.md", "flow.md"), "personality": ("personality.md", "personalities/default.md"),
               "style": ("style.md", "styles/conventional.md"), "mcp": (".mcp.json", None)}
 EMPTY_FILES = {SETTINGS_FILE: "{}\n", ".mcp.json": '{"mcpServers": {}}\n'}
 
