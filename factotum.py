@@ -11,7 +11,7 @@ Usage:
   factotum.py use [stable | beta | <version>]      List installed Homebrew versions, or put one on PATH
   factotum.py upgrade [--beta]                     Upgrade the stable (or beta) Homebrew formula
   factotum.py client --new <name> | --edit <name> [file] | --delete <name> | --list
-  factotum.py hook <client> | hook-auto           PreToolUse guard (reads the payload on stdin)
+  factotum.py hook <client>                                 PreToolUse guard (reads the payload on stdin)
   factotum.py --help | --version
 
 Settings live in two files, the only locations:
@@ -69,7 +69,7 @@ THEME_BAD = "239;68;68"
 THEME_TEXT = "255;255;255"
 THEME_CODE = re.compile(r"\x1b\[[0-9;]*m")
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
-RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "list", "setup", "status-line", "switch", "upgrade", "use", "version"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "help", "list", "setup", "status-line", "switch", "upgrade", "use", "version"}
 SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z", re.ASCII)
 TAP = "antch57/tap"
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -1813,11 +1813,9 @@ def run_guard(client):
     """Read a PreToolUse payload on stdin and print a deny or, for the lead's outward calls, a prompt to the user."""
     decision = "deny"
     try:
-        if client and not CLIENT_NAME.match(client):
+        if not CLIENT_NAME.match(client):
             raise ValueError("invalid client name '%s'" % client)
-        paths = [home_dir() / SETTINGS_FILE]
-        if client:
-            paths.append(home_dir() / "clients" / client / SETTINGS_FILE)
+        paths = [home_dir() / SETTINGS_FILE, home_dir() / "clients" / client / SETTINGS_FILE]
         owners = []
         for path in paths:
             owners += owner_list(path)
@@ -1825,7 +1823,7 @@ def run_guard(client):
         reason = owner_deny(payload, owners)
         if reason:
             reason += ". Do not retry or work around it."
-        elif client:  # the plugin's hook-auto runs in ordinary sessions too, so it checks owners only
+        else:
             reason = outward_reason(payload, next(v for k, v, _ in resolve(client) if k == "guard_allow"))
             if reason and payload.get("agent_id"):
                 reason += (" is for the lead, with the user's yes. Do not retry or work around it: put the exact "
@@ -1859,8 +1857,8 @@ def main(argv):
     if args[0] in ("--version", "version"):
         print("Factotum " + package_version())
         return 0
-    if (args[0] == "hook" and len(args) == 2) or (args[0] == "hook-auto" and len(args) == 1):
-        return run_guard(args[1] if len(args) == 2 else None)
+    if args[0] == "hook" and len(args) == 2:
+        return run_guard(args[1])
     if args[0] == "setup" and len(args) == 1:
         return setup_command()
     if args[0] == "use":

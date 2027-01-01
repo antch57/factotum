@@ -16,8 +16,6 @@
       {
         "assets": [
           "VERSION",
-          ".claude-plugin/plugin.json",
-          ".claude-plugin/marketplace.json",
           "CHANGELOG.md"
         ],
         "message": "chore(release): ${nextRelease.version} [skip ci]"

@@ -60,30 +60,10 @@ class PackageTest(unittest.TestCase):
         )
         self.assertIn("metadata is consistent", result.stdout)
 
-    def test_package_version_matches_plugin_manifest(self):
-        text = (ROOT / "VERSION").read_text()
-        self.assertRegex(text, r"^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\n\Z")
-        version = text.strip()
-        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
-        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
-        self.assertEqual(manifest["version"], version)
-        market_version = market["metadata"]["version"] if "metadata" in market else market["plugins"][0]["version"]
-        self.assertEqual(market_version, version)
-
     def test_store_readiness_metadata(self):
         license_text = (ROOT / "LICENSE").read_text()
         self.assertTrue(license_text.startswith("MIT License"))
         self.assertIn("Factotum contributors", license_text)
-        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
-        self.assertEqual(manifest["license"], "MIT")
-        self.assertTrue(manifest["description"])
-        self.assertTrue(manifest["author"]["name"])
-        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
-        version = (ROOT / "VERSION").read_text().strip()
-        self.assertTrue(market["name"] and market["owner"]["name"])
-        for plugin in market["plugins"]:
-            self.assertTrue(plugin["description"])
-            self.assertEqual(plugin["version"], version)
         self.assertIn("CONTRIBUTING.md", (ROOT / "README.md").read_text())
 
     def test_version_prints_from_version_file(self):
@@ -91,21 +71,15 @@ class PackageTest(unittest.TestCase):
                                 capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.strip(), "Factotum " + (ROOT / "VERSION").read_text().strip())
 
-    def test_release_tooling_names_the_three_version_files(self):
-        wanted = ["VERSION", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"]
+    def test_release_tooling_names_only_the_version_file(self):
         for module in (package, release_version):
-            self.assertEqual([p.relative_to(ROOT).as_posix() for p in module.VERSION_FILES], wanted)
+            self.assertEqual([p.relative_to(ROOT).as_posix() for p in module.VERSION_FILES], ["VERSION"])
 
-    def _fixture(self, version, claude_version=None):
+    def _fixture(self, version):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, True)
-        (tmp / ".claude-plugin").mkdir()
         (tmp / "VERSION").write_text(version + "\n")
-        claude_version = claude_version or version
-        (tmp / ".claude-plugin" / "plugin.json").write_text(json.dumps({"version": claude_version}) + "\n")
-        (tmp / ".claude-plugin" / "marketplace.json").write_text(
-            json.dumps({"metadata": {"version": claude_version}, "plugins": [{"version": claude_version}]}) + "\n")
-        return tmp, tuple(tmp / n for n in ("VERSION", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"))
+        return tmp, (tmp / "VERSION",)
 
     def test_release_bump_rewrites_version_file(self):
         tmp, files = self._fixture("0.1.0")
@@ -117,19 +91,6 @@ class PackageTest(unittest.TestCase):
         finally:
             release_version.VERSION_FILES = original
         self.assertEqual((tmp / "VERSION").read_text(), "0.1.1\n")
-        market = json.loads((tmp / ".claude-plugin" / "marketplace.json").read_text())
-        self.assertEqual(market["metadata"]["version"], "0.1.1")
-        self.assertEqual(json.loads((tmp / ".claude-plugin" / "plugin.json").read_text())["version"], "0.1.1")
-
-    def test_disagreeing_version_files_are_caught(self):
-        tmp, files = self._fixture("9.9.9", "0.8.2")
-        saved = (package.VERSION_FILES, package.ROOT)
-        package.VERSION_FILES, package.ROOT = files, tmp
-        try:
-            with self.assertRaisesRegex(ValueError, r"version mismatch.*VERSION=9\.9\.9"):
-                package.version()
-        finally:
-            package.VERSION_FILES, package.ROOT = saved
 
     def test_package_rejects_semver_leading_zeroes(self):
         self.assertIsNone(package.SEMVER.fullmatch("01.2.3"))
@@ -1254,7 +1215,7 @@ class PackageTest(unittest.TestCase):
             self.assertNotIn("branch-protection", text)
         self.assertNotIn("branch-protection", (ROOT / "Makefile").read_text())
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-        self.assertIn("bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh "
+        self.assertIn("bash -n install.sh uninstall.sh bin/factotum "
                       "scripts/new_release_tag.sh scripts/sync_beta.sh scripts/dev/sandbox\n", ci)
         self.assertNotIn("--dry-run", ci)
 
@@ -1272,7 +1233,7 @@ class PackageTest(unittest.TestCase):
         self.assertIn("python3 scripts/release_version.py --set ${nextRelease.version}", prepare)
         self.assertIn("python3 scripts/package.py", prepare)
         self.assertEqual(sorted(plugins["@semantic-release/git"]["assets"]), sorted(
-            ["VERSION", ".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "CHANGELOG.md"]))
+            ["VERSION", "CHANGELOG.md"]))
         self.assertEqual(plugins["@semantic-release/git"]["message"],
                          "chore(release): ${nextRelease.version} [skip ci]")
 

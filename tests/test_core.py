@@ -833,8 +833,7 @@ class SetupTests(CoreTestCase):
 class OwnerDenyTests(CoreTestCase):
     def run_guard(self, payload, command="hook", client="acme"):
         env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
-        args = [command] if command == "hook-auto" else [command, client]
-        return subprocess.run([sys.executable, str(SCRIPT), *args], input=json.dumps(payload),
+        return subprocess.run([sys.executable, str(SCRIPT), command, client], input=json.dumps(payload),
                               capture_output=True, text=True, env=env)
 
     def decision(self, result):
@@ -878,12 +877,6 @@ class OwnerDenyTests(CoreTestCase):
         self.assertEqual(code, 0)
         reason = json.loads(out.getvalue())["hookSpecificOutput"]["permissionDecisionReason"]
         self.assertIn("guard hit an error", reason)
-
-    def test_hook_auto_denies_from_the_global_list(self):
-        self.write_global({"blocked_owners": ["blockedco"]})
-        payload = {"tool_name": "Bash", "tool_input": {"command": "git clone git@github.com:blockedco/x"}}
-        self.assertIn("blockedco", self.decision(self.run_guard(payload, "hook-auto")))
-
 
 class GuardHardeningTests(CoreTestCase):
     def guard(self, payload):
@@ -991,9 +984,6 @@ class OutwardGuardTests(CoreTestCase):
                 self.write_client("acme", {"guard_allow": bad})
                 self.assertEqual(self.run_core("config", "acme").returncode, 1)
                 self.assertEqual(self.decide("Read", sub=False), "deny")
-
-    def test_the_plugin_hook_checks_blocked_owners_only(self):
-        self.assertIsNone(self.decide("Bash", {"command": "git push"}, command=("hook-auto",)))
 
     def test_outward_shell_commands_are_caught(self):
         for command in (
@@ -2594,14 +2584,21 @@ class LookPluginTests(unittest.TestCase):
         self.assertEqual(files, [".claude-plugin/plugin.json", "themes/factotum.json"])
 
 
-class PluginHookTests(unittest.TestCase):
-    def test_plugin_hooks_call_hook_auto(self):
-        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
-        self.assertEqual(list(hooks), ["PreToolUse"])
-        command = hooks["PreToolUse"][0]["hooks"][0]["command"]
-        self.assertTrue(command.endswith("hooks/factotum-hook.sh"), command)
-        self.assertEqual(hooks["PreToolUse"][0]["hooks"][0]["onFailure"], "block")
-        self.assertIn('factotum.py" hook-auto', (ROOT / "hooks" / "factotum-hook.sh").read_text())
+class PluginRemovalTests(CoreTestCase):
+    def test_no_claude_plugin_ships(self):
+        tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
+        for gone in (".claude-plugin/", "hooks/", "skills/factotum/"):
+            self.assertEqual([f for f in tracked if f.startswith(gone)], [], gone)
+        self.assertIn("look/.claude-plugin/plugin.json", tracked)
+
+    def test_hook_auto_is_not_a_command(self):
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git clone git@github.com:blockedco/x"}})
+        env = {"HOME": str(self.home), "PATH": "/usr/bin:/bin"}
+        result = subprocess.run([sys.executable, str(SCRIPT), "hook-auto"], input=payload,
+                                capture_output=True, text=True, env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("permissionDecision", result.stdout)
+        self.assertNotIn("hook-auto", self.run_core("--help").stdout)
 
 
 class ClientManageTests(CoreTestCase):
