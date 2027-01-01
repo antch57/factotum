@@ -1251,14 +1251,16 @@ class PackageTest(unittest.TestCase):
 
     def test_old_release_flow_is_gone(self):
         for name in (".github/workflows/semantic-version.yml", ".github/workflows/tag-release.yml",
-                     "scripts/release_branch.sh"):
+                     "scripts/release_branch.sh", "scripts/branch-protection.sh"):
             self.assertFalse((ROOT / name).exists(), name)
         for name in ("ci.yml", "release.yml"):
             text = (ROOT / ".github" / "workflows" / name).read_text()
             self.assertNotIn("release_branch", text)
+            self.assertNotIn("branch-protection", text)
+        self.assertNotIn("branch-protection", (ROOT / "Makefile").read_text())
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
         self.assertIn("bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh "
-                      "scripts/new_release_tag.sh scripts/sync_beta.sh scripts/branch-protection.sh scripts/dev/sandbox\n", ci)
+                      "scripts/new_release_tag.sh scripts/sync_beta.sh scripts/dev/sandbox\n", ci)
         self.assertNotIn("--dry-run", ci)
 
     def test_semantic_release_configuration_is_complete(self):
@@ -1284,150 +1286,6 @@ class PackageTest(unittest.TestCase):
         self.assertIn("--set", text)
         self.assertNotIn("--apply", text)
         self.assertNotIn("bump_for_commits", text)
-
-
-    def _branch_protection(self, rulesets, args=("acme/widget",), fail_list=False):
-        """Run branch-protection.sh with a fake gh; `rulesets` is the JSON list gh returns for existing rulesets."""
-        script = ROOT / "scripts" / "branch-protection.sh"
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            bin_dir = tmp / "bin"
-            bin_dir.mkdir()
-            (tmp / "list.json").write_text(json.dumps(rulesets))
-            if fail_list:
-                (tmp / "fail_list").write_text("")
-            calls = tmp / "calls.txt"
-            bodies = tmp / "bodies"
-            bodies.mkdir()
-            gh = bin_dir / "gh"
-            # The fake applies --jq to canned JSON, as the real gh would. It never touches the network.
-            gh.write_text(
-                '#!/bin/sh\n'
-                'echo "$*" >> "%(calls)s"\n'
-                'method=GET; q=""; path=""; input=""\n'
-                'shift\n'
-                'while [ $# -gt 0 ]; do\n'
-                '  case "$1" in\n'
-                '    --method) method="$2"; shift;;\n'
-                '    --jq) q="$2"; shift;;\n'
-                '    --input) input="$2"; shift;;\n'
-                '    --paginate) ;;\n'
-                '    *) path="$1";;\n'
-                '  esac\n'
-                '  shift\n'
-                'done\n'
-                'id=$(basename "$path"); [ "$method" = POST ] && id=$((900 + $(wc -l < "%(calls)s")))\n'
-                'if [ "$input" = "-" ]; then\n'
-                '  cat > "%(tmp)s/in.tmp"\n'
-                '  cp "%(tmp)s/in.tmp" "%(bodies)s/$method-$(jq -r .name "%(tmp)s/in.tmp").json"\n'
-                '  cp "%(tmp)s/in.tmp" "%(tmp)s/id-$id.json"\n'
-                'fi\n'
-                'case "$method $path" in\n'
-                '  "GET repos/acme/widget/rulesets") [ -f "%(tmp)s/fail_list" ] && { echo "gh: HTTP 502" >&2; exit 1; }; doc=$(cat "%(list)s");;\n'
-                '  "POST repos/acme/widget/rulesets") doc="{\\"id\\": $id}";;\n'
-                '  "PUT repos/acme/widget/rulesets/"*) doc="{\\"id\\": $id}";;\n'
-                '  "GET repos/acme/widget/rulesets/"*) '
-                'if [ -f "%(tmp)s/id-$id.json" ]; then doc=$(jq -c "{bypass_actors}" "%(tmp)s/id-$id.json"); '
-                'else doc=\'{"bypass_actors": []}\'; fi;;\n'
-                '  *) echo "unexpected call: $method $path" >&2; exit 1;;\n'
-                'esac\n'
-                'if [ -n "$q" ]; then echo "$doc" | jq -r "$q"; else echo "$doc"; fi\n'
-                % {"calls": calls, "bodies": bodies, "tmp": tmp, "list": tmp / "list.json"})
-            gh.chmod(0o755)
-            env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp)}
-            result = subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True)
-            gh_calls = calls.read_text().splitlines() if calls.exists() else []
-            sent = {p.name: json.loads(p.read_text()) for p in bodies.iterdir()}
-            return result, gh_calls, sent
-
-    def test_branch_protection_creates_missing_rulesets(self):
-        result, calls, sent = self._branch_protection([])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        posts = [c for c in calls if "--method POST" in c]
-        self.assertEqual(len(posts), 4)
-        self.assertFalse([c for c in calls if "--method PUT" in c])
-        self.assertIn("created ruleset main", result.stdout)
-        self.assertIn("created ruleset beta", result.stdout)
-
-    def test_branch_protection_updates_rulesets_that_exist(self):
-        result, calls, sent = self._branch_protection(
-            [{"id": 11, "name": "main"}, {"id": 12, "name": "beta"}, {"id": 13, "name": "other"}])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        puts = [c for c in calls if "--method PUT" in c]
-        self.assertEqual(len(puts), 2)
-        self.assertEqual(len([c for c in calls if "--method POST" in c]), 2)
-        self.assertIn("repos/acme/widget/rulesets/11", puts[0])
-        self.assertIn("repos/acme/widget/rulesets/12", puts[1])
-        self.assertIn("updated ruleset main (11)", result.stdout)
-        body = sent["PUT-beta.json"]
-        self.assertEqual(body["name"], "beta")
-        self.assertEqual(body["conditions"]["ref_name"]["include"], ["refs/heads/beta"])
-        pr = next(r for r in body["rules"] if r["type"] == "pull_request")
-        self.assertEqual(pr["parameters"]["allowed_merge_methods"], ["squash", "merge"])
-
-    def test_branch_protection_manages_the_deletion_rulesets(self):
-        result, calls, sent = self._branch_protection(
-            [{"id": 31, "name": "protect-beta-from-deletion"}])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("updated ruleset protect-beta-from-deletion (31)", result.stdout)
-        self.assertIn("created ruleset protect-main-from-deletion", result.stdout)
-        for body, branch in ((sent["PUT-protect-beta-from-deletion.json"], "beta"),
-                             (sent["POST-protect-main-from-deletion.json"], "main")):
-            self.assertEqual(body["name"], f"protect-{branch}-from-deletion")
-            self.assertEqual(body["target"], "branch")
-            self.assertEqual(body["conditions"]["ref_name"]["include"], [f"refs/heads/{branch}"])
-            self.assertEqual(body["enforcement"], "active")
-            self.assertEqual(body["bypass_actors"], [])
-            self.assertEqual(body["rules"], [{"type": "deletion"}])
-
-    def test_branch_protection_pages_through_the_ruleset_list(self):
-        result, calls, sent = self._branch_protection([])
-        listing = [c for c in calls if c.startswith("api repos/acme/widget/rulesets ") and "--method" not in c]
-        self.assertTrue(listing)
-        for call in listing:
-            self.assertIn("--paginate", call)
-
-    def test_branch_protection_stops_on_duplicate_ruleset_names(self):
-        result, calls, sent = self._branch_protection(
-            [{"id": 21, "name": "main"}, {"id": 22, "name": "main"}])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("main", result.stderr)
-        self.assertIn("21", result.stderr)
-        self.assertIn("22", result.stderr)
-        self.assertFalse([c for c in calls if "--method" in c])
-
-    def test_branch_protection_checks_every_name_for_duplicates_before_writing(self):
-        result, calls, sent = self._branch_protection(
-            [{"id": 41, "name": "protect-main-from-deletion"}, {"id": 42, "name": "protect-main-from-deletion"}])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("protect-main-from-deletion", result.stderr)
-        self.assertFalse([c for c in calls if "--method" in c])
-        self.assertEqual(sent, {})
-
-    def test_branch_protection_looks_each_ruleset_up_once_and_stops_when_the_lookup_fails(self):
-        result, calls, sent = self._branch_protection([{"id": 11, "name": "main"}])
-        listing = [c for c in calls if c.startswith("api repos/acme/widget/rulesets ") and "--method" not in c]
-        self.assertEqual(len(listing), 5)  # four lookups plus the final listing
-        result, calls, sent = self._branch_protection([], fail_list=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse([c for c in calls if "--method" in c])
-
-    def test_branch_protection_prints_the_resulting_bypass_actors(self):
-        result, calls, sent = self._branch_protection([{"id": 11, "name": "main"}])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("bypass_actors main:", result.stdout)
-        self.assertIn("bypass_actors beta:", result.stdout)
-        self.assertIn("bypass_actors protect-main-from-deletion:", result.stdout)
-        # Only main and beta carry the admin bypass; the deletion rulesets print an empty list.
-        self.assertEqual(result.stdout.count('"actor_id":5'), 2)
-        self.assertIn("bypass_actors protect-main-from-deletion: []", result.stdout)
-        self.assertIn("RepositoryRole", result.stdout)
-
-    def test_branch_protection_requires_a_repository_argument(self):
-        result, calls, sent = self._branch_protection([], args=())
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("usage", result.stderr)
-        self.assertEqual(calls, [])
 
 
 def nav_pages(items):
