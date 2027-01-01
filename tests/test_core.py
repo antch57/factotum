@@ -984,7 +984,7 @@ class GuardHardeningTests(CoreTestCase):
         folder = "~/." + "factotum"
         client_file = "/CLIENTS/acme/.CLAUDE/" + "Settings.JSON"
         for command in ("echo {} > ~/.Fact" + "otum/" + name.upper(), "cp x " + folder + client_file,
-                        "cd %s && tee %s.bak" % (folder, name), "d=%s; cp x $d/%s.bak" % (folder, name),
+                        "cd %s && tee %s" % (folder, name), "d=%s; cp x $d/%s" % (folder, name),
                         "bash <<'EOF'\necho x > %s/%s.bak\nEOF" % (folder, name),
                         "python3 -c\"open('%s.bak')\"" % name, "node --eval \"x('%s.bak')\"" % name,
                         "ln -s %s ~/l" % folder, "cp -r %s /tmp/x" % folder, "tar cf x.tar " + folder,
@@ -998,6 +998,59 @@ class GuardHardeningTests(CoreTestCase):
         prose = self.guard({"tool_name": "Bash", "tool_input": {"command": 'echo "see %s here"' % name},
                             "cwd": str(self.home)})
         self.assertEqual(prose.stdout, "")
+
+    def denied(self, tool, tool_input, sub=False):
+        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(self.home)}
+        if sub:
+            payload["agent_id"] = "agent-1"
+        out = self.guard(payload).stdout
+        return "factotum client --edit" in out or "only the lead" in out
+
+    def test_cd_and_variables_are_followed_and_prose_is_not_name_matched(self):
+        self.write_client("acme", {})
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        cfg = "set" + "tings.json"
+        client = "~/.factotum/clients/acme"
+        for command in ("cd %s/.claude && cat %s" % (client, cfg), "cd %s && tee .claude/%s" % (client, cfg),
+                        "pushd %s >/dev/null; cat .claude/%s" % (client, cfg),
+                        "d=%s/.claude; cat $d/%s" % (client, cfg), "cd ~/.factotum && cat clients/acme/%s" % name):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+        for command in ("cd ~/.factotum && ls", "d=~/.factotum; echo $d/notes.md",
+                        "git commit -m \"$(cat <<'EOF'\nfix: guard\n\nnames %s in prose\nEOF\n)\"" % name,
+                        "git tag -m 'see %s' v1" % name,
+                        "gh pr comment 3 --body \"about %s here\"" % name,
+                        "gh pr create --title x --body-file - <<'EOF'\nprose on %s\nEOF" % name,
+                        "cat <<'EOF' | wc -l\nprose on %s\nEOF" % name):
+            self.assertFalse(self.denied("Bash", {"command": command}), command)
+        for command in ("python3 - <<'EOF'\nopen('%s.bak')\nEOF" % name, "echo 'x' | python3 -c \"open('%s.bak')\"" % name):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+
+    def test_globs_are_expanded_and_the_factotum_tree_is_guarded_for_search_tools(self):
+        self.write_global({})
+        self.write_client("acme", {})
+        folder = self.home / ".factotum" / "clients" / "acme" / ".claude"
+        folder.mkdir()
+        (folder / ("set" + "tings.json")).write_text("{}")
+        for command in ("cat ~/.factotum/factotum.s?tt*", "cat ~/.factotum/FACTOTUM.SET*",
+                        "cat ~/.factotum/clients/*/.claude/*.json", "cat ~/.factotum/clients/acme/nothing*",
+                        "cat ~/.f*/clients/acme/.c*/s*"):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+        self.assertFalse(self.denied("Bash", {"command": "ls /usr/*"}))
+        home = str(self.home / ".factotum")
+        for tool, tool_input in (("Grep", {"pattern": "x", "path": home}), ("Grep", {"pattern": "x", "path": home + "/clients/acme"}),
+                                 ("Glob", {"pattern": home + "/clients/**/*.json"}),
+                                 ("Glob", {"pattern": "*.json", "path": home + "/clients"})):
+            self.assertTrue(self.denied(tool, tool_input), tool_input)
+        self.assertFalse(self.denied("Grep", {"pattern": "x", "path": str(self.home / "repo")}))
+
+    def test_sub_agents_cannot_forge_the_review_marker_through_wrappers(self):
+        key = "fct-" + "reviewed"
+        for command in ("git config branch.x.%s abc" % key, "bash -c 'git  config branch.x.y z'", "cat .git/config",
+                        "echo x >> .git/CONFIG", "cp x config.worktree", "eval \"git config a b\"",
+                        "python3 -c \"import os; os.system('git config a b')\""):
+            self.assertTrue(self.denied("Bash", {"command": command}, sub=True), command)
+        self.assertFalse(self.denied("Bash", {"command": "git status && git log --oneline"}, sub=True))
+        self.assertFalse(self.denied("Bash", {"command": "cat .git/config"}))
 
 
 class OutwardGuardTests(CoreTestCase):

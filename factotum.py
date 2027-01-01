@@ -1528,14 +1528,19 @@ INTERPRETER = re.compile(r"^(eval|node|perl|python[\d.]*|ruby|bash|dash|ksh|sh|z
 REDIRECT = re.compile(r"^\d*[<>]+&?")
 
 
-def expand_path(path, cwd):
-    """The real path of a tool path or shell word, with ~ and $HOME expanded, resolved against cwd."""
+def expand_home(path):
+    """The path with ~ and $HOME written out."""
     path = str(path)
     for var in ("${HOME}", "$HOME"):
         path = path.replace(var, str(Path.home()))
     if path == "~" or path.startswith("~/"):
         path = str(Path.home()) + path[1:]
-    return Path(os.path.realpath(os.path.join(cwd, path)))
+    return path
+
+
+def expand_path(path, cwd):
+    """The real path of a tool path or shell word, with ~ and $HOME expanded, resolved against cwd."""
+    return Path(os.path.realpath(os.path.join(cwd, expand_home(path))))
 
 
 def protected_path(path, cwd):
@@ -1569,23 +1574,138 @@ def word_names_file(word):
 
 CODE_FLAG = re.compile(r"^(-[a-zA-Z]*[ceEp]|--(eval|print|command|exec|code)\b)")
 RECURSIVE = re.compile(r"^(-[a-zA-Z]*[rRa]|--recursive|--archive)")
+GLOB_CHARS = "*?["
+TEXT_OPTIONS = {"commit": ("-m", "--message"), "tag": ("-m", "--message"),
+                "create": ("-b", "-t", "--body", "--title"), "edit": ("-b", "-t", "--body", "--title"),
+                "comment": ("-b", "--body")}
+FILE_OPTIONS = {"commit": ("-F", "--file"), "tag": ("-F", "--file"),
+                "create": ("-F", "--body-file"), "edit": ("-F", "--body-file"), "comment": ("-F", "--body-file")}
+INTERPRETER_WORD = re.compile(r"\b(eval|node|perl|python[\d.]*|ruby|bash|dash|ksh|sh|zsh)\b")
 
 
-def shell_needs_name_match(command, calls):
-    """Does the shell text do something the word check cannot follow (cd, variables, heredocs, code in a flag)?"""
-    if "<<" in command:
+def inside(real, folder):
+    """Is real inside folder, or the folder itself, comparing case-insensitively?"""
+    parts, base = [p.casefold() for p in real.parts], [p.casefold() for p in folder.parts]
+    return parts[:len(base)] == base
+
+
+def in_factotum_tree(real):
+    """Is the real path the Factotum home itself or inside its clients folder?"""
+    home = expand_path(home_dir(), "/")
+    return inside(real, home / "clients") or [p.casefold() for p in real.parts] == [p.casefold() for p in home.parts]
+
+
+def glob_prefix(pattern, cwd):
+    """The real path of the part of a glob pattern before its first wildcard."""
+    path = re.split(r"[*?\[]", expand_home(pattern), 1)[0]
+    return Path(os.path.realpath(os.path.join(cwd, path or ".")))
+
+
+def case_pattern(pattern):
+    """A glob pattern that also matches any letter case, when it has no [set] of its own."""
+    return pattern if "[" in pattern else "".join("[%s%s]" % (c.lower(), c.upper()) if c.isalpha() else c
+                                                 for c in pattern)
+
+
+def glob_protected(word, cwd):
+    """Does a wildcard word match a protected file, or point into the Factotum home without naming a file?"""
+    pattern = os.path.join(cwd, expand_home(word))
+    home = expand_path(home_dir(), "/")
+    if inside(glob_prefix(word, cwd), home):
         return True
+    return any(protected_path(match, "/") or inside(expand_path(match, "/"), home)
+               for match in glob.glob(case_pattern(pattern)) + glob.glob(pattern))
+
+
+def exempt_options(words):
+    """Indexes of git commit/tag and gh pr/issue text values (no name match) and file values (path check only)."""
+    program = program_words(words)
+    head, plain = (program[0] if program else ""), plain_words(program[1:])
+    sub = plain[1] if head == "gh" and len(plain) > 1 and plain[0] in ("pr", "issue") else (
+        plain[0] if head == "git" and plain and plain[0] in ("commit", "tag") else "")
+    texts, files = TEXT_OPTIONS.get(sub, ()), FILE_OPTIONS.get(sub, ())
+    skip, only_path, offset = set(), set(), len(words) - len(program)
+    for i, arg in enumerate(program):
+        for options, target in ((texts, skip), (files, only_path)):
+            if arg in options and i + 1 < len(program):
+                target.add(offset + i + 1)
+            elif i > 0 and any(arg.startswith(o + "=") or (len(o) == 2 and arg.startswith(o) and len(arg) > 2)
+                               for o in options):
+                target.add(offset + i)
+    return skip, only_path
+
+
+def code_names_file(command, calls):
+    """Does code the shell runs (interpreter -c/--eval, eval, piped-in text, interpreter heredocs) name a settings file?"""
     for words in calls:
         program = program_words(words)
         head = program[0] if program else ""
-        if head in ("cd", "pushd") or (words and re.match(r"^\w+=", words[0])):
-            return True
-        if any(re.search(r"\$[\w{]", w.replace("${HOME}", "").replace("$HOME", "")) for w in words):
-            return True
-        if INTERPRETER.match(head) and (head == "eval" or "|" in command
-                                        or any(CODE_FLAG.match(arg) for arg in program[1:])):
-            return True
+        if INTERPRETER.match(head):
+            code = head == "eval" or any(CODE_FLAG.match(arg) for arg in program[1:])
+            if (code and names_settings_file(" ".join(program[1:]))) or ("|" in command and names_settings_file(command)):
+                return True
+    return any(INTERPRETER_WORD.search(m.group(1)) and names_settings_file(m.group(5)) for m in HEREDOC.finditer(command))
+
+
+def substitute(word, env):
+    """The word with known shell variables replaced by their values."""
+    return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: env.get(m.group(1) or m.group(2), m.group(0)), word)
+
+
+def word_protected(part, cwd):
+    """Does one shell word, resolved against cwd, name or reach a protected file?"""
+    if word_names_file(part):
+        return True
+    if any(mark in part.replace("${HOME}", "").replace("$HOME", "") for mark in "$`"):
+        return names_settings_file(part)
+    if any(mark in part for mark in GLOB_CHARS):
+        return glob_protected(part, cwd) or names_settings_file(part)
+    return protected_path(part, cwd)
+
+
+def shell_touches_protected(command, cwd):
+    """Walk the shell words tracking cd and variables: does any word reach a protected file or the Factotum home?"""
+    calls = shell_calls(command)
+    if code_names_file(command, calls):
+        return True
+    env, cwds, here = {}, [cwd], cwd
+    for words in calls:
+        words = [substitute(w, env) for w in words]
+        program = program_words(words)
+        head = program[0] if program else ""
+        if head in ("cd", "pushd"):
+            target = next((a for a in program[1:] if not a.startswith("-")), "~")
+            if not any(mark in target.replace("${HOME}", "").replace("$HOME", "") for mark in "$`" + GLOB_CHARS):
+                here = str(expand_path(target, here))
+                cwds.append(here)
+        for word in (words[1:] if head == "export" else words):
+            found = re.match(r"^(\w+)=(.*)$", word)
+            if found and (head == "export" or not program):
+                env[found.group(1)] = found.group(2)
+        if head in ("ln", "mount", "tar") or (head in ("cp", "rsync") and any(RECURSIVE.match(a) for a in program[1:])):
+            if any(not arg.startswith("-") and touches_home(arg, c) for arg in program[1:] for c in cwds):
+                return True
+        skip, only_path = exempt_options(words)
+        for index, word in enumerate(words):
+            if index in skip:
+                continue
+            for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1]}:
+                if not part:
+                    continue
+                if index in only_path:
+                    if not any(mark in part for mark in "$*?[`") and any(protected_path(part, c) for c in cwds):
+                        return True
+                elif any(word_protected(part, c) for c in cwds):
+                    return True
     return False
+
+
+def search_tool_reaches_tree(name, tool_input, cwd):
+    """Does a Grep or Glob call search the Factotum home or the clients folder?"""
+    base = str(expand_path(tool_input["path"] if isinstance(tool_input.get("path"), str) else ".", cwd))
+    pattern = tool_input.get("pattern")
+    return in_factotum_tree(Path(base)) or (name == "Glob" and isinstance(pattern, str)
+                                            and in_factotum_tree(glob_prefix(pattern, base)))
 
 
 def touches_protected(name, tool_input, cwd):
@@ -1594,35 +1714,13 @@ def touches_protected(name, tool_input, cwd):
         return False
     if name.startswith("mcp__"):
         return names_settings_file(name + " " + json.dumps(tool_input))
-    if name in ("Grep", "Glob") and any(isinstance(tool_input.get(key), str) and names_settings_file(tool_input[key])
-                                        for key in ("glob", "pattern")):
+    if name in ("Grep", "Glob") and (any(isinstance(tool_input.get(key), str) and names_settings_file(tool_input[key])
+                                         for key in ("glob", "pattern")) or search_tool_reaches_tree(name, tool_input, cwd)):
         return True
     if any(isinstance(tool_input.get(key), str) and protected_path(tool_input[key], cwd) for key in FILE_PATH_KEYS):
         return True
     command = tool_input.get("command")
-    if name != "Bash" or not isinstance(command, str):
-        return False
-    calls = shell_calls(command)
-    if shell_needs_name_match(command, calls) and names_settings_file(command):
-        return True
-    for words in calls:
-        program = program_words(words)
-        head = program[0] if program else ""
-        if head in ("ln", "mount", "tar") or (head in ("cp", "rsync") and any(RECURSIVE.match(a) for a in program[1:])):
-            if any(not arg.startswith("-") and touches_home(arg, cwd) for arg in program[1:]):
-                return True
-        for word in words:
-            for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1]}:
-                if not part:
-                    continue
-                if word_names_file(part):
-                    return True
-                if any(mark in part.replace("${HOME}", "").replace("$HOME", "") for mark in "$*?[`"):
-                    if names_settings_file(part):
-                        return True
-                elif protected_path(part, cwd):
-                    return True
-    return False
+    return name == "Bash" and isinstance(command, str) and shell_touches_protected(command, cwd)
 
 
 GIT_CONFIG_WRITERS = {"cp", "dd", "install", "ln", "mv", "rm", "tee", "truncate"}
@@ -2053,6 +2151,20 @@ def marker_write(command, cwd):
     return False
 
 
+def marker_forgery(command):
+    """Could this Bash text forge the review marker: it names the key or a git config file, or runs git config in -c code?"""
+    lowered = command.casefold()
+    if any(mark in lowered for mark in (".fct-reviewed", ".git/config", "config.worktree")):
+        return True
+    for words in shell_calls(command):
+        program = program_words(words)
+        head = program[0] if program else ""
+        if (head == "eval" or (INTERPRETER.match(head) and any(CODE_FLAG.match(a) for a in program[1:]))) and \
+                re.search(r"git\s+config", " ".join(program[1:]).casefold()):
+            return True
+    return False
+
+
 def run_guard(client):
     """Read a PreToolUse payload on stdin and print a deny or, for the lead's outward calls, a prompt to the user."""
     decision = "deny"
@@ -2082,7 +2194,7 @@ def run_guard(client):
         command = tool_input.get("command") if isinstance(tool_input.get("command"), str) else ""
         cwd = str(payload.get("cwd") or os.getcwd())
         if not reason and payload.get("agent_id") and (
-                marker_write(command, cwd) or touches_git_config(str(payload.get("tool_name")), tool_input, cwd)):
+                marker_write(command, cwd) or marker_forgery(command) or touches_git_config(str(payload.get("tool_name")), tool_input, cwd)):
             reason = "only the lead records the review marker (a .fct-reviewed git config key) or edits git config"
         if reason:
             reason += ". Do not retry or work around it."
