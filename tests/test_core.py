@@ -127,12 +127,20 @@ class ClientConfigTests(CoreTestCase):
         self.assertIsNone(self.row(result, "autopilot"))
         self.assertIn("autopilot", result.stderr)
 
-    def test_another_harness_from_the_flag_is_refused(self):
+    def test_no_harness_choice_is_offered(self):
         self.write_client("acme", {})
-        result = self.run_core("--harness", "codex", "config", "acme")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("invalid harness codex from --harness: expected claude", result.stderr.splitlines())
-        self.assertNotIn("Traceback", result.stderr)
+        with self.subTest("help does not mention a harness flag"):
+            result = self.run_core("--help")
+            self.assertEqual(result.returncode, 0)
+            self.assertNotIn("--harness", result.stdout)
+        with self.subTest("config shows no harness row"):
+            result = self.run_core("config", "acme")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIsNone(self.row(result, "harness"))
+        with self.subTest("there is no harness command"):
+            result = self.run_core("harness", "acme")
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("--harness", result.stderr)
 
     def test_invalid_json_in_the_client_file(self):
         path = self.write_client("acme", "{not json")
@@ -986,7 +994,7 @@ class OutwardGuardTests(CoreTestCase):
 
 class WrongTypeTests(CoreTestCase):
     def test_wrong_typed_settings_give_one_line_errors(self):
-        for data in ({"harness": 5}, {"workspace": ["x"]}, {"blocked_owners": {"a": 1}}, {"model": 3},
+        for data in ({"workspace": ["x"]}, {"blocked_owners": {"a": 1}}, {"model": 3},
                      {"status_line": "no"}, {"status_line": 0}):
             self.write_client("acme", data)
             result = self.run_core("config", "acme")

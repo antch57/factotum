@@ -20,7 +20,6 @@ factotum client --new <name>               # create a client
 factotum client --edit <name> [file]       # edit one of a client's files
 factotum client --delete <name>            # delete a client (terminal only)
 factotum client --list                     # list clients
-factotum --harness <name> <client>         # override the harness for one run
 factotum --version                         # print the version
 factotum --help                            # print usage
 factotum hook <client>                     # the deny hook (reads a payload on stdin)
@@ -56,11 +55,10 @@ chat yet. edits to `lead.md`, `notes.md` or `threads.md` reach the lead after
 
 ```sh
 factotum config acme
-factotum --harness claude config acme
 ```
 
 prints one row per setting: the key, the value and its source (a client name,
-`global`, `built-in` or `--harness`). the client must already have a folder: for
+`global` or `built-in`). the client must already have a folder: for
 a missing one it prints `No client '<name>'. Create it with: factotum client --new <name>`
 and exits 1. see [settings](settings.md) for sample output.
 
@@ -255,18 +253,6 @@ exit codes: 0 on success, 1 when homebrew is missing, its formula list cannot be
 formula is not installed or the update or upgrade fails, 2 for any other argument. a client folder
 named `upgrade` can no longer be launched as `factotum upgrade`; the name is reserved.
 
-## `--harness`
-
-```sh
-factotum --harness claude acme
-```
-
-overrides the `harness` setting for that one run. it may appear anywhere in the
-arguments. without a name it prints `--harness needs a name` and exits 2.
-`claude` is the only accepted value; anything else stops with
-`invalid harness <value> from --harness: expected claude`. see
-[harnesses](../supported-harnesses.md).
-
 ## `--version` and `--help`
 
 ```sh
@@ -319,8 +305,8 @@ which writes `state/connectors.json`. you do not run either by hand. see
 | code | meaning |
 |---|---|
 | 0 | success, including a hook that allows or denies the call (a deny is a printed decision, not a failure). |
-| 1 | a client, settings or version error: no such client, an unreadable settings file, an invalid harness, a harness that is not installed or is too old, or a `client`, `setup`, `use`, `upgrade`, `list` or `switch` action that failed. |
-| 2 | a usage error (an unrecognized command line or a missing `--harness` name), or a hook that denied but could not print its decision, in which case the reason goes to stderr. |
+| 1 | a client, settings or version error: no such client, an unreadable settings file, a harness that is not installed or is too old, or a `client`, `setup`, `use`, `upgrade`, `list` or `switch` action that failed. |
+| 2 | a usage error (an unrecognized command line), or a hook that denied but could not print its decision, in which case the reason goes to stderr. |
 
 when a launch succeeds, `factotum` is replaced by the harness, so the exit code
 you see is the harness's own.
