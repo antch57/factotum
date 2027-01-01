@@ -36,10 +36,12 @@ stay exact.
 
 ## use a built-in voice
 
-three personalities ship with factotum: `default` (relaxed and lightly playful),
-`focused` (direct, no filler) and `playful` (warm and upbeat). only `default`
-has a `## Sub-agent names` section; `focused` and `playful` keep the default
-names. to use one, copy it over the client's file. on a homebrew install:
+three built-in voices ship with factotum: `default` (plain, calm, brief),
+`focused` (calm, direct, no filler) and `playful` (warm, upbeat, lightly
+playful). the built-in `default` is the one factotum uses when a client has no
+personality of its own. only `default` has a `## Sub-agent names` section;
+`focused` and `playful` keep the default names. to use one, copy it over the
+client's file. on a homebrew install:
 
 ```sh
 cp "$(brew --prefix factotum)/libexec/personalities/focused.md" \

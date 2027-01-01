@@ -13,7 +13,8 @@ runs on every tool call.
 ## what it protects
 
 before each tool call the harness runs factotum's deny hook, which checks, in
-order:
+order. the hook is written only into the settings of a `factotum <client>`
+launch, so it runs only in factotum sessions, not in a plain `claude` session:
 
 1. **the call itself.** the tool name plus the JSON of its input. if either
    contains a blocked name, the call is denied. the match ignores case and also

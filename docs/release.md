@@ -12,7 +12,7 @@ opened.
 
 | channel | branch | version form | what a release is |
 |---|---|---|---|
-| stable | `main` | `X.Y.Z` | a tag, a github release, and a release commit that updates `VERSION`, the plugin manifests and `CHANGELOG.md` |
+| stable | `main` | `X.Y.Z` | a tag, a github release, and a release commit that updates `VERSION` and `CHANGELOG.md` |
 | beta | `beta` | `X.Y.Z-beta.N` | a tag, the archives and a github prerelease; nothing is committed (no release commit, no `CHANGELOG.md` entry) |
 
 work flows feature branch -> `beta` -> `main`:
@@ -58,9 +58,8 @@ every push to `main` or `beta` runs `.github/workflows/release.yml`:
    archives and publishes a prerelease.
 
    on `main`, when something is release-worthy, it writes the new version into
-   `VERSION`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` (through
-   `python3 scripts/release_version.py --set <version>`; the three must stay at
-   the same `MAJOR.MINOR.PATCH`), builds the `.tar.gz` and `.zip` archives,
+   `VERSION` (through `python3 scripts/release_version.py --set <version>`, the
+   only version file), builds the `.tar.gz` and `.zip` archives,
    updates `CHANGELOG.md`, commits those files as
    `chore(release): <version> [skip ci]`, tags `v<version>` and publishes a
    github release with the archives attached.

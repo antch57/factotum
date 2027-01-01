@@ -22,7 +22,6 @@ factotum never runs `npm` itself. install openspec yourself, then run
 | homebrew beta | `brew install antch57/tap/fct-beta` (or `factotum-beta`) | the same two commands, from the latest beta prerelease; update with `factotum upgrade --beta` |
 | homebrew, a specific version | `brew install antch57/tap/factotum@<version>` | that release, keg-only; switch to it with `factotum use <version>` (see [a specific version](#a-specific-version)) |
 | source clone | clone the repository and run `./install.sh` | `factotum` linked into `~/bin` (no `fct`) |
-| plugin | through the harness's plugin system (see [the plugin guide](guides/plugin.md)) | the skill and the blocked-owners hook only; no launcher |
 
 ## homebrew
 
@@ -208,10 +207,9 @@ factotum --help
 factotum                # lists your clients
 ```
 
-## plugin install
+## the plugin is gone
 
-the repository can also be used as a plugin. see [use as a plugin](guides/plugin.md)
-for what that does and does not load. the homebrew or source install is the
-recommended way to run factotum, because only it gives you the launcher and
-client folders. the plugin install has no setup step; `factotum setup` belongs
-to the launcher install.
+earlier versions could also be installed as a claude code plugin. factotum no
+longer ships one. if you installed it that way, remove it from the harness's
+plugin menu, then use the homebrew or source install above: only that gives you
+the `factotum` launcher and the client folders.

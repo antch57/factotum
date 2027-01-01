@@ -1,9 +1,0 @@
-{
-  "name": "factotum",
-  "description": "A calm head agent that coordinates focused sub-agent groups.",
-  "version": "0.1.0",
-  "author": {
-    "name": "Factotum contributors"
-  },
-  "license": "MIT"
-}

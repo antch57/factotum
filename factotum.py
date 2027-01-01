@@ -11,7 +11,7 @@ Usage:
   factotum.py use [stable | beta | <version>]      List installed Homebrew versions, or put one on PATH
   factotum.py upgrade [--beta]                     Upgrade the stable (or beta) Homebrew formula
   factotum.py client --new <name> | --edit <name> [file] | --delete <name> | --list
-  factotum.py hook <client> | hook-auto           PreToolUse guard (reads the payload on stdin)
+  factotum.py hook <client>                                 PreToolUse guard (reads the payload on stdin)
   factotum.py --help | --version
 
 Settings live in two files, the only locations:
@@ -36,7 +36,6 @@ from urllib.parse import unquote
 
 NAME = "factotum"
 SETTINGS_FILE = NAME + ".settings.json"
-NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
 LOOK_THEME = "custom:factotum-look:factotum"  # look/themes/factotum.json, loaded with --plugin-dir
 SPINNER_VERBS = {"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up",
@@ -70,7 +69,7 @@ THEME_BAD = "239;68;68"
 THEME_TEXT = "255;255;255"
 THEME_CODE = re.compile(r"\x1b\[[0-9;]*m")
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
-RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "list", "setup", "status-line", "switch", "upgrade", "use", "version"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "help", "list", "setup", "status-line", "switch", "upgrade", "use", "version"}
 SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z", re.ASCII)
 TAP = "antch57/tap"
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -247,13 +246,13 @@ def lead_prompt(client):
         path = home_dir() / "clients" / client / name
         if name == "notes.md" and not path.is_file():
             continue
-        lines = path.read_text().splitlines() if path.is_file() else []
-        text = "\n".join(lines[:NOTE_LINES])
-        if len(lines) > NOTE_LINES:
-            text += "\n(%s was cut at %d lines; trim it.)" % (name, NOTE_LINES)
+        text = path.read_text().rstrip("\n") if path.is_file() else ""
         if name == "threads.md" and not text.strip():
             text = "No open threads yet. Create this file when you save the first one."
         parts.append("## %s\n%s" % (path, text))
+    flow = resolve_markdown(client, "flow.md", "flow.md")
+    if flow:
+        parts.append("flow: %s" % flow)
     return "\n\n".join(parts) + "\n"
 
 
@@ -893,21 +892,133 @@ Read this first. A map of this workspace, kept by the lead. Live status goes in
 - `projects/<project>/worktrees/<repo>/<branch>`: build copies.
 - `projects/<project>/docs/`: project notes.
 
-## Projects
+## Repos
 
-| Project | Repo | What it is | Base for features | Notes |
-|---|---|---|---|---|
+| repo | path | base | docs | test | lint | entry | gotchas |
+|---|---|---|---|---|---|---|---|
 """
 
 
+INDEX_HEAD = ["repo", "path", "base", "docs", "test", "lint", "entry", "gotchas"]
+INDEX_HEAD_ROW = "| " + " | ".join(INDEX_HEAD) + " |"
+INDEX_SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
+INDEX_CELL_SPLIT = re.compile(r"(?<!\\)\|")
+
+
+def index_cells(line):
+    """Split one Markdown table line into stripped cells; escaped pipes stay as they are."""
+    text = line.strip()
+    text = text[1:] if text.startswith("|") else text
+    text = text[:-1] if text.endswith("|") and not text.endswith("\\|") else text
+    return [cell.strip() for cell in INDEX_CELL_SPLIT.split(text)]
+
+
+def index_table_row(cells):
+    """Join cells into one table line."""
+    return "| " + " | ".join(cells) + " |"
+
+
+def map_index_table(table):
+    """Turn an old table (its lines, header first) with a Repo column into the repo table."""
+    head = index_cells(table[0])
+    lower = [cell.lower() for cell in head]
+    repo_at = lower.index("repo")
+    project_at = lower.index("project") if "project" in lower else None
+    base_at = next((lower.index(name) for name in ("base for features", "base") if name in lower), None)
+    same = {name: lower.index(name) for name in INDEX_HEAD[1:] if name in lower}
+    if base_at is not None:
+        same["base"] = base_at
+    known = {repo_at} | set(same.values())
+    extra = [at for at in range(len(head)) if at not in known]
+    out = [index_table_row(INDEX_HEAD + [lower[at] for at in extra]),
+           "|" + "---|" * (len(INDEX_HEAD) + len(extra))]
+    for line in table[2:]:
+        cells = index_cells(line)
+        overflow = cells[len(head):]
+        cells += [""] * (len(head) - len(cells))
+        repo = cells[repo_at]
+        project = cells[project_at] if project_at is not None else ""
+        computed = "projects/%s/repos/%s" % (project, repo) if project and repo else ""
+        mapped = [repo] + [cells[same[name]] if name in same else "" for name in INDEX_HEAD[1:]]
+        mapped[1] = mapped[1] or computed
+        out.append(index_table_row(mapped + [cells[at] for at in extra] + overflow))
+    return out
+
+
+def migrate_index_text(text):
+    """Return the text of an old INDEX.md with its repo table mapped, or added at the end."""
+    lines = text.splitlines()
+    out, at, mapped = [], 0, False
+    fenced = False
+    while at < len(lines):
+        line = lines[at]
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        is_table = (not fenced and line.lstrip().startswith("|") and at + 1 < len(lines)
+                    and INDEX_SEPARATOR.match(lines[at + 1].strip()))
+        if not is_table:
+            out.append(line)
+            at += 1
+            continue
+        end = at + 2
+        while end < len(lines) and lines[end].lstrip().startswith("|"):
+            end += 1
+        table = lines[at:end]
+        if "repo" in [cell.lower() for cell in index_cells(table[0])]:
+            out += map_index_table(table)
+            mapped = True
+        else:
+            out += table
+        at = end
+    if not mapped:
+        out += ["", INDEX_HEAD_ROW, "|" + "---|" * len(INDEX_HEAD)]
+    return "\n".join(out) + "\n"
+
+
+def migrate_index(path):
+    """Give an INDEX.md without the repo table header a backup and a rewrite; warn and leave it on error."""
+    tmp = None
+    try:
+        text = path.read_text()
+        if any(index_cells(line)[:len(INDEX_HEAD)] == INDEX_HEAD for line in text.splitlines()
+               if line.lstrip().startswith("|")):
+            return
+        new_text = migrate_index_text(text)
+        backup = None
+        for name in [path.name + ".bak"] + ["%s.bak.%d" % (path.name, n) for n in range(1, 1000)]:
+            try:
+                fd = os.open(path.with_name(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                continue
+            with os.fdopen(fd, "w") as handle:
+                handle.write(text)
+            backup = name
+            break
+        if backup is None:
+            raise OSError("no free backup name")
+        tmp = path.with_name(path.name + ".tmp")
+        write_private(tmp, new_text)
+        os.chmod(tmp, path.stat().st_mode & 0o777)
+        os.replace(tmp, path)
+        tmp = None
+        warn_once("migrated %s (backup: %s)" % (path.name, backup))
+    except (OSError, ValueError) as err:
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        warn_once("could not migrate %s: %s" % (path, err))
+
+
 def seed_index(client, workspace):
-    """Give the workspace a starter INDEX.md; never touch one that is already there."""
+    """Give the workspace a starter INDEX.md, or migrate an old one; never overwrite it."""
     path = Path(workspace) / "INDEX.md"
     try:
         with open(path, "x") as handle:
             handle.write(INDEX_TEMPLATE % {"client": client})
     except FileExistsError:
-        pass
+        migrate_index(path)
     except OSError as err:
         warn_once("could not create %s: %s" % (path, err))
 
@@ -954,7 +1065,7 @@ def list_clients():
 
 
 EDIT_FILES = {"settings": (SETTINGS_FILE, None), "notes": ("notes.md", None), "threads": ("threads.md", None),
-              "lead": ("lead.md", "lead.md"), "personality": ("personality.md", "personalities/default.md"),
+              "lead": ("lead.md", "lead.md"), "flow": ("flow.md", "flow.md"), "personality": ("personality.md", "personalities/default.md"),
               "style": ("style.md", "styles/conventional.md"), "mcp": (".mcp.json", None)}
 EMPTY_FILES = {SETTINGS_FILE: "{}\n", ".mcp.json": '{"mcpServers": {}}\n'}
 
@@ -1710,11 +1821,9 @@ def run_guard(client):
     """Read a PreToolUse payload on stdin and print a deny or, for the lead's outward calls, a prompt to the user."""
     decision = "deny"
     try:
-        if client and not CLIENT_NAME.match(client):
+        if not CLIENT_NAME.match(client):
             raise ValueError("invalid client name '%s'" % client)
-        paths = [home_dir() / SETTINGS_FILE]
-        if client:
-            paths.append(home_dir() / "clients" / client / SETTINGS_FILE)
+        paths = [home_dir() / SETTINGS_FILE, home_dir() / "clients" / client / SETTINGS_FILE]
         owners = []
         for path in paths:
             owners += owner_list(path)
@@ -1722,7 +1831,7 @@ def run_guard(client):
         reason = owner_deny(payload, owners)
         if reason:
             reason += ". Do not retry or work around it."
-        elif client:  # the plugin's hook-auto runs in ordinary sessions too, so it checks owners only
+        else:
             reason = outward_reason(payload, next(v for k, v, _ in resolve(client) if k == "guard_allow"))
             if reason and payload.get("agent_id"):
                 reason += (" is for the lead, with the user's yes. Do not retry or work around it: put the exact "
@@ -1756,8 +1865,8 @@ def main(argv):
     if args[0] in ("--version", "version"):
         print("Factotum " + package_version())
         return 0
-    if (args[0] == "hook" and len(args) == 2) or (args[0] == "hook-auto" and len(args) == 1):
-        return run_guard(args[1] if len(args) == 2 else None)
+    if args[0] == "hook" and len(args) == 2:
+        return run_guard(args[1])
     if args[0] == "setup" and len(args) == 1:
         return setup_command()
     if args[0] == "use":

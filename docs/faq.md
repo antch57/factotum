@@ -21,9 +21,11 @@ factotum launches claude code. see [harnesses](supported-harnesses.md).
 **what is `fct`?**
 a link to `factotum`, installed by homebrew. it takes the same arguments.
 
-**why did my edit to `notes.md` or `lead.md` not show up?**
+**why did my edit to `notes.md`, `threads.md` or `lead.md` not show up?**
 a continued chat may keep the prompt it started with. run
 `factotum <client> fresh`. see [notes and threads](concepts/notes-and-threads.md).
+`flow.md` is different: the lead reads it from disk when it needs it, so an edit
+applies without a fresh chat.
 
 **can i move the client folders?**
 no. they always live in `~/.factotum/clients/`. move a workspace instead with the
@@ -73,8 +75,8 @@ and continues.
 ### `invalid client name`
 
 names use letters, digits, `.`, `_` and `-`, and must start with a letter or
-digit. `client`, `config`, `connector-state`, `fresh`, `hook`, `hook-auto`, `help`,
-`setup`, `status-line`, `use` and `version` are reserved.
+digit. `client`, `config`, `connector-state`, `fresh`, `help`, `hook`, `list`, `setup`,
+`status-line`, `switch`, `upgrade`, `use` and `version` are reserved.
 
 ### `cannot read settings` or `settings must be a JSON object`
 

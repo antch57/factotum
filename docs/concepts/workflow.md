@@ -18,10 +18,22 @@ coordination and reports blockers and approvals back to you.
 
 ## how a change moves
 
-every change is planned with [openspec](https://github.com/Fission-AI/OpenSpec)
-before anything is built. install the `openspec` CLI first (see
-[prerequisites](../install.md#prerequisites)). if `openspec` is not on your `PATH`,
-the design group stops and reports it instead of writing a change by hand. then:
+the lead sizes each change first, and nothing is built until you have approved
+the plan for it.
+
+- **big** changes change behavior across more than one file or spec, add a
+  setting, command or file, or touch a security or trust boundary. they are
+  planned with [openspec](https://github.com/Fission-AI/OpenSpec) and go through
+  every step below. install the `openspec` CLI first (see
+  [prerequisites](../install.md#prerequisites)). if `openspec` is not on your
+  `PATH`, the design group stops and reports it instead of writing a change by
+  hand.
+- **small** changes skip openspec. the lead sends you a one-line plan that names
+  the path; your yes is the approval. the build is test first, docs follow when
+  behavior changes, and the review and security steps (step 4) still run once
+  before any push.
+
+for a big change:
 
 1. **plan.** the design group brainstorms, then in the repository's main
    checkout runs `openspec new change <change>`, writes the proposal, specs,
@@ -38,8 +50,8 @@ the design group stops and reports it instead of writing a change by hand. then:
    time" to approve every task yourself. if a build finds a bug or side issue
    outside its task, the lead asks you about it without stopping the build.
 4. **review.** once per change, before it opens the pull request, the lead
-   sends the `review` and `security` groups in parallel, on every change. `review` checks correctness, conventions
-   and maintainability; `security` looks for exploitable risks. "read-only" here
+   sends the `review` and `security` groups in parallel. this applies to small
+   changes too. `review` checks correctness, conventions and maintainability; `security` looks for exploitable risks. "read-only" here
    means their edit tools are blocked, so neither changes code. a critical or
    important finding goes to a build member as a fix, and the group that raised
    it checks the fix. nothing on the branch is pushed before both are clear.

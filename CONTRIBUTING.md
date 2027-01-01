@@ -54,8 +54,7 @@ the test suite fails until the docs are lowercase.
   footer a major one.
 - one focused change per pull request. do not amend commits that are already
   shared.
-- do not edit `VERSION` or the `version` fields in `.claude-plugin/`; the
-  release tooling owns them.
+- do not edit `VERSION`; the release tooling owns it.
 
 ## pull request checklist
 

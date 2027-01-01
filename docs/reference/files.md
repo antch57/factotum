@@ -9,6 +9,7 @@ where every file lives, who writes it and what it does.
 | `factotum.settings.json` | you | global [settings](settings.md). |
 | `.mcp.json` | you | connectors for every client. loads together with the client's file. |
 | `lead.md` | you | replaces the built-in lead for every client without its own. |
+| `flow.md` | you | replaces the built-in openspec flow for every client without its own. read from disk when the lead needs it. |
 | `personality.md` | you | voice, tone and sub-agent names for every client without its own. |
 | `style.md` | you | technical style for every client without its own. |
 | `RULES.md` | you | replaces the built-in sub-agent rules. |
@@ -23,7 +24,7 @@ all are optional, and so is the folder: factotum treats missing files as empty.
 | `factotum.settings.json` | `client --new`, you | this client's settings. `{}` when nothing differs from the global file. |
 | `.mcp.json` | you | this client's connectors. |
 | `.claude/settings.json` | you | claude code's own settings for this client (permissions, environment, extra hooks). never rewritten by factotum. |
-| `lead.md`, `personality.md`, `style.md`, `RULES.md` | you | per-client overrides. |
+| `lead.md`, `flow.md`, `personality.md`, `style.md`, `RULES.md` | you | per-client overrides. |
 | `roles/<role>.md` | you | override or add a role for this client only. |
 | `notes.md` | you | standing facts. see [notes and threads](../concepts/notes-and-threads.md). |
 | `threads.md` | the lead | open threads. read at the start of every session. |
@@ -110,7 +111,8 @@ folder has its own copy. copy one into your folder to override it.
 
 | path (in the install) | purpose |
 |---|---|
-| `lead.md` | the lead's role. |
+| `lead.md` | the lead's role: the keyed rules (gates, size, threads, dispatch). |
+| `flow.md` | the openspec flow, switching and go mode. read from disk when the lead needs it. |
 | `sub_agents/RULES.md` | the shared sub-agent rules. |
 | `sub_agents/<role>.md` | the eight role files: `design`, `planner`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
 | `personalities/default.md`, `focused.md`, `playful.md` | the built-in voices. `default.md` also holds the default sub-agent names (`## Sub-agent names`), which the lead uses when a personality has no such section. |
@@ -124,10 +126,17 @@ source clone it is the checkout.
 the folder named by `workspace` (default `~/factotum/<client>`) is where the
 lead runs. its layout is described in
 [the lead and its roles](../concepts/lead-and-roles.md). factotum creates the
-folder and a starter `INDEX.md` at launch if they are missing. it never
-overwrites an `INDEX.md` and touches nothing else in it; the lead keeps that
-file current (a client with its own `lead.md` gets the file without that
-instruction).
+folder and a starter `INDEX.md` at launch if they are missing. an existing
+`INDEX.md` is not rewritten, with one exception: an `INDEX.md` from an older
+factotum, whose repo table has the old header (for example `| Project | Repo |
+What it is | Base for features | Notes |`), is migrated at launch to the current
+table. the migration keeps every row and its base, appends the extra columns
+(project, what it is, notes) after `gotchas`, and saves the original as
+`INDEX.md.bak` (then `INDEX.md.bak.1`, and so on) with mode `0600`. if the
+migration fails, factotum warns and leaves the file alone. a table that already
+has the current header is left as it is, so a second launch changes nothing.
+the lead keeps the file current (a client with its own `lead.md` gets the file
+without that instruction).
 
 ## minimum harness version
 

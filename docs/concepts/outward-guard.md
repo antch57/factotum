@@ -52,7 +52,8 @@ shell commands cannot be listed. both files add up; check the result with
       something passes, and so does a `query` tool that accepts writes.
     - **programs it does not know pass.** add your own rules for them in the
       harness's settings; see [security](../security.md).
-    - **the plugin does not have it.** the plugin's hook runs in ordinary
-      sessions too, so it checks [blocked owners](blocked-owners.md) only.
+    - **it runs only in factotum launches.** the guard is written into the
+      settings of each `factotum <client>` launch. a plain `claude` session
+      does not have it, so it checks nothing there.
     - **credentials are the real control.** give each client tokens that can do
       only what that client needs.

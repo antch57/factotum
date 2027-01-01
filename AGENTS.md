@@ -16,7 +16,7 @@ Patterns specific to this repo. `CLAUDE.md` is a symlink to this file. Details l
 
 - semantic-release reads commit types: `feat` minor, `fix` patch, `!` or `BREAKING CHANGE:` major.
 - `beta` only tags and publishes a GitHub prerelease (no changelog, no `VERSION` bump). Stable
-  updates `VERSION`, the plugin manifests and `CHANGELOG.md`. Never edit those by hand.
+  updates `VERSION` and `CHANGELOG.md`. Never edit those by hand.
 - `docs`, `chore`, `ci`, `refactor`, `test` and `build` commits release nothing.
 - Tap formulas live in the tap's `Formula/` folder: `factotum` and `factotum-beta` (Homebrew cannot
   load `factotum@beta`), plus one keg-only `factotum@<version>.rb` per release, added once and never

@@ -19,7 +19,7 @@ help:
 check:
 	python3 scripts/package.py --check
 	python3 -m unittest discover -s tests -p 'test_*.py'
-	bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh scripts/new_release_tag.sh scripts/sync_beta.sh scripts/dev/sandbox
+	bash -n install.sh uninstall.sh bin/factotum scripts/new_release_tag.sh scripts/sync_beta.sh scripts/dev/sandbox
 	python3 -c 'import json, pathlib; [json.loads(p.read_text()) for p in pathlib.Path(".").rglob("*.json") if ".git" not in p.parts]'
 	python3 scripts/lowercase_docs.py --check
 

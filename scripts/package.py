@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import json
 import os
 from pathlib import Path
 import re
@@ -16,24 +15,12 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILES = (
     ROOT / "VERSION",
-    ROOT / ".claude-plugin" / "plugin.json",
-    ROOT / ".claude-plugin" / "marketplace.json",
 )
 SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z")
 
 
 def version() -> str:
-    versions = []
-    for path in VERSION_FILES:
-        if path.name == "VERSION":
-            value = path.read_text().strip()
-        else:
-            data = json.loads(path.read_text())
-            if path.name == "marketplace.json":
-                value = data["metadata"]["version"] if "metadata" in data else data["plugins"][0]["version"]
-            else:
-                value = data["version"]
-        versions.append((path, value))
+    versions = [(path, path.read_text().strip()) for path in VERSION_FILES]
     values = {value for _, value in versions}
     if len(values) != 1:
         details = ", ".join(f"{path.relative_to(ROOT)}={value}" for path, value in versions)
