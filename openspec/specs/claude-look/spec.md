@@ -2,7 +2,7 @@
 
 ## Purpose
 
-How a Factotum launch dresses Claude Code itself when visuals are on: a purple and black custom theme shipped as a small theme-only plugin, and Factotum spinner verbs and tips. Each piece steps aside when the client or the user already set it, and the one `visuals` switch (or `NO_COLOR`) turns every piece off.
+How a Factotum launch dresses Claude Code itself when visuals are on: a purple and black custom theme shipped as a small theme-only plugin, and Factotum spinner verbs and tips. Each piece wins over the client's and the user's settings in Factotum launches, and the one `visuals` switch (or `NO_COLOR`) turns every piece off.
 
 ## Requirements
 
