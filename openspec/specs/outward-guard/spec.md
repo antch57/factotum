@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The PreToolUse guard (`factotum.py hook <client>` and `hook-auto`) that backs up the instruction not to change anything outside the machine without the user's yes: it denies calls that reach a blocked owner or name a protected settings file, and for a launched client it refuses a sub-agent's outward call or makes the harness ask the user about the lead's.
+The PreToolUse guard (`factotum.py hook <client>`) that backs up the instruction not to change anything outside the machine without the user's yes: it denies calls that reach a blocked owner or name a protected settings file, and for a launched client it refuses a sub-agent's outward call or makes the harness ask the user about the lead's.
 
 ## Requirements
 
@@ -53,7 +53,7 @@ When a client is given and the call is not denied for an owner, the guard SHALL 
 
 ### Requirement: Other calls pass silently
 
-A call that is not outward, including reads, SHALL print nothing and exit 0. Without a client the guard SHALL check owners and protected files only.
+A call that is not outward, including reads, SHALL print nothing and exit 0. The guard SHALL run only as `factotum.py hook <client>`; there is no client-less mode.
 
 #### Scenario: A read passes silently
 
@@ -165,3 +165,17 @@ The guard SHALL find the script of a `python`, `python3`, `python3.N` or free-th
 - **GIVEN** a client is given
 - **WHEN** a `Bash` payload running `python3 -W ignore /opt/factotum/factotum.py --version` with an `agent_id` reaches the guard
 - **THEN** the guard prints nothing and exits 0.
+
+### Requirement: There is no plugin guard command
+
+`factotum.py hook-auto` SHALL NOT be a command, and `hook-auto` SHALL NOT be a reserved word. The usage text SHALL NOT mention it.
+
+#### Scenario: hook-auto no longer runs the guard
+
+- **WHEN** `factotum.py hook-auto` runs with a `Bash` payload naming a blocked owner on stdin
+- **THEN** it prints no `permissionDecision` and exits non-zero
+
+#### Scenario: The usage text drops it
+
+- **WHEN** `factotum.py --help` runs
+- **THEN** its output does not contain `hook-auto`

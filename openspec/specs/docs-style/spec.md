@@ -17,7 +17,7 @@ and social link names. Every other file SHALL be left byte for byte as it is.
 #### Scenario: A file outside the set is untouched
 
 - **WHEN** the docs rewrite runs on the repository
-- **THEN** `AGENTS.md`, `CHANGELOG.md`, `lead.md`, every file under `personalities/` and `.claude-plugin/plugin.json` are byte for byte unchanged
+- **THEN** `AGENTS.md`, `CHANGELOG.md`, `lead.md`, `flow.md`, every file under `personalities/` and `look/.claude-plugin/plugin.json` are byte for byte unchanged
 
 #### Scenario: Only text values change in the site config
 
