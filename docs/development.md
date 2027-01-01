@@ -82,32 +82,32 @@ the version is the one pinned in `.github/workflows/pages.yml`. the pages workfl
 `zensical build --clean --strict` for each channel on push to `main` and `beta`. that build does not catch a nav entry
 without a file, or a page missing from the nav; the unit tests do.
 
-the site has two channels in one pages site: stable at `https://<owner>.github.io/<repo>/` (from
+the site has two channels in one pages site: stable at `https://antch57.github.io/factotum/` (from
 `main`) and beta under `/beta/` (from `beta`). the version switcher in the header and the beta
 banner are not in `zensical.toml`. `scripts/docs_site.py` writes them into a build copy of each
-channel (`.docs-channel/main.html`), and it also fills in the owner, the repository and the site
+channel (`.docs-channel/main.html`), and it also sets the site
 name, url and edit links there. edit the switcher or the banner in `scripts/docs_site.py`, not in
-the tracked `zensical.toml`. the tracked files keep their `OWNER` and `REPO` placeholders.
+the tracked `zensical.toml`.
 
 to preview both channels locally under the same paths as the site, use a scratch folder outside the
-checkout. replace `o` and `r` with any owner and repository names; they only appear in the links:
+checkout:
 
 ```sh
 scratch="$(mktemp -d)"
 mkdir -p "$scratch/stable" "$scratch/beta"
 git archive origin/main | tar -x -C "$scratch/stable"
 git archive origin/beta | tar -x -C "$scratch/beta"
-python3 scripts/docs_site.py --channel stable --tree "$scratch/stable" --owner o --repo r
-python3 scripts/docs_site.py --channel beta --tree "$scratch/beta" --owner o --repo r
+python3 scripts/docs_site.py --channel stable --tree "$scratch/stable"
+python3 scripts/docs_site.py --channel beta --tree "$scratch/beta"
 (cd "$scratch/stable" && ~/.venvs/zensical/bin/zensical build --clean --strict)
 (cd "$scratch/beta" && ~/.venvs/zensical/bin/zensical build --clean --strict)
-mkdir -p "$scratch/preview/r"
-cp -R "$scratch/stable/site/." "$scratch/preview/r/"
-cp -R "$scratch/beta/site" "$scratch/preview/r/beta"
+mkdir -p "$scratch/preview/factotum"
+cp -R "$scratch/stable/site/." "$scratch/preview/factotum/"
+cp -R "$scratch/beta/site" "$scratch/preview/factotum/beta"
 python3 -m http.server -d "$scratch/preview" 8000
 ```
 
-then open `http://localhost:8000/r/` for stable and `http://localhost:8000/r/beta/` for beta.
+then open `http://localhost:8000/factotum/` for stable and `http://localhost:8000/factotum/beta/` for beta.
 the switcher works from these paths, because it reads the home paths from its own links.
 the light or dark choice carries over between the channels, because the switcher copies it between the two storage keys.
 the local preview runs the helper from your checkout, so it shows the helper's current output for

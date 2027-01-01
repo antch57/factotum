@@ -33,14 +33,14 @@ CONFIG_SPEC = importlib.util.spec_from_file_location("release_config", ROOT / "s
 release_config = importlib.util.module_from_spec(CONFIG_SPEC)
 CONFIG_SPEC.loader.exec_module(release_config)
 FORMULA = """class Factotum < Formula
-  homepage "https://github.com/OWNER/REPO"
-  url "https://github.com/OWNER/REPO/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
+  homepage "https://github.com/old/factotum"
+  url "https://github.com/old/factotum/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 end
 """
 VERSIONED_BASE = """class Factotum < Formula
-  homepage "https://github.com/OWNER/REPO"
-  url "https://github.com/OWNER/REPO/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
+  homepage "https://github.com/old/factotum"
+  url "https://github.com/old/factotum/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   conflicts_with "factotum-beta", because: "both install factotum"
   conflicts_with "other", because: "also"
@@ -213,11 +213,6 @@ class PackageTest(unittest.TestCase):
             self.assertNotIn("notifier", script)
         self.assertIn("clients/\n", (ROOT / ".gitignore").read_text())
 
-    def test_a_real_owner_name_is_not_hard_coded(self):
-        for name in (".claude-plugin/marketplace.json", ".github/workflows/release.yml",
-                     "scripts/update_homebrew_formula.py"):
-            self.assertNotIn("antch57", (ROOT / name).read_text(), name)
-
     def test_the_tap_owns_every_formula(self):
         self.assertEqual(sorted(ROOT.glob("*.rb")), [])
 
@@ -384,7 +379,7 @@ class PackageTest(unittest.TestCase):
         )
         self.assertIn("https://github.com/acme/factotum/releases/download/v1.2.3/factotum-1.2.3.tar.gz", updated)
         self.assertIn('homepage "https://github.com/acme/factotum"', updated)
-        self.assertNotIn("OWNER", updated)
+        self.assertNotIn("old/factotum", updated)
         self.assertIn(f'sha256 "{"a" * 64}"', updated)
 
     def test_formula_targets_route_by_channel(self):
@@ -575,7 +570,8 @@ class PackageTest(unittest.TestCase):
         self.assertIn("delay=$((delay * 2))", workflow)
         self.assertIn("HOMEBREW_TAP_TOKEN", workflow)
         self.assertIn('--repository "$GITHUB_REPOSITORY"', workflow)
-        self.assertIn("${{ github.repository_owner }}/homebrew-tap", workflow)
+        self.assertIn("antch57/homebrew-tap", workflow)
+        self.assertNotIn("github.repository_owner", workflow)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", workflow)
         self.assertEqual(workflow.count("    permissions:\n"), 3)
         self.assertIn("Homebrew formula PR already exists", workflow)
@@ -785,7 +781,7 @@ class PackageTest(unittest.TestCase):
         self.assertIn("exit 1", first_step)
         self.assertIn("TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", first_step)
         self.assertLess(steps.index("HOMEBREW_TAP_TOKEN is not set"), steps.index("actions/checkout"))
-        tap_steps = job.split("repository: ${{ github.repository_owner }}/homebrew-tap", 1)[1]
+        tap_steps = job.split("repository: antch57/homebrew-tap", 1)[1]
         # The read-only release listing runs on the workflow token; every tap write uses the tap token.
         versioned, tap_steps = tap_steps.split("- name: Select formulas to update", 1)
         self.assertIn("GH_TOKEN: ${{ github.token }}", versioned)
@@ -1006,7 +1002,6 @@ class PackageTest(unittest.TestCase):
         self.assertIn('git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
                       workflow)
         self.assertIn("run: bash scripts/sync_beta.sh origin", workflow)
-        self.assertNotIn("antch57", workflow)
 
     def _sync_beta(self, setup, open_pr="", reject_beta=False, pr_json=None, auto_merge=False, merge_fails=False,
                     merge_tree_status=None):
@@ -1251,14 +1246,16 @@ class PackageTest(unittest.TestCase):
 
     def test_old_release_flow_is_gone(self):
         for name in (".github/workflows/semantic-version.yml", ".github/workflows/tag-release.yml",
-                     "scripts/release_branch.sh"):
+                     "scripts/release_branch.sh", "scripts/branch-protection.sh"):
             self.assertFalse((ROOT / name).exists(), name)
         for name in ("ci.yml", "release.yml"):
             text = (ROOT / ".github" / "workflows" / name).read_text()
             self.assertNotIn("release_branch", text)
+            self.assertNotIn("branch-protection", text)
+        self.assertNotIn("branch-protection", (ROOT / "Makefile").read_text())
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
         self.assertIn("bash -n install.sh uninstall.sh bin/factotum hooks/factotum-hook.sh "
-                      "scripts/new_release_tag.sh scripts/sync_beta.sh scripts/branch-protection.sh scripts/dev/sandbox\n", ci)
+                      "scripts/new_release_tag.sh scripts/sync_beta.sh scripts/dev/sandbox\n", ci)
         self.assertNotIn("--dry-run", ci)
 
     def test_semantic_release_configuration_is_complete(self):
@@ -1284,150 +1281,6 @@ class PackageTest(unittest.TestCase):
         self.assertIn("--set", text)
         self.assertNotIn("--apply", text)
         self.assertNotIn("bump_for_commits", text)
-
-
-    def _branch_protection(self, rulesets, args=("acme/widget",), fail_list=False):
-        """Run branch-protection.sh with a fake gh; `rulesets` is the JSON list gh returns for existing rulesets."""
-        script = ROOT / "scripts" / "branch-protection.sh"
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            bin_dir = tmp / "bin"
-            bin_dir.mkdir()
-            (tmp / "list.json").write_text(json.dumps(rulesets))
-            if fail_list:
-                (tmp / "fail_list").write_text("")
-            calls = tmp / "calls.txt"
-            bodies = tmp / "bodies"
-            bodies.mkdir()
-            gh = bin_dir / "gh"
-            # The fake applies --jq to canned JSON, as the real gh would. It never touches the network.
-            gh.write_text(
-                '#!/bin/sh\n'
-                'echo "$*" >> "%(calls)s"\n'
-                'method=GET; q=""; path=""; input=""\n'
-                'shift\n'
-                'while [ $# -gt 0 ]; do\n'
-                '  case "$1" in\n'
-                '    --method) method="$2"; shift;;\n'
-                '    --jq) q="$2"; shift;;\n'
-                '    --input) input="$2"; shift;;\n'
-                '    --paginate) ;;\n'
-                '    *) path="$1";;\n'
-                '  esac\n'
-                '  shift\n'
-                'done\n'
-                'id=$(basename "$path"); [ "$method" = POST ] && id=$((900 + $(wc -l < "%(calls)s")))\n'
-                'if [ "$input" = "-" ]; then\n'
-                '  cat > "%(tmp)s/in.tmp"\n'
-                '  cp "%(tmp)s/in.tmp" "%(bodies)s/$method-$(jq -r .name "%(tmp)s/in.tmp").json"\n'
-                '  cp "%(tmp)s/in.tmp" "%(tmp)s/id-$id.json"\n'
-                'fi\n'
-                'case "$method $path" in\n'
-                '  "GET repos/acme/widget/rulesets") [ -f "%(tmp)s/fail_list" ] && { echo "gh: HTTP 502" >&2; exit 1; }; doc=$(cat "%(list)s");;\n'
-                '  "POST repos/acme/widget/rulesets") doc="{\\"id\\": $id}";;\n'
-                '  "PUT repos/acme/widget/rulesets/"*) doc="{\\"id\\": $id}";;\n'
-                '  "GET repos/acme/widget/rulesets/"*) '
-                'if [ -f "%(tmp)s/id-$id.json" ]; then doc=$(jq -c "{bypass_actors}" "%(tmp)s/id-$id.json"); '
-                'else doc=\'{"bypass_actors": []}\'; fi;;\n'
-                '  *) echo "unexpected call: $method $path" >&2; exit 1;;\n'
-                'esac\n'
-                'if [ -n "$q" ]; then echo "$doc" | jq -r "$q"; else echo "$doc"; fi\n'
-                % {"calls": calls, "bodies": bodies, "tmp": tmp, "list": tmp / "list.json"})
-            gh.chmod(0o755)
-            env = {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp)}
-            result = subprocess.run(["bash", str(script), *args], env=env, capture_output=True, text=True)
-            gh_calls = calls.read_text().splitlines() if calls.exists() else []
-            sent = {p.name: json.loads(p.read_text()) for p in bodies.iterdir()}
-            return result, gh_calls, sent
-
-    def test_branch_protection_creates_missing_rulesets(self):
-        result, calls, sent = self._branch_protection([])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        posts = [c for c in calls if "--method POST" in c]
-        self.assertEqual(len(posts), 4)
-        self.assertFalse([c for c in calls if "--method PUT" in c])
-        self.assertIn("created ruleset main", result.stdout)
-        self.assertIn("created ruleset beta", result.stdout)
-
-    def test_branch_protection_updates_rulesets_that_exist(self):
-        result, calls, sent = self._branch_protection(
-            [{"id": 11, "name": "main"}, {"id": 12, "name": "beta"}, {"id": 13, "name": "other"}])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        puts = [c for c in calls if "--method PUT" in c]
-        self.assertEqual(len(puts), 2)
-        self.assertEqual(len([c for c in calls if "--method POST" in c]), 2)
-        self.assertIn("repos/acme/widget/rulesets/11", puts[0])
-        self.assertIn("repos/acme/widget/rulesets/12", puts[1])
-        self.assertIn("updated ruleset main (11)", result.stdout)
-        body = sent["PUT-beta.json"]
-        self.assertEqual(body["name"], "beta")
-        self.assertEqual(body["conditions"]["ref_name"]["include"], ["refs/heads/beta"])
-        pr = next(r for r in body["rules"] if r["type"] == "pull_request")
-        self.assertEqual(pr["parameters"]["allowed_merge_methods"], ["squash", "merge"])
-
-    def test_branch_protection_manages_the_deletion_rulesets(self):
-        result, calls, sent = self._branch_protection(
-            [{"id": 31, "name": "protect-beta-from-deletion"}])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("updated ruleset protect-beta-from-deletion (31)", result.stdout)
-        self.assertIn("created ruleset protect-main-from-deletion", result.stdout)
-        for body, branch in ((sent["PUT-protect-beta-from-deletion.json"], "beta"),
-                             (sent["POST-protect-main-from-deletion.json"], "main")):
-            self.assertEqual(body["name"], f"protect-{branch}-from-deletion")
-            self.assertEqual(body["target"], "branch")
-            self.assertEqual(body["conditions"]["ref_name"]["include"], [f"refs/heads/{branch}"])
-            self.assertEqual(body["enforcement"], "active")
-            self.assertEqual(body["bypass_actors"], [])
-            self.assertEqual(body["rules"], [{"type": "deletion"}])
-
-    def test_branch_protection_pages_through_the_ruleset_list(self):
-        result, calls, sent = self._branch_protection([])
-        listing = [c for c in calls if c.startswith("api repos/acme/widget/rulesets ") and "--method" not in c]
-        self.assertTrue(listing)
-        for call in listing:
-            self.assertIn("--paginate", call)
-
-    def test_branch_protection_stops_on_duplicate_ruleset_names(self):
-        result, calls, sent = self._branch_protection(
-            [{"id": 21, "name": "main"}, {"id": 22, "name": "main"}])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("main", result.stderr)
-        self.assertIn("21", result.stderr)
-        self.assertIn("22", result.stderr)
-        self.assertFalse([c for c in calls if "--method" in c])
-
-    def test_branch_protection_checks_every_name_for_duplicates_before_writing(self):
-        result, calls, sent = self._branch_protection(
-            [{"id": 41, "name": "protect-main-from-deletion"}, {"id": 42, "name": "protect-main-from-deletion"}])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("protect-main-from-deletion", result.stderr)
-        self.assertFalse([c for c in calls if "--method" in c])
-        self.assertEqual(sent, {})
-
-    def test_branch_protection_looks_each_ruleset_up_once_and_stops_when_the_lookup_fails(self):
-        result, calls, sent = self._branch_protection([{"id": 11, "name": "main"}])
-        listing = [c for c in calls if c.startswith("api repos/acme/widget/rulesets ") and "--method" not in c]
-        self.assertEqual(len(listing), 5)  # four lookups plus the final listing
-        result, calls, sent = self._branch_protection([], fail_list=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse([c for c in calls if "--method" in c])
-
-    def test_branch_protection_prints_the_resulting_bypass_actors(self):
-        result, calls, sent = self._branch_protection([{"id": 11, "name": "main"}])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("bypass_actors main:", result.stdout)
-        self.assertIn("bypass_actors beta:", result.stdout)
-        self.assertIn("bypass_actors protect-main-from-deletion:", result.stdout)
-        # Only main and beta carry the admin bypass; the deletion rulesets print an empty list.
-        self.assertEqual(result.stdout.count('"actor_id":5'), 2)
-        self.assertIn("bypass_actors protect-main-from-deletion: []", result.stdout)
-        self.assertIn("RepositoryRole", result.stdout)
-
-    def test_branch_protection_requires_a_repository_argument(self):
-        result, calls, sent = self._branch_protection([], args=())
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("usage", result.stderr)
-        self.assertEqual(calls, [])
 
 
 def nav_pages(items):
@@ -1546,7 +1399,6 @@ class BetaChannelDocsTest(unittest.TestCase):
             "sync-beta.yml",
             "RELEASE_TOKEN",
             "factotum-beta",
-            "branch-protection.sh",
         ):
             self.assertIn(needle, text)
         self.assertNotIn("factotum@beta", text)
@@ -1578,7 +1430,7 @@ class BetaChannelDocsTest(unittest.TestCase):
             "`stable` environment",
             "deployment branch polic",
             "required reviewers",
-            "gh api -X PUT repos/<owner>/<repo>/environments/",
+            "gh api -X PUT repos/antch57/factotum/environments/",
             "deployment-branch-policies",
             "releases/tag/",
         ):
@@ -1589,17 +1441,18 @@ class BetaChannelDocsTest(unittest.TestCase):
         for needle in ("## docs site", "/beta/", "version switcher", "run workflow"):
             self.assertIn(needle, text)
 
-    def test_release_docs_make_branch_protection_optional(self):
+    def test_release_docs_describe_the_branch_rulesets(self):
         text = self.doc("docs", "release.md")
-        self.assertIn("scripts/branch-protection.sh <owner>/<repo>", text)
+        self.assertNotIn("branch-protection", text)
         self.assertNotIn("openspec/changes", text)
-        self.assertIn("optional", text)
-        self.assertIn("never run automatically", text)
-        self.assertIn("bypass actors", text)
-        self.assertIn("workflow_dispatch", text)
-        self.assertIn("does not trigger CI", text)
-        self.assertIn("newer than", text)
-        self.assertNotIn("the rest of this step", text)
+        for needle in (
+            "## branch rulesets",
+            "protect-beta-from-deletion",
+            "protect-main-from-deletion",
+            "RELEASE_TOKEN",
+            "bypass",
+        ):
+            self.assertIn(needle, text)
         self.assertNotRegex(text, r"RELEASE_TOKEN[^\n]*(is required|must)")
 
     def test_the_tag_check_example_follows_version(self):
@@ -1681,7 +1534,7 @@ class DocsStyleTest(unittest.TestCase):
         rows = [
             ("```sh\nFactotum 0.3.0\n```\n", "```sh\nFactotum 0.3.0\n```\n"),
             ("Run `factotum --version` Now\n", "run `factotum --version` now\n"),
-            ("[Docs](https://github.com/OWNER/REPO/Docs)\n", "[docs](https://github.com/OWNER/REPO/Docs)\n"),
+            ("[Docs](https://github.com/antch57/Factotum/Docs)\n", "[docs](https://github.com/antch57/Factotum/Docs)\n"),
             ('<div class="grid cards" markdown>\n', '<div class="grid cards" markdown>\n'),
             (":material-folder:{ .lg .middle } **A Client**\n", ":material-folder:{ .lg .middle } **a client**\n"),
             ("---\nhide:\n  - navigation\n---\n\n# Home\n", "---\nhide:\n  - navigation\n---\n\n# home\n"),
@@ -1720,8 +1573,8 @@ class DocsStyleTest(unittest.TestCase):
     def test_zensical_text_values_are_lowercased(self):
         source = (
             'site_name = "Factotum"\n'
-            'repo_url = "https://github.com/OWNER/REPO"\n'
-            'repo_name = "OWNER/REPO"\n'
+            'repo_url = "https://github.com/antch57/Factotum"\n'
+            'repo_name = "antch57/Factotum"\n'
             'nav = [\n'
             '  { "Home" = "index.md" },\n'
             '  { "Getting started" = [\n    "overview.md",\n  ] },\n'
@@ -1739,7 +1592,7 @@ class DocsStyleTest(unittest.TestCase):
             .replace("Switch to light mode", "switch to light mode")
             .replace("Factotum on GitHub", "factotum on github"),
         )
-        self.assertEqual(tomllib.loads(result)["repo_url"], "https://github.com/OWNER/REPO")
+        self.assertEqual(tomllib.loads(result)["repo_url"], "https://github.com/antch57/Factotum")
 
     def test_docs_are_lowercase(self):
         self.assertEqual(self.tool.check(ROOT), [], "run python3 scripts/lowercase_docs.py")
@@ -1784,8 +1637,9 @@ class DocsWorkflowTest(unittest.TestCase):
         positions = [workflow.index(item) for item in order]
         self.assertEqual(positions, sorted(positions))
         self.assertLess(workflow.rindex("zensical build --clean --strict"), positions[-1])
-        for gone in ("github.sha", "github-pages", "sed -i"):
+        for gone in ("github.sha", "github-pages", "sed -i", "--owner", "--repo"):
             self.assertNotIn(gone, workflow)
+        self.assertNotRegex((ROOT / "zensical.toml").read_text(), r"OWNER|REPO")
 
     def load_docs_site(self):
         path = ROOT / "scripts" / "docs_site.py"
@@ -1795,9 +1649,9 @@ class DocsWorkflowTest(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
-    def prepare(self, channel, tree, owner="o", repo="r"):
+    def prepare(self, channel, tree):
         docs_site = self.load_docs_site()
-        argv = ["--channel", channel, "--tree", str(tree), "--owner", owner, "--repo", repo]
+        argv = ["--channel", channel, "--tree", str(tree)]
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
             code = docs_site.main(argv)
@@ -1811,10 +1665,10 @@ class DocsWorkflowTest(unittest.TestCase):
         return tmp
 
     def test_docs_site_prepares_each_channel(self):
-        page = "the formula seeds use `OWNER/REPO`.\n"
+        page = "the formula seeds use a version and a checksum.\n"
         expected = {
-            "stable": ("factotum", "https://o.github.io/r/", "edit/main/docs/"),
-            "beta": ("factotum beta", "https://o.github.io/r/beta/", "edit/beta/docs/"),
+            "stable": ("factotum", "https://antch57.github.io/factotum/", "edit/main/docs/"),
+            "beta": ("factotum beta", "https://antch57.github.io/factotum/beta/", "edit/beta/docs/"),
         }
         for channel, (name, url, edit) in expected.items():
             with self.subTest(channel=channel):
@@ -1826,13 +1680,13 @@ class DocsWorkflowTest(unittest.TestCase):
                 self.assertEqual(project["site_name"], name)
                 self.assertEqual(project["site_url"], url)
                 self.assertEqual(project["edit_uri"], edit)
-                self.assertEqual(project["repo_url"], "https://github.com/o/r")
+                self.assertEqual(project["repo_url"], "https://github.com/antch57/factotum")
                 config = (tree / "zensical.toml").read_text()
                 self.assertNotRegex(config, r"OWNER|REPO")
                 self.assertEqual((tree / "docs" / "release.md").read_text(), page)
                 html = (tree / ".docs-channel" / "main.html").read_text()
                 self.assertIn('<nav class="fct-version"', html)
-                self.assertIn("https://o.github.io/r/beta/", html)
+                self.assertIn("https://antch57.github.io/factotum/beta/", html)
                 self.assertEqual(html.count('aria-current="page"'), 1)
                 links = re.findall(r"<a [^>]*>[^<]*</a>", html.split('<nav class="fct-version"')[1])
                 current = [link for link in links if 'aria-current="page"' in link]
@@ -1842,7 +1696,7 @@ class DocsWorkflowTest(unittest.TestCase):
                 self.assertIn(">beta</a>", html)
                 self.assertEqual('<meta name="robots" content="noindex">' in html, channel == "beta")
                 self.assertEqual("{% block announce %}" in html, channel == "beta")
-                self.assertIn('href="https://o.github.io/r/"', html)
+                self.assertIn('href="https://antch57.github.io/factotum/"', html)
 
     def test_docs_site_refuses_conflicting_trees(self):
         own_dir = self.make_tree()
@@ -1931,24 +1785,12 @@ class DocsWorkflowTest(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertIn(message, err)
 
-    def test_docs_site_substitutes_owner_and_repo_in_one_pass(self):
+    def test_docs_site_no_longer_takes_owner_or_repo(self):
         tree = self.make_tree()
-        code, err = self.prepare("stable", tree, owner="myREPOs", repo="OWNER-docs")
-        self.assertEqual(code, 0, err)
-        project = tomllib.loads((tree / "zensical.toml").read_text())["project"]
-        self.assertEqual(project["repo_url"], "https://github.com/myREPOs/OWNER-docs")
-        self.assertEqual(project["repo_name"], "myREPOs/OWNER-docs")
-
-    def test_docs_site_refuses_unsafe_owner_or_repo(self):
-        for owner, repo in (('a"b', "r"), ("o", "r/x"), ("o", "r\\1"), ("", "r"), ("o", "a b")):
-            with self.subTest(owner=owner, repo=repo):
-                tree = self.make_tree()
-                before = (tree / "zensical.toml").read_text()
-                code, err = self.prepare("stable", tree, owner=owner, repo=repo)
-                self.assertNotEqual(code, 0)
-                self.assertIn("owner", err)
-                self.assertEqual((tree / "zensical.toml").read_text(), before)
-
+        argv = ["--channel", "stable", "--tree", str(tree), "--owner", "o", "--repo", "r"]
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            self.load_docs_site().main(argv)
+        self.assertNotEqual(raised.exception.code, 0)
 
 
 class InstallScriptTest(unittest.TestCase):

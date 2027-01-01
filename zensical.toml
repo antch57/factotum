@@ -1,16 +1,15 @@
 # Factotum docs site. Built by `zensical build --clean --strict`.
-# The pages workflow replaces OWNER and REPO with the real GitHub values.
 
 [project]
 site_name = "factotum"
 site_description = "one command starts your AI lead agent, set up for the client you are working for."
-site_url = "https://OWNER.github.io/REPO/"
+site_url = "https://antch57.github.io/factotum/"
 site_author = "factotum"
 copyright = "released under the MIT license"
 docs_dir = "docs"
 site_dir = "site"
-repo_url = "https://github.com/OWNER/REPO"
-repo_name = "OWNER/REPO"
+repo_url = "https://github.com/antch57/factotum"
+repo_name = "antch57/factotum"
 edit_uri = "edit/main/docs/"
 
 extra_css = ["stylesheets/extra.css"]
@@ -110,10 +109,10 @@ toggle.name = "switch to dark mode"
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"
-link = "https://github.com/OWNER/REPO"
+link = "https://github.com/antch57/factotum"
 name = "factotum on github"
 
 [[project.extra.social]]
 icon = "fontawesome/solid/tag"
-link = "https://github.com/OWNER/REPO/releases"
+link = "https://github.com/antch57/factotum/releases"
 name = "releases"

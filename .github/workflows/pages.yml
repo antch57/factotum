@@ -47,12 +47,9 @@ jobs:
       - name: Install the pinned Zensical
         run: pip install "zensical==0.1.8"
       - name: Prepare both channels
-        env:
-          OWNER: ${{ github.repository_owner }}
-          REPO: ${{ github.event.repository.name }}
         run: |
-          python3 tools/scripts/docs_site.py --channel stable --tree stable-src --owner "$OWNER" --repo "$REPO"
-          python3 tools/scripts/docs_site.py --channel beta --tree beta-src --owner "$OWNER" --repo "$REPO"
+          python3 tools/scripts/docs_site.py --channel stable --tree stable-src
+          python3 tools/scripts/docs_site.py --channel beta --tree beta-src
       - name: Build the stable docs
         working-directory: stable-src
         run: zensical build --clean --strict
