@@ -21,6 +21,7 @@ Settings live in two files, the only locations:
 import fnmatch
 import glob
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -1580,6 +1581,7 @@ TEXT_OPTIONS = {"commit": ("-m", "--message"), "tag": ("-m", "--message"),
                 "comment": ("-b", "--body")}
 FILE_OPTIONS = {"commit": ("-F", "--file"), "tag": ("-F", "--file"),
                 "create": ("-F", "--body-file"), "edit": ("-F", "--body-file"), "comment": ("-F", "--body-file")}
+ALL_FILE_OPTIONS = tuple(sorted({o for options in FILE_OPTIONS.values() for o in options}))
 INTERPRETER_WORD = re.compile(r"\b(eval|node|perl|python[\d.]*|ruby|bash|dash|ksh|sh|zsh)\b")
 
 
@@ -1635,6 +1637,16 @@ def exempt_options(words):
     return skip, only_path
 
 
+def option_value(word, options):
+    """The value of an attached option word (-Fpath, --file=path), else the word itself."""
+    for option in options:
+        if word.startswith(option + "=") and len(word) > len(option) + 1:
+            return word[len(option) + 1:]
+        if len(option) == 2 and word.startswith(option) and len(word) > 2:
+            return word[2:].lstrip("=")
+    return word
+
+
 def code_names_file(command, calls):
     """Does code the shell runs (interpreter -c/--eval, eval, piped-in text, interpreter heredocs) name a settings file?"""
     for words in calls:
@@ -1647,10 +1659,10 @@ def code_names_file(command, calls):
     return any(INTERPRETER_WORD.search(m.group(1)) and names_settings_file(m.group(5)) for m in HEREDOC.finditer(command))
 
 
-def script_run_names_file(calls):
+def script_run_names_file(calls, cwd):
     """Does the command name a settings file outside exempt prose and also run a script file (interpreter FILE, source, ./x)?"""
     named = runs = False
-    for words in calls:
+    for words, _, _, _ in tracked_calls(calls, cwd):
         skip, only_path = exempt_options(words)
         named = named or any(names_settings_file(w) for i, w in enumerate(words) if i not in skip | only_path)
         program = program_words(words)
@@ -1681,15 +1693,20 @@ def word_protected(part, cwd):
 
 def tracked_calls(calls, cwd):
     """Yield (words, program, cwds, here) per call, with known variables substituted and cd and pushd followed."""
-    env, cwds, here = {}, [cwd], cwd
+    env, cwds, here, prev, stack = {}, [cwd], cwd, cwd, []
     for words in calls:
         words = [substitute(w, env) for w in words]
         program = program_words(words)
         head = program[0] if program else ""
-        if head in ("cd", "pushd"):
-            target = next((a for a in program[1:] if not a.startswith("-")), "~")
+        if head == "popd" and stack:
+            here = stack.pop()
+            cwds.append(here)
+        elif head in ("cd", "pushd"):
+            target = next((a for a in program[1:] if a == "-" or not a.startswith("-")), "~")
             if not any(mark in target.replace("${HOME}", "").replace("$HOME", "") for mark in "$`" + GLOB_CHARS):
-                here = str(expand_path(target, here))
+                if head == "pushd":
+                    stack.append(here)
+                here, prev = (prev if target == "-" else str(expand_path(target, here))), here
                 cwds.append(here)
         for word in (words[1:] if head == "export" else words):
             found = re.match(r"^(\w+)=(.*)$", word)
@@ -1703,7 +1720,7 @@ WALKERS = {"grep": r"^(-[a-zA-Z]*[rR]|--(dereference-)?recursive|--directories=r
 WHOLE_TREE_ONLY = ("cat", "head", "tail")
 
 
-def walker_reaches_tree(words, cwds, here):
+def walker_reaches_tree(words, here):
     """Does a directory-walking call (grep -r, rg, find, du, ls -R, xargs) start in the Factotum home or clients?"""
     for i, word in enumerate(words):
         head, rest = word.rsplit("/", 1)[-1], words[i + 1:]
@@ -1715,21 +1732,26 @@ def walker_reaches_tree(words, cwds, here):
             continue
         args = [a for a in rest if not a.startswith("-")]
         paths = args[1:] if head in ("grep", "rg") and not any(a in ("-e", "-f") for a in rest) else args
-        if any(in_factotum_tree(expand_path(a, c)) for a in args for c in cwds):
-            return True
-        if not paths and head != "xargs" and in_factotum_tree(expand_path(".", here)):
-            return True
+        if head == "find":
+            paths = list(itertools.takewhile(lambda a: not a.startswith(("-", "(", "!")), rest))
+        if not paths and head != "xargs":
+            paths = ["."]
+        home = expand_path(home_dir(), "/")
+        for path in paths:
+            real = expand_path(path, here)
+            if not real.is_file() and (in_factotum_tree(real) or (head != "xargs" and inside(home, real))):
+                return True
     return False
 
 
 def shell_touches_protected(command, cwd):
     """Walk the shell words tracking cd and variables: does any word reach a protected file or the Factotum home?"""
     calls = shell_calls(command)
-    if code_names_file(command, calls) or script_run_names_file(calls):
+    if code_names_file(command, calls) or script_run_names_file(calls, cwd):
         return True
     for words, program, cwds, here in tracked_calls(calls, cwd):
         head = program[0] if program else ""
-        if walker_reaches_tree(words, cwds, here):
+        if walker_reaches_tree(words, here):
             return True
         if head in ("ln", "mount", "tar") or (head in ("cp", "rsync") and any(RECURSIVE.match(a) for a in program[1:])):
             if any(not arg.startswith("-") and touches_home(arg, c) for arg in program[1:] for c in cwds):
@@ -1738,10 +1760,11 @@ def shell_touches_protected(command, cwd):
         for index, word in enumerate(words):
             if index in skip:
                 continue
-            for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1]}:
+            for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1], re.split(r"[<>]", word)[-1]}:
                 if not part:
                     continue
                 if index in only_path:
+                    part = option_value(part, ALL_FILE_OPTIONS)
                     if any(mark in part for mark in "$`"):
                         continue
                     if any(mark in part for mark in "*?["):
@@ -2194,7 +2217,7 @@ def push_gate(command, cwd):
 
 def git_config_word(word, cwd):
     """Does a shell word, with globs expanded, name a git config file?"""
-    for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1]}:
+    for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1], re.split(r"[<>]", word)[-1]}:
         if any(mark in part for mark in GLOB_CHARS):
             pattern = os.path.join(cwd, expand_home(part))
             if any(git_config_path(m, "/") for m in glob.glob(case_pattern(pattern)) + glob.glob(pattern)):

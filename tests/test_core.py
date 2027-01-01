@@ -999,8 +999,8 @@ class GuardHardeningTests(CoreTestCase):
                             "cwd": str(self.home)})
         self.assertEqual(prose.stdout, "")
 
-    def denied(self, tool, tool_input, sub=False):
-        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(self.home)}
+    def denied(self, tool, tool_input, sub=False, cwd=None):
+        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": cwd or str(self.home)}
         if sub:
             payload["agent_id"] = "agent-1"
         out = self.guard(payload).stdout
@@ -1073,12 +1073,32 @@ class GuardHardeningTests(CoreTestCase):
                         "cd ~/.factotum/clients/acme && grep -rn x .", "cd ~/.factotum && find", "du -a ~/.factotum",
                         "cd ~/.factotum/clients && rg token", "find ~/.factotum | xargs cat", "ls -R ~/.factotum"):
             self.assertTrue(self.denied("Bash", {"command": command}), command)
-        for command in ("grep -r x src", "ls ~/.factotum", "find . -name '*.py'", "cat ~/.factotum/clients/acme/notes.md"):
+        for command in ("ls ~/.factotum", "cat ~/.factotum/clients/acme/notes.md"):
             self.assertFalse(self.denied("Bash", {"command": command}), command)
         for tool, tool_input in (("Grep", {"pattern": "x", "path": "/"}), ("Grep", {"pattern": "x", "path": "~"}),
                                  ("Glob", {"pattern": "*.json", "path": str(self.home.parent)}),
                                  ("Glob", {"pattern": "/*/**/*.json"})):
             self.assertTrue(self.denied(tool, tool_input), tool_input)
+
+    def test_walkers_follow_the_current_folder_and_catch_wide_starts_and_built_names(self):
+        self.write_client("acme", {})
+        client = self.home / ".factotum" / "clients" / "acme"
+        (client / "notes.md").write_text("x")
+        repo = self.home / "repo"
+        (repo / "src").mkdir(parents=True)
+        (repo / ".git").mkdir()
+        (repo / ".git" / "config").write_text("")
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        for command in ("grep -r token ~", "rg token /", "find ~ -name x", "du -a ~", "cd ~ && grep -r token .",
+                        "cd ~ && rg token", "a=factotum.; b=settings.json; echo \"open('~/.factotum/$a$b')\" > /tmp/a.py; python3 /tmp/a.py",
+                        "git commit -F~/.factotum/clients/acme/%s" % name, "git commit -F~/.factotum/clients/acme/s*"):
+            self.assertTrue(self.denied("Bash", {"command": command}, cwd=str(repo)), command)
+        self.assertTrue(self.denied("Bash", {"command": "pushd .git; echo x>config"}, sub=True, cwd=str(repo)))
+        for command in ("cd ~/.factotum/clients/acme && cat notes.md; cd %s && rg foo src" % repo, "grep -rn foo src",
+                        "find . -name '*.py'", "cd ~/.factotum/clients/acme; cd ..; cd ..; cd ..; cd repo && rg foo",
+                        "cd ~/.factotum/clients/acme && cd - && rg foo", "pushd ~/.factotum; popd; rg foo"):
+            self.assertFalse(self.denied("Bash", {"command": command}, cwd=str(repo)), command)
+        self.assertFalse(self.denied("Bash", {"command": "rg foo notes.md"}, cwd=str(client)))
 
     def test_sub_agents_cannot_forge_the_review_marker_through_wrappers(self):
         key = "fct-" + "reviewed"
