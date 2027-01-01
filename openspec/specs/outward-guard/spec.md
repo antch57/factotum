@@ -6,15 +6,6 @@ The PreToolUse guard (`factotum.py hook <client>`) that backs up the instruction
 
 ## Requirements
 
-### Requirement: Protected settings files are denied
-
-The guard SHALL read the hook payload as JSON from stdin and deny the call when the tool name plus the JSON of its `tool_input` names a Factotum settings file, or a client's Claude settings file or MCP config file inside the Factotum home. The denial reason SHALL tell the agent not to retry or work around it.
-
-#### Scenario: A call naming a settings file is denied
-
-- **WHEN** a payload whose `tool_input` names the Factotum settings file reaches the guard
-- **THEN** the guard prints a `deny` decision that says settings are changed by the user.
-
 ### Requirement: Blocked owners are matched in the call text
 
 The guard SHALL deny the call when the tool name plus the JSON of its `tool_input` contains any entry of `blocked_owners`, matched case-insensitively and also against the percent-decoded text. The entries SHALL be the union of the global settings file and, when a client is given, that client's settings file.
@@ -179,3 +170,71 @@ The guard SHALL find the script of a `python`, `python3`, `python3.N` or free-th
 
 - **WHEN** `factotum.py --help` runs
 - **THEN** its output does not contain `hook-auto`
+
+### Requirement: Protected settings paths are denied
+
+The guard SHALL deny a call whose file tool path (`file_path`, `notebook_path` or `path`) or `Bash` word or redirect target resolves, after `~` and `$HOME` expansion against the payload `cwd`, to a protected path under the Factotum home: the global or a client's Factotum settings file, a client's Claude settings or MCP file, or the global MCP file. A shell word it cannot resolve SHALL fall back to the name match. Other text SHALL not be scanned.
+
+#### Scenario: Writing a client Claude settings file is denied
+
+- **GIVEN** the guard runs as `hook acme`
+- **WHEN** a `Bash` payload running `sed -i s/a/b/` on a client's `.claude/settings.json` inside the Factotum home reaches the guard
+- **THEN** the guard prints a `deny` decision that says settings are changed by the user.
+
+#### Scenario: Reading the global Factotum settings file is denied
+
+- **WHEN** a `Read` payload whose `file_path` is the global Factotum settings file reaches the guard
+- **THEN** the guard prints a `deny` decision.
+
+#### Scenario: A redirect into a client MCP file is denied
+
+- **WHEN** a `Bash` payload running `cp x` into a client's MCP file, written with `~`, reaches the guard
+- **THEN** the guard prints a `deny` decision.
+
+#### Scenario: A commit message naming the file passes
+
+- **GIVEN** a client is given
+- **WHEN** a `Bash` payload running `git commit -m` with a message that names the Factotum settings file reaches the guard
+- **THEN** the guard prints nothing and exits 0.
+
+#### Scenario: Write content naming the file passes
+
+- **WHEN** a `Write` payload to a file outside the Factotum home whose `content` names the Factotum settings file reaches the guard
+- **THEN** the guard prints nothing and exits 0.
+
+#### Scenario: The user's own Claude settings pass
+
+- **WHEN** a `Bash` payload running `cat ~/.claude/settings.json` reaches the guard
+- **THEN** the guard prints nothing and exits 0.
+
+### Requirement: Agent calls with a name are denied
+
+With a client given, the guard SHALL deny an `Agent` or `Task` call whose `tool_input` has a non-empty `name`, saying that a named agent stays alive and that helpers are launched without a name.
+
+#### Scenario: A named agent is denied
+
+- **GIVEN** a client is given
+- **WHEN** an `Agent` payload with `name` set to `helper` reaches the guard
+- **THEN** the guard prints a `deny` decision.
+
+#### Scenario: An unnamed agent passes
+
+- **GIVEN** a client is given
+- **WHEN** an `Agent` payload with no `name` and a valid brief header reaches the guard
+- **THEN** the guard prints nothing and exits 0.
+
+### Requirement: Role briefs need the header
+
+With a client given, when an `Agent` or `Task` call's `subagent_type` is one of the client's role names, the first line of its `prompt` SHALL match `subagent: <name> / repo: <repo|-> / change: <change|-> / task[ <n>]: <text>`, or the guard SHALL deny it and show the expected form. Other agent types SHALL not be checked.
+
+#### Scenario: A role brief without the header is denied
+
+- **GIVEN** a client is given
+- **WHEN** an `Agent` payload with `subagent_type` `build` and a prompt starting `fix the bug` reaches the guard
+- **THEN** the guard prints a `deny` decision that shows the header form.
+
+#### Scenario: A non-role agent is not checked
+
+- **GIVEN** a client is given
+- **WHEN** an `Agent` payload with `subagent_type` `Explore` and a prompt with no header reaches the guard
+- **THEN** the guard prints nothing and exits 0.
