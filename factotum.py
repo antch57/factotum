@@ -899,14 +899,118 @@ Read this first. A map of this workspace, kept by the lead. Live status goes in
 """
 
 
+INDEX_HEAD = ["repo", "path", "base", "docs", "test", "lint", "entry", "gotchas"]
+INDEX_HEAD_ROW = "| " + " | ".join(INDEX_HEAD) + " |"
+INDEX_SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
+INDEX_CELL_SPLIT = re.compile(r"(?<!\\)\|")
+
+
+def index_cells(line):
+    """Split one Markdown table line into stripped cells; escaped pipes stay as they are."""
+    text = line.strip()
+    text = text[1:] if text.startswith("|") else text
+    text = text[:-1] if text.endswith("|") and not text.endswith("\\|") else text
+    return [cell.strip() for cell in INDEX_CELL_SPLIT.split(text)]
+
+
+def index_table_row(cells):
+    """Join cells into one table line."""
+    return "| " + " | ".join(cells) + " |"
+
+
+def map_index_table(table):
+    """Turn an old table (its lines, header first) with a Repo column into the repo table."""
+    head = index_cells(table[0])
+    lower = [cell.lower() for cell in head]
+    repo_at = lower.index("repo")
+    project_at = lower.index("project") if "project" in lower else None
+    base_at = next((lower.index(name) for name in ("base for features", "base") if name in lower), None)
+    known = {repo_at, base_at}
+    extra = [at for at in range(len(head)) if at not in known]
+    out = [index_table_row(INDEX_HEAD + [lower[at] for at in extra]),
+           "|" + "---|" * (len(INDEX_HEAD) + len(extra))]
+    for line in table[2:]:
+        cells = index_cells(line)
+        cells += [""] * (len(head) - len(cells))
+        repo = cells[repo_at]
+        project = cells[project_at] if project_at is not None else ""
+        path = "projects/%s/repos/%s" % (project, repo) if project and repo else ""
+        base = cells[base_at] if base_at is not None else ""
+        out.append(index_table_row([repo, path, base, "", "", "", "", ""] + [cells[at] for at in extra]))
+    return out
+
+
+def migrate_index_text(text):
+    """Return the text of an old INDEX.md with its repo table mapped, or added at the end."""
+    lines = text.splitlines()
+    out, at, mapped = [], 0, False
+    while at < len(lines):
+        line = lines[at]
+        is_table = (line.lstrip().startswith("|") and at + 1 < len(lines)
+                    and INDEX_SEPARATOR.match(lines[at + 1].strip()))
+        if not is_table:
+            out.append(line)
+            at += 1
+            continue
+        end = at + 2
+        while end < len(lines) and lines[end].lstrip().startswith("|"):
+            end += 1
+        table = lines[at:end]
+        if "repo" in [cell.lower() for cell in index_cells(table[0])]:
+            out += map_index_table(table)
+            mapped = True
+        else:
+            out += table
+        at = end
+    if not mapped:
+        out += ["", INDEX_HEAD_ROW, "|" + "---|" * len(INDEX_HEAD)]
+    return "\n".join(out) + "\n"
+
+
+def migrate_index(path):
+    """Give an INDEX.md without the repo table header a backup and a rewrite; warn and leave it on error."""
+    tmp = None
+    try:
+        text = path.read_text()
+        if any(index_cells(line)[:len(INDEX_HEAD)] == INDEX_HEAD for line in text.splitlines()
+               if line.lstrip().startswith("|")):
+            return
+        new_text = migrate_index_text(text)
+        backup = None
+        for name in [path.name + ".bak"] + ["%s.bak.%d" % (path.name, n) for n in range(1, 1000)]:
+            try:
+                fd = os.open(path.with_name(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                continue
+            with os.fdopen(fd, "w") as handle:
+                handle.write(text)
+            backup = name
+            break
+        if backup is None:
+            raise OSError("no free backup name")
+        tmp = path.with_name(path.name + ".tmp")
+        write_private(tmp, new_text)
+        os.chmod(tmp, path.stat().st_mode & 0o777)
+        os.replace(tmp, path)
+        tmp = None
+        warn_once("migrated %s (backup: %s)" % (path.name, backup))
+    except (OSError, ValueError) as err:
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        warn_once("could not migrate %s: %s" % (path, err))
+
+
 def seed_index(client, workspace):
-    """Give the workspace a starter INDEX.md; never touch one that is already there."""
+    """Give the workspace a starter INDEX.md, or migrate an old one; never overwrite it."""
     path = Path(workspace) / "INDEX.md"
     try:
         with open(path, "x") as handle:
             handle.write(INDEX_TEMPLATE % {"client": client})
     except FileExistsError:
-        pass
+        migrate_index(path)
     except OSError as err:
         warn_once("could not create %s: %s" % (path, err))
 

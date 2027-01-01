@@ -1127,10 +1127,66 @@ class LaunchTests(CoreTestCase):
         self.make_client("acme")
         index = self.home / "factotum" / "acme" / "INDEX.md"
         index.parent.mkdir(parents=True)
-        index.write_text("mine\n")
+        mine = "mine\n\n| repo | path | base | docs | test | lint | entry | gotchas |\n|---|---|---|---|---|---|---|---|\n"
+        index.write_text(mine)
         result = self.run_launcher("acme")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(index.read_text(), "mine\n")
+        self.assertEqual(index.read_text(), mine)
+        self.assertFalse(index.with_name("INDEX.md.bak").exists())
+
+    def old_index(self, text):
+        self.make_client("acme")
+        index = self.home / "factotum" / "acme" / "INDEX.md"
+        index.parent.mkdir(parents=True)
+        index.write_text(text)
+        return index
+
+    OLD_TABLE = ("| Project | Repo | What it is | Base for features | Notes |\n"
+                 "|---|---|---|---|---|\n"
+                 "| web | site | the shop | beta | flaky e2e |\n")
+    NEW_HEAD = "| repo | path | base | docs | test | lint | entry | gotchas | project | what it is | notes |\n"
+
+    def test_launch_maps_old_index_rows(self):
+        index = self.old_index(self.OLD_TABLE)
+        result = self.run_launcher("acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = index.read_text().splitlines()
+        self.assertEqual(lines[0] + "\n", self.NEW_HEAD)
+        self.assertEqual(lines[2], "| site | projects/web/repos/site | beta |  |  |  |  |  | web | the shop | flaky e2e |")
+
+    def test_launch_migration_keeps_other_text(self):
+        other = "## Layout\n\n- one\n\nfree text here\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
+        index = self.old_index(other + self.OLD_TABLE + "\ntail line\n")
+        self.run_launcher("acme")
+        text = index.read_text()
+        self.assertEqual(text, other + self.NEW_HEAD + "|---|---|---|---|---|---|---|---|---|---|---|\n"
+                         "| site | projects/web/repos/site | beta |  |  |  |  |  | web | the shop | flaky e2e |\n"
+                         "\ntail line\n")
+
+    def test_launch_migration_backs_up_once(self):
+        index = self.old_index(self.OLD_TABLE)
+        self.run_launcher("acme")
+        migrated = index.read_text()
+        self.run_launcher("acme")
+        self.assertEqual(index.with_name("INDEX.md.bak").read_text(), self.OLD_TABLE)
+        self.assertEqual(index.read_text(), migrated)
+        self.assertFalse(index.with_name("INDEX.md.bak.1").exists())
+
+    def test_launch_adds_repo_table_to_free_text_index(self):
+        index = self.old_index("just notes\n")
+        self.run_launcher("acme")
+        self.assertEqual(index.read_text(), "just notes\n\n| repo | path | base | docs | test | lint | entry | gotchas |\n"
+                         "|---|---|---|---|---|---|---|---|\n")
+
+    def test_failed_index_migration_leaves_file_alone(self):
+        index = self.old_index(self.OLD_TABLE)
+        folder = index.parent
+        folder.chmod(0o555)
+        self.addCleanup(folder.chmod, 0o755)
+        result = self.run_launcher("acme")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(index.read_text(), self.OLD_TABLE)
+        self.assertEqual(len([l for l in result.stderr.splitlines() if "INDEX.md" in l]), 1, result.stderr)
 
     def test_two_clients_are_listed(self):
         self.make_client("acme")
