@@ -1093,6 +1093,21 @@ class OutwardGuardTests(CoreTestCase):
             with self.subTest(command=command):
                 self.assertIsNone(self.reason(command))
 
+    def test_a_named_agent_is_denied(self):
+        agent = {"subagent_type": "Explore", "prompt": "look", "name": "helper"}
+        self.assertEqual(self.decide("Agent", agent, sub=False), "deny")
+        del agent["name"]
+        self.assertIsNone(self.decide("Agent", agent, sub=False))
+
+    def test_a_role_brief_needs_the_header(self):
+        header = "subagent: delta / repo: - / change: - / task: x\nfix the bug"
+        self.assertEqual(self.decide("Agent", {"subagent_type": "build", "prompt": "fix the bug"}, sub=False), "deny")
+        self.assertEqual(self.decide("Task", {"subagent_type": "build", "prompt": "x\n" + header}, sub=False), "deny")
+        self.assertIsNone(self.decide("Agent", {"subagent_type": "build", "prompt": header}, sub=False))
+
+    def test_other_agent_types_skip_the_header(self):
+        self.assertIsNone(self.decide("Agent", {"subagent_type": "Explore", "prompt": "fix the bug"}, sub=False))
+
 
 class WrongTypeTests(CoreTestCase):
     def test_wrong_typed_settings_give_one_line_errors(self):

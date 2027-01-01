@@ -1883,6 +1883,20 @@ def run_guard(client):
             owners += owner_list(path)
         payload = json.loads(sys.stdin.read())
         reason = owner_deny(payload, owners)
+        tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+        if not reason and payload.get("tool_name") in ("Agent", "Task"):
+            base = home_dir()
+            roles = {p.stem for d in (Path(__file__).parent / "sub_agents", base / "roles",
+                                      base / "clients" / client / "roles") if d.is_dir()
+                     for p in d.glob("*.md")} - {"RULES"}
+            first = str(tool_input.get("prompt") or "").split("\n", 1)[0]
+            if tool_input.get("name"):
+                reason = ("a named agent stays alive after its job, so launch helpers without a name "
+                          "(leave the name field out)")
+            elif tool_input.get("subagent_type") in roles and not re.match(
+                    r"subagent: \S+ / repo: (\S+|-) / change: (\S+|-) / task( \d+)?: .+", first):
+                reason = ("a role brief starts with the header line 'subagent: <name> / repo: <repo or -> / "
+                          "change: <change or -> / task: <text>'")
         if reason:
             reason += ". Do not retry or work around it."
         else:
