@@ -103,9 +103,9 @@ Updating a formula to a version MUST rewrite its `url` to `https://github.com/<r
 
 #### Scenario: A beta version rewrites the beta seed
 
-- **WHEN** a formula with placeholder url, sha256 and homepage is updated to `0.2.0-beta.1` with a valid checksum for `acme/factotum`
+- **WHEN** a formula whose url and homepage point at `https://github.com/old/factotum` at `v0.0.0` is updated to `0.2.0-beta.1` with a valid checksum for `acme/factotum`
 - **THEN** its url is `https://github.com/acme/factotum/releases/download/v0.2.0-beta.1/factotum-0.2.0-beta.1.tar.gz`
-- **AND** its sha256 is the given checksum and no `OWNER` placeholder remains.
+- **AND** its homepage is `https://github.com/acme/factotum`, its sha256 is the given checksum, and `old/factotum` no longer appears.
 
 ### Requirement: The tap update is routed by channel
 
@@ -210,7 +210,7 @@ The release docs MUST describe the flow feature branch -> `beta` -> `main`, the 
 #### Scenario: Install docs give the beta install and the switch
 
 - **WHEN** `docs/install.md` is read
-- **THEN** it contains `brew install <owner>/tap/factotum-beta`
+- **THEN** it contains `brew install antch57/tap/factotum-beta`
 - **AND** it contains `brew unlink factotum && brew link factotum-beta` and `brew unlink factotum-beta && brew link factotum`
 - **AND** it does not contain `factotum@beta`.
 
@@ -866,3 +866,21 @@ In the "Open Homebrew formula pull request" step, a failing `git commit` or `git
 - **GIVEN** the "Open Homebrew formula pull request" step in `.github/workflows/release.yml`
 - **WHEN** it is read
 - **THEN** `git commit -m "factotum $VERSION"` and `git push --set-upstream origin "$branch"` each sit in an `if !` test whose branch prints an `::error::` line containing `$branch` and then runs `exit 1`.
+
+### Requirement: The release workflow names the tap literally
+
+The release workflow MUST name the Homebrew tap as `antch57/homebrew-tap` and MUST NOT derive it from `github.repository_owner`.
+
+#### Scenario: The tap is written out
+
+- **WHEN** `.github/workflows/release.yml` is read
+- **THEN** it contains `antch57/homebrew-tap` and does not contain `github.repository_owner`.
+
+### Requirement: The repository carries no one-off ruleset script
+
+The repository MUST NOT carry `scripts/branch-protection.sh`, and no workflow, `Makefile` or release doc MUST name it. The branch rulesets live in the repository's GitHub settings; the release docs describe them without pointing at a script.
+
+#### Scenario: The script and its references are gone
+
+- **WHEN** the repository tree, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `Makefile` and `docs/release.md` are read
+- **THEN** `scripts/branch-protection.sh` does not exist and none of those files contains `branch-protection`.
