@@ -47,6 +47,9 @@ client.
     `disableAllHooks` key removed; and `permissions.defaultMode` removed when it
     is `bypassPermissions`. the other `permissions` entries are kept.
 
+    the deny hook checks paths by where a file resolves to, not by its name in
+    the text of a call. see [the outward guard](../concepts/outward-guard.md#settings-files-are-checked-by-path).
+
     the file also sets a status line at the bottom of the screen: `factotum:
     <client>`, then a row with the connectors and their states, read from
     `state/connectors.json` (or `no connectors` when a known client has none; a

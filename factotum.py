@@ -21,6 +21,7 @@ Settings live in two files, the only locations:
 import fnmatch
 import glob
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -1523,23 +1524,334 @@ def names_settings_file(text):
                                                                   or ".mcp.json" in lowered))
 
 
+FILE_PATH_KEYS = ("file_path", "notebook_path", "path")
+INTERPRETER = re.compile(r"^(eval|node|perl|python[\d.]*|ruby|bash|dash|ksh|sh|zsh)$")
+REDIRECT = re.compile(r"^\d*[<>]+&?")
+
+
+def expand_home(path):
+    """The path with ~ and $HOME written out."""
+    path = str(path)
+    for var in ("${HOME}", "$HOME"):
+        path = path.replace(var, str(Path.home()))
+    if path == "~" or path.startswith("~/"):
+        path = str(Path.home()) + path[1:]
+    return path
+
+
+def expand_path(path, cwd):
+    """The real path of a tool path or shell word, with ~ and $HOME expanded, resolved against cwd."""
+    return Path(os.path.realpath(os.path.join(cwd, expand_home(path))))
+
+
+def protected_path(path, cwd):
+    """Is the path, resolved against cwd, a Factotum or client settings or MCP file under the Factotum home?"""
+    real = expand_path(path, cwd)
+    if real.name.casefold() == SETTINGS_FILE:
+        return True
+    parts, home = [p.casefold() for p in real.parts], [p.casefold() for p in expand_path(home_dir(), "/").parts]
+    if parts[:len(home)] != home:
+        return False
+    parts = parts[len(home):]
+    if len(parts) == 1:
+        return parts[0] == ".mcp.json"
+    return len(parts) >= 3 and parts[0] == "clients" and "/".join(parts[2:]) in (SETTINGS_FILE, ".claude/settings.json", ".mcp.json")
+
+
+def touches_home(path, cwd):
+    """Is the path the Factotum home folder, inside it, or a folder holding it?"""
+    real, home = expand_path(path, cwd), expand_path(home_dir(), "/")
+    return real == home or home in real.parents or real in home.parents
+
+
+def word_names_file(word):
+    """Is this one word (no spaces, so not prose) a path ending in a protected settings or MCP file name?"""
+    lowered = word.casefold()
+    if any(char.isspace() for char in lowered):
+        return False
+    return lowered.endswith(SETTINGS_FILE) or (lowered.endswith((".claude/settings.json", ".mcp.json"))
+                                               and "." + NAME in lowered)
+
+
+CODE_FLAG = re.compile(r"^(-[a-zA-Z]*[ceEp]|--(eval|print|command|exec|code)\b)")
+RECURSIVE = re.compile(r"^(-[a-zA-Z]*[rRa]|--recursive|--archive)")
+GLOB_CHARS = "*?["
+TEXT_OPTIONS = {"commit": ("-m", "--message"), "tag": ("-m", "--message"),
+                "create": ("-b", "-t", "--body", "--title"), "edit": ("-b", "-t", "--body", "--title"),
+                "comment": ("-b", "--body")}
+FILE_OPTIONS = {"commit": ("-F", "--file"), "tag": ("-F", "--file"),
+                "create": ("-F", "--body-file"), "edit": ("-F", "--body-file"), "comment": ("-F", "--body-file")}
+ALL_FILE_OPTIONS = tuple(sorted({o for options in FILE_OPTIONS.values() for o in options}))
+INTERPRETER_WORD = re.compile(r"\b(eval|node|perl|python[\d.]*|ruby|bash|dash|ksh|sh|zsh)\b")
+
+
+def inside(real, folder):
+    """Is real inside folder, or the folder itself, comparing case-insensitively?"""
+    parts, base = [p.casefold() for p in real.parts], [p.casefold() for p in folder.parts]
+    return parts[:len(base)] == base
+
+
+def in_factotum_tree(real):
+    """Is the real path the Factotum home itself or inside its clients folder?"""
+    home = expand_path(home_dir(), "/")
+    return inside(real, home / "clients") or [p.casefold() for p in real.parts] == [p.casefold() for p in home.parts]
+
+
+def glob_prefix(pattern, cwd):
+    """The real path of the part of a glob pattern before its first wildcard."""
+    path = re.split(r"[*?\[]", expand_home(pattern), 1)[0]
+    return Path(os.path.realpath(os.path.join(cwd, path or ".")))
+
+
+def case_pattern(pattern):
+    """A glob pattern that also matches any letter case, when it has no [set] of its own."""
+    return pattern if "[" in pattern else "".join("[%s%s]" % (c.lower(), c.upper()) if c.isalpha() else c
+                                                 for c in pattern)
+
+
+def glob_protected(word, cwd):
+    """Does a wildcard word match a protected file, or point into the Factotum home without naming a file?"""
+    pattern = os.path.join(cwd, expand_home(word))
+    home = expand_path(home_dir(), "/")
+    if inside(glob_prefix(word, cwd), home):
+        return True
+    return any(protected_path(match, "/") or inside(expand_path(match, "/"), home)
+               for match in glob.glob(case_pattern(pattern)) + glob.glob(pattern))
+
+
+def exempt_options(words):
+    """Indexes of git commit/tag and gh pr/issue text values (no name match) and file values (path check only)."""
+    program = program_words(words)
+    head, plain = (program[0] if program else ""), plain_words(program[1:])
+    sub = plain[1] if head == "gh" and len(plain) > 1 and plain[0] in ("pr", "issue") else (
+        plain[0] if head == "git" and plain and plain[0] in ("commit", "tag") else "")
+    texts, files = TEXT_OPTIONS.get(sub, ()), FILE_OPTIONS.get(sub, ())
+    skip, only_path, offset = set(), set(), len(words) - len(program)
+    for i, arg in enumerate(program):
+        for options, target in ((texts, skip), (files, only_path)):
+            if arg in options and i + 1 < len(program):
+                target.add(offset + i + 1)
+            elif i > 0 and any(arg.startswith(o + "=") or (len(o) == 2 and arg.startswith(o) and len(arg) > 2)
+                               for o in options):
+                target.add(offset + i)
+    return skip, only_path
+
+
+def option_value(word, options):
+    """The value of an attached option word (-Fpath, --file=path), else the word itself."""
+    for option in options:
+        if word.startswith(option + "=") and len(word) > len(option) + 1:
+            return word[len(option) + 1:]
+        if len(option) == 2 and word.startswith(option) and len(word) > 2:
+            return word[2:].lstrip("=")
+    return word
+
+
+def code_names_file(command, calls):
+    """Does code the shell runs (interpreter -c/--eval, eval, piped-in text, interpreter heredocs) name a settings file?"""
+    for words in calls:
+        program = program_words(words)
+        head = program[0] if program else ""
+        if INTERPRETER.match(head):
+            code = head == "eval" or any(CODE_FLAG.match(arg) for arg in program[1:])
+            if (code and names_settings_file(" ".join(program[1:]))) or ("|" in command and names_settings_file(command)):
+                return True
+    return any(INTERPRETER_WORD.search(m.group(1)) and names_settings_file(m.group(5)) for m in HEREDOC.finditer(command))
+
+
+def script_run_names_file(calls, cwd):
+    """Does the command name a settings file outside exempt prose and also run a script file (interpreter FILE, source, ./x)?"""
+    named = runs = False
+    for words, _, _, _ in tracked_calls(calls, cwd):
+        skip, only_path = exempt_options(words)
+        named = named or any(names_settings_file(w) for i, w in enumerate(words) if i not in skip | only_path)
+        program = program_words(words)
+        head = program[0] if program else ""
+        first = next((w for w in words if w not in SHELL_WORDS and not re.match(r"^\w+=", w)), "")
+        if head in ("source", ".") or first.startswith(("./", "../")):
+            runs = True
+        elif INTERPRETER.match(head) and head != "eval" and not any(CODE_FLAG.match(a) for a in program[1:]):
+            runs = runs or any(not a.startswith("-") for a in program[1:])
+    return named and runs
+
+
+def substitute(word, env):
+    """The word with known shell variables replaced by their values."""
+    return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: env.get(m.group(1) or m.group(2), m.group(0)), word)
+
+
+def word_protected(part, cwd):
+    """Does one shell word, resolved against cwd, name or reach a protected file?"""
+    if word_names_file(part):
+        return True
+    if any(mark in part.replace("${HOME}", "").replace("$HOME", "") for mark in "$`"):
+        return names_settings_file(part)
+    if any(mark in part for mark in GLOB_CHARS):
+        return glob_protected(part, cwd) or names_settings_file(part)
+    return protected_path(part, cwd)
+
+
+def tracked_calls(calls, cwd):
+    """Yield (words, program, cwds, here) per call, with known variables substituted and cd and pushd followed."""
+    env, cwds, here, prev, stack = {}, [cwd], cwd, cwd, []
+    for words in calls:
+        words = [substitute(w, env) for w in words]
+        program = program_words(words)
+        head = program[0] if program else ""
+        if head == "popd" and stack:
+            here = stack.pop()
+            cwds.append(here)
+        elif head in ("cd", "pushd"):
+            target = next((a for a in program[1:] if a == "-" or not a.startswith("-")), "~")
+            if not any(mark in target.replace("${HOME}", "").replace("$HOME", "") for mark in "$`" + GLOB_CHARS):
+                if head == "pushd":
+                    stack.append(here)
+                here, prev = (prev if target == "-" else str(expand_path(target, here))), here
+                cwds.append(here)
+        for word in (words[1:] if head == "export" else words):
+            found = re.match(r"^(\w+)=(.*)$", word)
+            if found and (head == "export" or not program):
+                env[found.group(1)] = found.group(2)
+        yield words, program, cwds, here
+
+
+WALKERS = {"grep": r"^(-[a-zA-Z]*[rR]|--(dereference-)?recursive|--directories=recurse)", "rg": None, "find": None,
+           "du": None, "ls": r"^(-[a-zA-Z]*R|--recursive)", "xargs": None, "cat": None, "head": None, "tail": None}
+WHOLE_TREE_ONLY = ("cat", "head", "tail")
+
+
+def walker_reaches_tree(words, here):
+    """Does a directory-walking call (grep -r, rg, find, du, ls -R, xargs) start in the Factotum home or clients?"""
+    for i, word in enumerate(words):
+        head, rest = word.rsplit("/", 1)[-1], words[i + 1:]
+        if head not in WALKERS or head in WHOLE_TREE_ONLY or any(
+                w not in SHELL_WORDS and not re.match(r"^\w+=", w) and w.rsplit("/", 1)[-1] not in WRAPPERS
+                and not w.startswith("-") for w in words[:i]):
+            continue
+        if WALKERS[head] and not any(re.match(WALKERS[head], a) for a in rest):
+            continue
+        args = [a for a in rest if not a.startswith("-")]
+        paths = args[1:] if head in ("grep", "rg") and not any(a in ("-e", "-f") for a in rest) else args
+        if head == "find":
+            paths = list(itertools.takewhile(lambda a: not a.startswith(("-", "(", "!")), rest))
+        if not paths and head != "xargs":
+            paths = ["."]
+        home = expand_path(home_dir(), "/")
+        for path in paths:
+            real = expand_path(path, here)
+            if not real.is_file() and (in_factotum_tree(real) or (head != "xargs" and inside(home, real))):
+                return True
+    return False
+
+
+def shell_touches_protected(command, cwd):
+    """Walk the shell words tracking cd and variables: does any word reach a protected file or the Factotum home?"""
+    calls = shell_calls(command)
+    if code_names_file(command, calls) or script_run_names_file(calls, cwd):
+        return True
+    for words, program, cwds, here in tracked_calls(calls, cwd):
+        head = program[0] if program else ""
+        if walker_reaches_tree(words, here):
+            return True
+        if head in ("ln", "mount", "tar") or (head in ("cp", "rsync") and any(RECURSIVE.match(a) for a in program[1:])):
+            if any(not arg.startswith("-") and touches_home(arg, c) for arg in program[1:] for c in cwds):
+                return True
+        skip, only_path = exempt_options(words)
+        for index, word in enumerate(words):
+            if index in skip:
+                continue
+            for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1], re.split(r"[<>]", word)[-1]}:
+                if not part:
+                    continue
+                if index in only_path:
+                    part = option_value(part, ALL_FILE_OPTIONS)
+                    if any(mark in part for mark in "$`"):
+                        continue
+                    if any(mark in part for mark in "*?["):
+                        if any(glob_protected(part, c) for c in cwds):
+                            return True
+                    elif any(protected_path(part, c) for c in cwds):
+                        return True
+                elif any(word_protected(part, c) for c in cwds):
+                    return True
+    return False
+
+
+def search_tool_reaches_tree(name, tool_input, cwd):
+    """Does a Grep or Glob call search the Factotum home or the clients folder?"""
+    base = str(expand_path(tool_input["path"] if isinstance(tool_input.get("path"), str) else ".", cwd))
+    pattern = tool_input.get("pattern")
+    home = expand_path(home_dir(), "/")
+    spots = [Path(base)] + ([glob_prefix(pattern, base)] if name == "Glob" and isinstance(pattern, str) else [])
+    return any(in_factotum_tree(spot) or inside(home, spot) for spot in spots)
+
+
+def touches_protected(name, tool_input, cwd):
+    """Does the call touch a protected settings path: a file tool path, or a shell word or redirect target?"""
+    if not isinstance(tool_input, dict):
+        return False
+    if name.startswith("mcp__"):
+        return names_settings_file(name + " " + json.dumps(tool_input))
+    if name in ("Grep", "Glob") and (any(isinstance(tool_input.get(key), str) and names_settings_file(tool_input[key])
+                                         for key in ("glob", "pattern")) or search_tool_reaches_tree(name, tool_input, cwd)):
+        return True
+    if any(isinstance(tool_input.get(key), str) and protected_path(tool_input[key], cwd) for key in FILE_PATH_KEYS):
+        return True
+    command = tool_input.get("command")
+    return name == "Bash" and isinstance(command, str) and shell_touches_protected(command, cwd)
+
+
+GIT_CONFIG_WRITERS = {"cp", "dd", "install", "ln", "mv", "rm", "tee", "truncate"}
+
+
+def git_config_path(path, cwd):
+    """Is the path a git config file (.git/config or a config.worktree), where the review marker could be forged?"""
+    parts = [p.casefold() for p in expand_path(path, cwd).parts]
+    return parts[-1:] == ["config.worktree"] or (parts[-2:] == [".git", "config"])
+
+
+def touches_git_config(name, tool_input, cwd):
+    """Does a file tool or a shell write (redirect, tee, sed -i, cp...) target a git config file?"""
+    if not isinstance(tool_input, dict):
+        return False
+    if name in ("Edit", "Write", "NotebookEdit", "MultiEdit"):
+        return any(isinstance(tool_input.get(key), str) and git_config_path(tool_input[key], cwd)
+                   for key in FILE_PATH_KEYS)
+    command = tool_input.get("command")
+    if name != "Bash" or not isinstance(command, str):
+        return False
+    for words in shell_calls(command):
+        program = program_words(words)
+        head = program[0] if program else ""
+        targets = []
+        for i, word in enumerate(words):
+            found = re.match(r"^\d*>+&?(.*)$", word)
+            if found:
+                targets.append(found.group(1) or (words[i + 1] if i + 1 < len(words) else ""))
+        if head in GIT_CONFIG_WRITERS or (head in ("sed", "perl") and any(re.match(r"^-[a-zA-Z]*i", a) for a in program[1:])):
+            targets += [a.split("=", 1)[-1] for a in program[1:] if not a.startswith("-")]
+        if any(t and git_config_path(t, cwd) for t in targets):
+            return True
+    return False
+
+
 def owner_deny(payload, owners):
     """Return a deny reason when the tool call reaches a blocked owner, else None."""
     if not isinstance(payload, dict):
         raise ValueError("hook payload is not a JSON object")
     name = str(payload.get("tool_name", ""))
     text = name + " " + json.dumps(payload.get("tool_input", {}))
-    if names_settings_file(text):
-        return "the tool call names a Factotum settings file. " + PROTECTED
+    cwd = payload.get("cwd") or os.getcwd()
+    if not isinstance(cwd, str):
+        raise ValueError("cwd is not a string")
+    if touches_protected(name, payload.get("tool_input", {}), cwd):
+        return "the tool call touches a Factotum settings file. " + PROTECTED
     if not owners:
         return None
     owner = owner_match(text, owners)
     if owner:
         return "the tool call names the blocked owner %s" % owner
     if name == "Bash":
-        cwd = payload.get("cwd") or os.getcwd()
-        if not isinstance(cwd, str):
-            raise ValueError("cwd is not a string")
         owner = owner_match(remote_urls(cwd), owners)
         if owner:
             return "the git remote of %s names the blocked owner %s" % (cwd, owner)
@@ -1816,6 +2128,132 @@ def outward_reason(payload, allowed):
     return shell_reason(command) if isinstance(command, str) else None
 
 
+def git_out(where, *args):
+    """Run git in where with a 2 s limit; the exit code and its output."""
+    done = subprocess.run(["git", "-C", where, *args], capture_output=True, text=True, timeout=2,
+                          env=dict(os.environ, LC_ALL="C"))
+    return done.returncode, done.stdout.strip()
+
+
+PUSH_VALUED = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+
+
+def push_branches(args, where):
+    """The local branches a git push or send-pack (its arguments, after the program) sends; an error text instead."""
+    at, skip, plain = None, False, []
+    for i, arg in enumerate(args):
+        if skip:
+            skip = False
+        elif arg.startswith("-"):
+            skip = arg in VALUED
+        else:
+            at = i
+            break
+    sub = args[at] if at is not None else ""
+    rest = args[at + (2 if sub in ("lfs", "subtree") else 1):] if at is not None else []
+    skip = False
+    for arg in rest:
+        if skip:
+            skip = False
+        elif arg.startswith("-"):
+            skip = arg in PUSH_VALUED
+        else:
+            plain.append(arg)
+    refs = plain if any(a == "--repo" or a.startswith("--repo=") for a in rest) else plain[1:]
+    if {"--all", "--mirror", "--branches"}.intersection(rest):
+        code, listed = git_out(where, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+        return [b for b in listed.split("\n") if b] if code == 0 else "the push sends every branch but they cannot be listed"
+    if {"--delete", "-d"}.intersection(rest) or ("--tags" in rest and not refs):
+        return []
+    branches, tag = [], False
+    for ref in refs:
+        if tag or ref.startswith(("refs/tags/", ":", "+:")):
+            tag = False
+        elif ref == "tag":
+            tag = True
+        else:
+            branches.append(ref.split(":")[0].lstrip("+").removeprefix("refs/heads/"))
+    if not refs:
+        branches = ["HEAD"]
+    return branches
+
+
+def marker_problem(where, branch):
+    """Why this branch has no valid review marker, or None."""
+    if branch == "HEAD":
+        code, branch = git_out(where, "symbolic-ref", "--short", "HEAD")
+        if code != 0:
+            return "the push has no branch to check for a review marker (detached HEAD?)"
+    if branch.startswith("chore/archive-"):
+        return None
+    command_hint = ('After the code review and security review, run: git config branch.%s.fct-reviewed '
+                    '"$(git rev-parse HEAD) <base>"' % branch)
+    code, marker = git_out(where, "config", "--get", "branch.%s.fct-reviewed" % branch)
+    sha = marker.split(" ")[0]
+    if code != 0 or not re.fullmatch(r"[0-9a-f]{7,64}", sha):
+        return "branch %s has no review marker. %s" % (branch, command_hint)
+    if git_out(where, "merge-base", "--is-ancestor", sha, "refs/heads/" + branch)[0] != 0:
+        return "the review marker of branch %s is not an ancestor of it. %s" % (branch, command_hint)
+    return None
+
+
+def push_gate(command, cwd):
+    """Why the lead's git push has no review marker yet for one of its branches, or None when exempt or reviewed."""
+    for words in shell_calls(command):
+        words = program_words(words)
+        if words[:1] != ["git"] or git_reason(words[1:]) != "git push":
+            continue
+        args = words[1:]
+        where = os.path.join(cwd, args[args.index("-C") + 1]) if "-C" in args and args.index("-C") + 1 < len(args) else cwd
+        branches = push_branches(args, where)
+        if isinstance(branches, str):
+            return branches
+        for branch in branches:
+            problem = marker_problem(where, branch)
+            if problem:
+                return problem
+    return None
+
+
+def git_config_word(word, cwd):
+    """Does a shell word, with globs expanded, name a git config file?"""
+    for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1], re.split(r"[<>]", word)[-1]}:
+        if any(mark in part for mark in GLOB_CHARS):
+            pattern = os.path.join(cwd, expand_home(part))
+            if any(git_config_path(m, "/") for m in glob.glob(case_pattern(pattern)) + glob.glob(pattern)):
+                return True
+        elif part and git_config_path(part, cwd):
+            return True
+    return False
+
+
+def marker_write(command, cwd):
+    """Does this shell text run git config on a review marker key, edit git config, or pull in an include?"""
+    for words, program, cwds, _ in tracked_calls(shell_calls(command), cwd):
+        if program[:1] == ["git"] and "config" in plain_words(program[1:])[:1]:
+            for word in (w.casefold() for w in program[1:]):
+                if (word.endswith(".fct-reviewed") or word.startswith("include")
+                        or word in ("-e", "--edit", "-f", "--file", "--worktree") or word.startswith(("--file=", "--edit="))):
+                    return True
+        if any(git_config_word(w, c) for w in words for c in cwds):
+            return True
+    return False
+
+
+def marker_forgery(command):
+    """Could this Bash text forge the review marker: it names the key or a git config file, or runs git config in -c code?"""
+    lowered = command.casefold()
+    if any(mark in lowered for mark in (".fct-reviewed", ".git/config", "config.worktree")):
+        return True
+    for words in shell_calls(command):
+        program = program_words(words)
+        head = program[0] if program else ""
+        if (head == "eval" or (INTERPRETER.match(head) and any(CODE_FLAG.match(a) for a in program[1:]))) and \
+                re.search(r"git\s+config", " ".join(program[1:]).casefold()):
+            return True
+    return False
+
+
 def run_guard(client):
     """Read a PreToolUse payload on stdin and print a deny or, for the lead's outward calls, a prompt to the user."""
     decision = "deny"
@@ -1828,6 +2266,26 @@ def run_guard(client):
             owners += owner_list(path)
         payload = json.loads(sys.stdin.read())
         reason = owner_deny(payload, owners)
+        tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+        if not reason and payload.get("tool_name") in ("Agent", "Task"):
+            base = home_dir()
+            roles = {p.stem for d in (Path(__file__).parent / "sub_agents", base / "roles",
+                                      base / "clients" / client / "roles") if d.is_dir()
+                     for p in d.glob("*.md")} - {"RULES"}
+            first = str(tool_input.get("prompt") or "").split("\n", 1)[0]
+            if tool_input.get("name"):
+                reason = ("a named agent stays alive after its job, so launch helpers without a name "
+                          "(leave the name field out)")
+            elif tool_input.get("subagent_type") in roles and not re.match(
+                    r"subagent: \S+ / repo: (\S+|-) / change: (\S+|-) / task( [\w.]+)?: .+", first):
+                reason = ("a role brief starts with the header line 'subagent: <name> / repo: <repo or -> / "
+                          "change: <change or -> / task: <text>' (or 'task <n>: <text>')")
+        command = tool_input.get("command") if isinstance(tool_input.get("command"), str) else ""
+        cwd = str(payload.get("cwd") or os.getcwd())
+        tool = str(payload.get("tool_name"))
+        if not reason and payload.get("agent_id") and (
+                marker_write(command, cwd) or marker_forgery(command) or touches_git_config(tool, tool_input, cwd)):
+            reason = "only the lead records the review marker (a .fct-reviewed git config key) or edits git config"
         if reason:
             reason += ". Do not retry or work around it."
         else:
@@ -1837,6 +2295,9 @@ def run_guard(client):
                            "action you wanted in your report")
             elif reason:
                 decision, reason = "ask", reason + " needs your yes"
+                gate = push_gate(command, cwd) if "git push" in reason else None
+                if gate:
+                    decision, reason = "deny", gate + ". Do not retry or work around it"
         if not reason:
             return 0
     except BaseException as err:

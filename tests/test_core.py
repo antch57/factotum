@@ -444,6 +444,10 @@ class LeadPromptTests(CoreTestCase):
             for word in ("card", "pane", "board", "settle", "feedback-reply", "ledger", "review session"):
                 self.assertNotIn(word, text.lower())
 
+    def test_lead_rules_name_the_review_marker(self):
+        rules = lead_rules((ROOT / "lead.md").read_text())
+        self.assertIn("git config branch.<branch>.fct-reviewed", rules["gate.review"])
+
 
 class AgentsJsonTests(CoreTestCase):
     def agents(self, client="acme"):
@@ -962,6 +966,148 @@ class GuardHardeningTests(CoreTestCase):
         for text in ("cat ~/.factotum/clients/acme/notes.md", "cat ~/.claude/settings.json"):
             result = self.guard({"tool_name": "Bash", "tool_input": {"command": text}})
             self.assertEqual(result.stdout, "", text)
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        folder = self.home / ".factotum"
+        result = self.guard({"tool_name": "Read", "tool_input": {"file_path": str(folder / name)}, "cwd": str(self.home)})
+        self.assertIn("factotum client --edit", result.stdout)
+        client_settings = "~/.factotum/clients/acme/.claude/" + "settings.json"
+        for tool, tool_input in (
+                ("Bash", {"command": "git commit -m 'mention %s'" % name}),
+                ("Write", {"file_path": str(self.home / "notes.md"), "content": "see " + name}),
+                ("Bash", {"command": 'git config branch.x.y v && echo "not %s"' % client_settings})):
+            result = self.guard({"tool_name": tool, "tool_input": tool_input, "cwd": str(self.home)})
+            self.assertEqual(result.stdout, "", tool_input)
+
+    def test_path_protection_ignores_case_and_keeps_the_name_match_for_tricky_shell(self):
+        self.write_client("acme", {})
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        folder = "~/." + "factotum"
+        client_file = "/CLIENTS/acme/.CLAUDE/" + "Settings.JSON"
+        for command in ("echo {} > ~/.Fact" + "otum/" + name.upper(), "cp x " + folder + client_file,
+                        "cd %s && tee %s" % (folder, name), "d=%s; cp x $d/%s" % (folder, name),
+                        "bash <<'EOF'\necho x > %s/%s.bak\nEOF" % (folder, name),
+                        "python3 -c\"open('%s.bak')\"" % name, "node --eval \"x('%s.bak')\"" % name,
+                        "ln -s %s ~/l" % folder, "cp -r %s /tmp/x" % folder, "tar cf x.tar " + folder,
+                        "cat *" + name):
+            result = self.guard({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.home)})
+            self.assertIn("factotum client --edit", result.stdout, command)
+        for tool, tool_input in (("Grep", {"pattern": name}), ("Glob", {"pattern": "**/" + name}),
+                                 ("Grep", {"glob": "*" + name, "pattern": "x"})):
+            result = self.guard({"tool_name": tool, "tool_input": tool_input, "cwd": str(self.home)})
+            self.assertIn("factotum client --edit", result.stdout, tool_input)
+        prose = self.guard({"tool_name": "Bash", "tool_input": {"command": 'echo "see %s here"' % name},
+                            "cwd": str(self.home)})
+        self.assertEqual(prose.stdout, "")
+
+    def denied(self, tool, tool_input, sub=False, cwd=None):
+        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": cwd or str(self.home)}
+        if sub:
+            payload["agent_id"] = "agent-1"
+        out = self.guard(payload).stdout
+        return "factotum client --edit" in out or "only the lead" in out
+
+    def test_cd_and_variables_are_followed_and_prose_is_not_name_matched(self):
+        self.write_client("acme", {})
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        cfg = "set" + "tings.json"
+        client = "~/.factotum/clients/acme"
+        for command in ("cd %s/.claude && cat %s" % (client, cfg), "cd %s && tee .claude/%s" % (client, cfg),
+                        "pushd %s >/dev/null; cat .claude/%s" % (client, cfg),
+                        "d=%s/.claude; cat $d/%s" % (client, cfg), "cd ~/.factotum && cat clients/acme/%s" % name):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+        for command in ("cd ~/.factotum && ls", "d=~/.factotum; echo $d/notes.md",
+                        "git commit -m \"$(cat <<'EOF'\nfix: guard\n\nnames %s in prose\nEOF\n)\"" % name,
+                        "git tag -m 'see %s' v1" % name,
+                        "gh pr comment 3 --body \"about %s here\"" % name,
+                        "gh pr create --title x --body-file - <<'EOF'\nprose on %s\nEOF" % name,
+                        "cat <<'EOF' | wc -l\nprose on %s\nEOF" % name):
+            self.assertFalse(self.denied("Bash", {"command": command}), command)
+        for command in ("python3 - <<'EOF'\nopen('%s.bak')\nEOF" % name, "echo 'x' | python3 -c \"open('%s.bak')\"" % name):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+
+    def test_globs_are_expanded_and_the_factotum_tree_is_guarded_for_search_tools(self):
+        self.write_global({})
+        self.write_client("acme", {})
+        folder = self.home / ".factotum" / "clients" / "acme" / ".claude"
+        folder.mkdir()
+        (folder / ("set" + "tings.json")).write_text("{}")
+        for command in ("cat ~/.factotum/factotum.s?tt*", "cat ~/.factotum/FACTOTUM.SET*",
+                        "cat ~/.factotum/clients/*/.claude/*.json", "cat ~/.factotum/clients/acme/nothing*",
+                        "cat ~/.f*/clients/acme/.c*/s*"):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+        self.assertFalse(self.denied("Bash", {"command": "ls /usr/*"}))
+        home = str(self.home / ".factotum")
+        for tool, tool_input in (("Grep", {"pattern": "x", "path": home}), ("Grep", {"pattern": "x", "path": home + "/clients/acme"}),
+                                 ("Glob", {"pattern": home + "/clients/**/*.json"}),
+                                 ("Glob", {"pattern": "*.json", "path": home + "/clients"})):
+            self.assertTrue(self.denied(tool, tool_input), tool_input)
+        self.assertFalse(self.denied("Grep", {"pattern": "x", "path": str(self.home / "repo")}))
+
+    def test_glob_file_options_and_scripts_that_name_a_protected_file_are_denied(self):
+        self.write_client("acme", {})
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        body = 'echo "open(\'~/.factotum/%s\')" > /tmp/a.py' % name
+        for command in ("git commit -F ~/.factotum/clients/acme/.claude/s*", "gh pr create --body-file ~/.factotum/f*",
+                        body + " && python3 /tmp/a.py", body + "; bash /tmp/a.py", body + "; source /tmp/a.py",
+                        body + "; . /tmp/a.py", body + "; chmod +x /tmp/a.py && ./a.py"):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+        for command in ("git commit -F /tmp/msg*", "git commit -m 'names %s'" % name,
+                        "python3 run_tests.py && git commit -m \"names %s\"" % name,
+                        "gh pr comment 1 --body 'see %s' && python3 x.py" % name, "echo 'see %s' > notes.md" % name):
+            self.assertFalse(self.denied("Bash", {"command": command}), command)
+
+    def test_sub_agents_cannot_reach_git_config_through_cd_variables_or_globs(self):
+        key = "fct-" + "rev"
+        (self.home / ".git").mkdir()
+        (self.home / ".git" / "config").write_text("")
+        for command in ("cd .git; echo x > config", "g=.git; echo x > $g/config", "echo x > .git/con*",
+                        "echo x > .git/con\"\"fig", "k=.%s; git config ${k}iewed abc" % key, "git config --worktree k v",
+                        "cd .git && tee config"):
+            self.assertTrue(self.denied("Bash", {"command": command}, sub=True), command)
+        for command in ("cd .git; ls", "d=src; echo x > $d/config.md", "git config --get user.name"):
+            self.assertFalse(self.denied("Bash", {"command": command}, sub=True), command)
+
+    def test_directory_walkers_and_wide_searches_are_denied_in_the_factotum_tree(self):
+        self.write_client("acme", {})
+        for command in ("grep -r x ~/.factotum", "rg x ~/.factotum/clients", "find ~/.factotum/clients -type f",
+                        "cd ~/.factotum/clients/acme && grep -rn x .", "cd ~/.factotum && find", "du -a ~/.factotum",
+                        "cd ~/.factotum/clients && rg token", "find ~/.factotum | xargs cat", "ls -R ~/.factotum"):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+        for command in ("ls ~/.factotum", "cat ~/.factotum/clients/acme/notes.md"):
+            self.assertFalse(self.denied("Bash", {"command": command}), command)
+        for tool, tool_input in (("Grep", {"pattern": "x", "path": "/"}), ("Grep", {"pattern": "x", "path": "~"}),
+                                 ("Glob", {"pattern": "*.json", "path": str(self.home.parent)}),
+                                 ("Glob", {"pattern": "/*/**/*.json"})):
+            self.assertTrue(self.denied(tool, tool_input), tool_input)
+
+    def test_walkers_follow_the_current_folder_and_catch_wide_starts_and_built_names(self):
+        self.write_client("acme", {})
+        client = self.home / ".factotum" / "clients" / "acme"
+        (client / "notes.md").write_text("x")
+        repo = self.home / "repo"
+        (repo / "src").mkdir(parents=True)
+        (repo / ".git").mkdir()
+        (repo / ".git" / "config").write_text("")
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        for command in ("grep -r token ~", "rg token /", "find ~ -name x", "du -a ~", "cd ~ && grep -r token .",
+                        "cd ~ && rg token", "a=factotum.; b=settings.json; echo \"open('~/.factotum/$a$b')\" > /tmp/a.py; python3 /tmp/a.py",
+                        "git commit -F~/.factotum/clients/acme/%s" % name, "git commit -F~/.factotum/clients/acme/s*"):
+            self.assertTrue(self.denied("Bash", {"command": command}, cwd=str(repo)), command)
+        self.assertTrue(self.denied("Bash", {"command": "pushd .git; echo x>config"}, sub=True, cwd=str(repo)))
+        for command in ("cd ~/.factotum/clients/acme && cat notes.md; cd %s && rg foo src" % repo, "grep -rn foo src",
+                        "find . -name '*.py'", "cd ~/.factotum/clients/acme; cd ..; cd ..; cd ..; cd repo && rg foo",
+                        "cd ~/.factotum/clients/acme && cd - && rg foo", "pushd ~/.factotum; popd; rg foo"):
+            self.assertFalse(self.denied("Bash", {"command": command}, cwd=str(repo)), command)
+        self.assertFalse(self.denied("Bash", {"command": "rg foo notes.md"}, cwd=str(client)))
+
+    def test_sub_agents_cannot_forge_the_review_marker_through_wrappers(self):
+        key = "fct-" + "reviewed"
+        for command in ("git config branch.x.%s abc" % key, "bash -c 'git  config branch.x.y z'", "cat .git/config",
+                        "echo x >> .git/CONFIG", "cp x config.worktree", "eval \"git config a b\"",
+                        "python3 -c \"import os; os.system('git config a b')\""):
+            self.assertTrue(self.denied("Bash", {"command": command}, sub=True), command)
+        self.assertFalse(self.denied("Bash", {"command": "git status && git log --oneline"}, sub=True))
+        self.assertFalse(self.denied("Bash", {"command": "cat .git/config"}))
 
 
 class OutwardGuardTests(CoreTestCase):
@@ -984,7 +1130,7 @@ class OutwardGuardTests(CoreTestCase):
         return module.shell_reason(command)
 
     def test_sub_agent_is_denied_and_the_lead_must_ask(self):
-        for tool, tool_input in (("Bash", {"command": "git push origin feat/x"}),
+        for tool, tool_input in (("Bash", {"command": "git push origin --tags"}),
                                  ("mcp__jira__createJiraIssue", {}),
                                  ("mcp__slack__slack_send_message", {}),
                                  ("Bash", {"command": "aws s3 rm s3://bucket/key"})):
@@ -1081,6 +1227,116 @@ class OutwardGuardTests(CoreTestCase):
                 "python3 manage.py test", "vim migrate.md", "# don't\nls"):
             with self.subTest(command=command):
                 self.assertIsNone(self.reason(command))
+
+    def test_a_named_agent_is_denied(self):
+        agent = {"subagent_type": "Explore", "prompt": "look", "name": "helper"}
+        self.assertEqual(self.decide("Agent", agent, sub=False), "deny")
+        del agent["name"]
+        self.assertIsNone(self.decide("Agent", agent, sub=False))
+
+    def test_a_role_brief_needs_the_header(self):
+        header = "subagent: delta / repo: - / change: - / task: x\nfix the bug"
+        self.assertEqual(self.decide("Agent", {"subagent_type": "build", "prompt": "fix the bug"}, sub=False), "deny")
+        self.assertEqual(self.decide("Task", {"subagent_type": "build", "prompt": "x\n" + header}, sub=False), "deny")
+        self.assertIsNone(self.decide("Agent", {"subagent_type": "build", "prompt": header}, sub=False))
+        dotted = "subagent: delta / repo: - / change: c / task 4.1: x\nfix the bug"
+        self.assertIsNone(self.decide("Agent", {"subagent_type": "build", "prompt": dotted}, sub=False))
+
+    def test_other_agent_types_skip_the_header(self):
+        self.assertIsNone(self.decide("Agent", {"subagent_type": "Explore", "prompt": "fix the bug"}, sub=False))
+
+
+class PushGateTests(CoreTestCase):
+    """A lead push of a branch is asked only once the review marker is at HEAD or an ancestor."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.home / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "feat/x")
+        self.commit("one")
+        self.first = self.git("rev-parse", "HEAD")
+        self.commit("two")
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@x")
+        done = subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, text=True,
+                              env=env)
+        return done.stdout.strip()
+
+    def commit(self, name):
+        (self.repo / name).write_text(name)
+        self.git("add", name)
+        self.git("commit", "-q", "-m", name)
+
+    def mark(self, sha, branch="feat/x"):
+        self.git("config", "branch.%s.fct-reviewed" % branch, "%s beta" % sha)
+
+    def decide(self, command, sub=False, tool="Bash", tool_input=None):
+        payload = {"tool_name": tool, "tool_input": tool_input or {"command": command}, "cwd": str(self.repo)}
+        if sub:
+            payload["agent_id"] = "agent-1"
+        done = subprocess.run([sys.executable, str(SCRIPT), "hook", "acme"], input=json.dumps(payload),
+                              capture_output=True, text=True, env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        out = json.loads(done.stdout)["hookSpecificOutput"]
+        return out["permissionDecision"], out["permissionDecisionReason"]
+
+    def test_a_reviewed_branch_is_asked(self):
+        for sha in (self.git("rev-parse", "HEAD"), self.first):  # reviewed HEAD, and a fix pushed after the review
+            self.mark(sha)
+            for command in ("git push -u origin feat/x", "git push"):
+                with self.subTest(sha=sha, command=command):
+                    self.assertEqual(self.decide(command)[0], "ask")
+
+    def test_an_unreviewed_branch_is_denied_with_the_command(self):
+        decision, reason = self.decide("git push -u origin feat/x")
+        self.assertEqual(decision, "deny")
+        self.assertIn("fct-reviewed", reason)
+
+    def test_a_rebased_branch_is_denied(self):
+        self.mark(self.first)
+        self.git("checkout", "-q", "--orphan", "other")
+        self.commit("three")
+        self.git("branch", "-q", "-M", "feat/x")
+        self.assertEqual(self.decide("git push")[0], "deny")
+
+    def test_tags_deletes_and_archive_branches_skip_the_marker(self):
+        self.git("checkout", "-q", "-b", "chore/archive-x")
+        for command in ("git push -u origin chore/archive-x", "git push origin --delete feat/x",
+                        "git push origin :feat/x", "git push --tags", "git push origin refs/tags/v1"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command)[0], "ask")
+
+    def test_a_sub_agent_cannot_write_the_marker(self):
+        self.assertEqual(self.decide('git config branch.feat/x.fct-reviewed "abc beta"', sub=True)[0], "deny")
+
+    def test_a_sub_agent_cannot_forge_the_marker_by_other_routes(self):
+        for command in ('git config branch.feat/x.FCT-Reviewed "abc beta"', "git config -e", "git config --edit",
+                        "git config include.path ../x", "git config includeIf.gitdir:/.path x",
+                        "echo x >> .git/config", "sed -i s/a/b/ .git/config", "tee -a .git/CONFIG",
+                        "echo x > .git/worktrees/w/config.worktree"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command, sub=True)[0], "deny")
+        for tool in ("Edit", "Write"):
+            path = str(self.repo / ".git" / "config")
+            self.assertEqual(self.decide("", sub=True, tool=tool, tool_input={"file_path": path})[0], "deny")
+
+    def test_every_refspec_option_value_and_bulk_push_is_checked(self):
+        self.git("branch", "other")
+        self.mark(self.git("rev-parse", "HEAD"))
+        for command in ("git push origin feat/x other", "git push origin feat/x:feat/x other:other",
+                        "git push -o ci.skip origin other", "git push --push-option=a origin other",
+                        "git push --receive-pack x origin other", "git push --repo origin other",
+                        "git push --all", "git push --mirror", "git send-pack origin other"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command)[0], "deny")
+        self.mark(self.git("rev-parse", "HEAD"), "other")
+        for command in ("git push origin feat/x other", "git push --all", "git push -o x origin other",
+                        "git push origin tag v1", "git push origin feat/x refs/tags/v1", "git send-pack origin other"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command)[0], "ask")
 
 
 class WrongTypeTests(CoreTestCase):

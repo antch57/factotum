@@ -7,15 +7,15 @@ sandbox.
 ## secrets
 
 - **use `${VAR}` in `.mcp.json`.** put a variable in the file and set its value
-  in your environment before you launch. never paste a token into a file under
-  `~/.factotum`.
-- **do not commit or sync `~/.factotum`.** it holds your client names, notes and
-  connector layout. keep it out of dotfile repositories and cloud-synced
+  in your environment before you launch. never paste a token into a file in the
+  factotum home folder.
+- **do not commit or sync the factotum home folder.** it holds your client names,
+  notes and connector layout. keep it out of dotfile repositories and cloud-synced
   folders, or exclude it explicitly.
 - **keep command-level denies in the harness.** rules like "never run
   `terraform apply`" belong in the client's own harness settings, not in
-  factotum's. for claude code that is `permissions.deny` in
-  `~/.factotum/clients/<client>/.claude/settings.json`.
+  factotum's. for claude code that is `permissions.deny` in the client's
+  `.claude/settings.json`, inside the client folder in the factotum home folder.
 
 ## blocked owners
 
@@ -38,7 +38,9 @@ the lead and the sub-agents are told not to push, deploy, migrate or change a re
 external system without your yes. [the outward guard](concepts/outward-guard.md)
 backs that up in the hook: such a call by a sub-agent is denied, and one by the lead
 makes the harness ask you. it knows common commands and reads connector tool names,
-so treat it as a seatbelt too, not as a boundary.
+so treat it as a seatbelt too, not as a boundary. the review marker it asks for
+before a push is a discipline aid for the lead, and your yes at the push ask is the
+real gate.
 
 ## the security review before a pull request
 
@@ -71,13 +73,14 @@ still remove the folder with `rm`.
 ## settings are changed by you
 
 edit settings in your own terminal with `factotum client --edit <client>`, not
-through the agent. the deny hook refuses tool calls that name
-`factotum.settings.json`, or a client's `.claude/settings.json` or `.mcp.json`
-under `~/.factotum`, and the launch settings deny the harness's edit and write
-tools on the factotum settings files. the launch also drops `disableAllHooks`
-and a `bypassPermissions` default mode from the client's copied settings, so a
-settings file cannot switch the guard off. notes and threads stay editable by
-the lead.
+through the agent. the deny hook refuses tool calls that reach a factotum
+settings file, or a client's claude settings and connector files, by where the
+path resolves (see [the outward guard](concepts/outward-guard.md#settings-files-are-checked-by-path)).
+text that only mentions those files is not refused. the launch settings deny the
+harness's edit and write tools on the factotum settings files. the launch also
+drops `disableAllHooks` and a `bypassPermissions` default mode from the client's
+copied settings, so a settings file cannot switch the guard off. notes and threads
+stay editable by the lead.
 
 ## what stops a determined actor
 

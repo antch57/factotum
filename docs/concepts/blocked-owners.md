@@ -41,13 +41,14 @@ flag, so a hook process that dies or hangs blocks the call too.
 
 ## settings are not editable by the agent
 
-the same hook denies a tool call that names `factotum.settings.json`, or a
-client's `.claude/settings.json` or `.mcp.json` under `~/.factotum`, so the
-agent cannot loosen its own list. change settings yourself in your own
-terminal with `factotum client --edit <client>`. notes and threads stay
-editable. if `git` fails for any reason other than "not a git repository"
-(an unsafe-ownership warning, a missing folder, a broken config), the call is
-denied.
+the same hook denies a tool call that reaches a factotum settings file, or a
+client's claude settings and connector files, by where the path resolves, so the
+agent cannot loosen its own list. the details are in
+[the outward guard](outward-guard.md#settings-files-are-checked-by-path).
+change settings yourself in your own terminal with `factotum client --edit <client>`.
+notes and threads stay editable. if `git` fails for any reason other than "not a
+git repository" (an unsafe-ownership warning, a missing folder, a broken config),
+the call is denied.
 
 ## what it does not protect
 

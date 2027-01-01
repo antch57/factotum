@@ -55,6 +55,18 @@ for a big change:
    means their edit tools are blocked, so neither changes code. a critical or
    important finding goes to a build member as a fix, and the group that raised
    it checks the fix. nothing on the branch is pushed before both are clear.
+   once both are clear, the lead records a review marker at the commit it
+   reviewed, with the base the change merges into:
+
+   ```sh
+   git config branch.<branch>.fct-reviewed "$(git rev-parse HEAD) beta"
+   ```
+
+   the push gate refuses the lead's `git push` until that marker is on the
+   branch, and the marker must name a commit that is on the branch. see
+   [the push gate](outward-guard.md#the-push-gate). a fix pushed after the
+   pull request opens keeps the marker it already has. a new review needs a new
+   marker at the new commit. sub-agents cannot write the marker.
    after the pull request opens, later pushes of fixes that address review or ci
    findings and stay within the reviewed files and behavior do not run the
    reviews again; anything beyond that runs them again on the new changes first.
