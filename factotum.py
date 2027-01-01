@@ -1647,6 +1647,22 @@ def code_names_file(command, calls):
     return any(INTERPRETER_WORD.search(m.group(1)) and names_settings_file(m.group(5)) for m in HEREDOC.finditer(command))
 
 
+def script_run_names_file(calls):
+    """Does the command name a settings file outside exempt prose and also run a script file (interpreter FILE, source, ./x)?"""
+    named = runs = False
+    for words in calls:
+        skip, only_path = exempt_options(words)
+        named = named or any(names_settings_file(w) for i, w in enumerate(words) if i not in skip | only_path)
+        program = program_words(words)
+        head = program[0] if program else ""
+        first = next((w for w in words if w not in SHELL_WORDS and not re.match(r"^\w+=", w)), "")
+        if head in ("source", ".") or first.startswith(("./", "../")):
+            runs = True
+        elif INTERPRETER.match(head) and head != "eval" and not any(CODE_FLAG.match(a) for a in program[1:]):
+            runs = runs or any(not a.startswith("-") for a in program[1:])
+    return named and runs
+
+
 def substitute(word, env):
     """The word with known shell variables replaced by their values."""
     return re.sub(r"\$(?:\{(\w+)\}|(\w+))", lambda m: env.get(m.group(1) or m.group(2), m.group(0)), word)
@@ -1663,11 +1679,8 @@ def word_protected(part, cwd):
     return protected_path(part, cwd)
 
 
-def shell_touches_protected(command, cwd):
-    """Walk the shell words tracking cd and variables: does any word reach a protected file or the Factotum home?"""
-    calls = shell_calls(command)
-    if code_names_file(command, calls):
-        return True
+def tracked_calls(calls, cwd):
+    """Yield (words, program, cwds, here) per call, with known variables substituted and cd and pushd followed."""
     env, cwds, here = {}, [cwd], cwd
     for words in calls:
         words = [substitute(w, env) for w in words]
@@ -1682,6 +1695,42 @@ def shell_touches_protected(command, cwd):
             found = re.match(r"^(\w+)=(.*)$", word)
             if found and (head == "export" or not program):
                 env[found.group(1)] = found.group(2)
+        yield words, program, cwds, here
+
+
+WALKERS = {"grep": r"^(-[a-zA-Z]*[rR]|--(dereference-)?recursive|--directories=recurse)", "rg": None, "find": None,
+           "du": None, "ls": r"^(-[a-zA-Z]*R|--recursive)", "xargs": None, "cat": None, "head": None, "tail": None}
+WHOLE_TREE_ONLY = ("cat", "head", "tail")
+
+
+def walker_reaches_tree(words, cwds, here):
+    """Does a directory-walking call (grep -r, rg, find, du, ls -R, xargs) start in the Factotum home or clients?"""
+    for i, word in enumerate(words):
+        head, rest = word.rsplit("/", 1)[-1], words[i + 1:]
+        if head not in WALKERS or head in WHOLE_TREE_ONLY or any(
+                w not in SHELL_WORDS and not re.match(r"^\w+=", w) and w.rsplit("/", 1)[-1] not in WRAPPERS
+                and not w.startswith("-") for w in words[:i]):
+            continue
+        if WALKERS[head] and not any(re.match(WALKERS[head], a) for a in rest):
+            continue
+        args = [a for a in rest if not a.startswith("-")]
+        paths = args[1:] if head in ("grep", "rg") and not any(a in ("-e", "-f") for a in rest) else args
+        if any(in_factotum_tree(expand_path(a, c)) for a in args for c in cwds):
+            return True
+        if not paths and head != "xargs" and in_factotum_tree(expand_path(".", here)):
+            return True
+    return False
+
+
+def shell_touches_protected(command, cwd):
+    """Walk the shell words tracking cd and variables: does any word reach a protected file or the Factotum home?"""
+    calls = shell_calls(command)
+    if code_names_file(command, calls) or script_run_names_file(calls):
+        return True
+    for words, program, cwds, here in tracked_calls(calls, cwd):
+        head = program[0] if program else ""
+        if walker_reaches_tree(words, cwds, here):
+            return True
         if head in ("ln", "mount", "tar") or (head in ("cp", "rsync") and any(RECURSIVE.match(a) for a in program[1:])):
             if any(not arg.startswith("-") and touches_home(arg, c) for arg in program[1:] for c in cwds):
                 return True
@@ -1693,7 +1742,12 @@ def shell_touches_protected(command, cwd):
                 if not part:
                     continue
                 if index in only_path:
-                    if not any(mark in part for mark in "$*?[`") and any(protected_path(part, c) for c in cwds):
+                    if any(mark in part for mark in "$`"):
+                        continue
+                    if any(mark in part for mark in "*?["):
+                        if any(glob_protected(part, c) for c in cwds):
+                            return True
+                    elif any(protected_path(part, c) for c in cwds):
                         return True
                 elif any(word_protected(part, c) for c in cwds):
                     return True
@@ -1704,8 +1758,9 @@ def search_tool_reaches_tree(name, tool_input, cwd):
     """Does a Grep or Glob call search the Factotum home or the clients folder?"""
     base = str(expand_path(tool_input["path"] if isinstance(tool_input.get("path"), str) else ".", cwd))
     pattern = tool_input.get("pattern")
-    return in_factotum_tree(Path(base)) or (name == "Glob" and isinstance(pattern, str)
-                                            and in_factotum_tree(glob_prefix(pattern, base)))
+    home = expand_path(home_dir(), "/")
+    spots = [Path(base)] + ([glob_prefix(pattern, base)] if name == "Glob" and isinstance(pattern, str) else [])
+    return any(in_factotum_tree(spot) or inside(home, spot) for spot in spots)
 
 
 def touches_protected(name, tool_input, cwd):
@@ -2137,17 +2192,28 @@ def push_gate(command, cwd):
     return None
 
 
+def git_config_word(word, cwd):
+    """Does a shell word, with globs expanded, name a git config file?"""
+    for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1]}:
+        if any(mark in part for mark in GLOB_CHARS):
+            pattern = os.path.join(cwd, expand_home(part))
+            if any(git_config_path(m, "/") for m in glob.glob(case_pattern(pattern)) + glob.glob(pattern)):
+                return True
+        elif part and git_config_path(part, cwd):
+            return True
+    return False
+
+
 def marker_write(command, cwd):
     """Does this shell text run git config on a review marker key, edit git config, or pull in an include?"""
-    for words in shell_calls(command):
-        words = program_words(words)
-        if words[:1] == ["git"] and "config" in plain_words(words[1:])[:1]:
-            for word in (w.casefold() for w in words[1:]):
-                if (word.endswith(".fct-reviewed") or word.startswith("include") or word in ("-e", "--edit", "-f", "--file")
-                        or word.startswith(("--file=", "--edit="))):
+    for words, program, cwds, _ in tracked_calls(shell_calls(command), cwd):
+        if program[:1] == ["git"] and "config" in plain_words(program[1:])[:1]:
+            for word in (w.casefold() for w in program[1:]):
+                if (word.endswith(".fct-reviewed") or word.startswith("include")
+                        or word in ("-e", "--edit", "-f", "--file", "--worktree") or word.startswith(("--file=", "--edit="))):
                     return True
-            if any(git_config_path(w, cwd) for w in words[2:] if not w.startswith("-")):
-                return True
+        if any(git_config_word(w, c) for w in words for c in cwds):
+            return True
     return False
 
 
@@ -2193,8 +2259,9 @@ def run_guard(client):
                           "change: <change or -> / task: <text>' (or 'task <n>: <text>')")
         command = tool_input.get("command") if isinstance(tool_input.get("command"), str) else ""
         cwd = str(payload.get("cwd") or os.getcwd())
+        tool = str(payload.get("tool_name"))
         if not reason and payload.get("agent_id") and (
-                marker_write(command, cwd) or marker_forgery(command) or touches_git_config(str(payload.get("tool_name")), tool_input, cwd)):
+                marker_write(command, cwd) or marker_forgery(command) or touches_git_config(tool, tool_input, cwd)):
             reason = "only the lead records the review marker (a .fct-reviewed git config key) or edits git config"
         if reason:
             reason += ". Do not retry or work around it."

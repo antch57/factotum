@@ -1043,6 +1043,43 @@ class GuardHardeningTests(CoreTestCase):
             self.assertTrue(self.denied(tool, tool_input), tool_input)
         self.assertFalse(self.denied("Grep", {"pattern": "x", "path": str(self.home / "repo")}))
 
+    def test_glob_file_options_and_scripts_that_name_a_protected_file_are_denied(self):
+        self.write_client("acme", {})
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        body = 'echo "open(\'~/.factotum/%s\')" > /tmp/a.py' % name
+        for command in ("git commit -F ~/.factotum/clients/acme/.claude/s*", "gh pr create --body-file ~/.factotum/f*",
+                        body + " && python3 /tmp/a.py", body + "; bash /tmp/a.py", body + "; source /tmp/a.py",
+                        body + "; . /tmp/a.py", body + "; chmod +x /tmp/a.py && ./a.py"):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+        for command in ("git commit -F /tmp/msg*", "git commit -m 'names %s'" % name,
+                        "python3 run_tests.py && git commit -m \"names %s\"" % name,
+                        "gh pr comment 1 --body 'see %s' && python3 x.py" % name, "echo 'see %s' > notes.md" % name):
+            self.assertFalse(self.denied("Bash", {"command": command}), command)
+
+    def test_sub_agents_cannot_reach_git_config_through_cd_variables_or_globs(self):
+        key = "fct-" + "rev"
+        (self.home / ".git").mkdir()
+        (self.home / ".git" / "config").write_text("")
+        for command in ("cd .git; echo x > config", "g=.git; echo x > $g/config", "echo x > .git/con*",
+                        "echo x > .git/con\"\"fig", "k=.%s; git config ${k}iewed abc" % key, "git config --worktree k v",
+                        "cd .git && tee config"):
+            self.assertTrue(self.denied("Bash", {"command": command}, sub=True), command)
+        for command in ("cd .git; ls", "d=src; echo x > $d/config.md", "git config --get user.name"):
+            self.assertFalse(self.denied("Bash", {"command": command}, sub=True), command)
+
+    def test_directory_walkers_and_wide_searches_are_denied_in_the_factotum_tree(self):
+        self.write_client("acme", {})
+        for command in ("grep -r x ~/.factotum", "rg x ~/.factotum/clients", "find ~/.factotum/clients -type f",
+                        "cd ~/.factotum/clients/acme && grep -rn x .", "cd ~/.factotum && find", "du -a ~/.factotum",
+                        "cd ~/.factotum/clients && rg token", "find ~/.factotum | xargs cat", "ls -R ~/.factotum"):
+            self.assertTrue(self.denied("Bash", {"command": command}), command)
+        for command in ("grep -r x src", "ls ~/.factotum", "find . -name '*.py'", "cat ~/.factotum/clients/acme/notes.md"):
+            self.assertFalse(self.denied("Bash", {"command": command}), command)
+        for tool, tool_input in (("Grep", {"pattern": "x", "path": "/"}), ("Grep", {"pattern": "x", "path": "~"}),
+                                 ("Glob", {"pattern": "*.json", "path": str(self.home.parent)}),
+                                 ("Glob", {"pattern": "/*/**/*.json"})):
+            self.assertTrue(self.denied(tool, tool_input), tool_input)
+
     def test_sub_agents_cannot_forge_the_review_marker_through_wrappers(self):
         key = "fct-" + "reviewed"
         for command in ("git config branch.x.%s abc" % key, "bash -c 'git  config branch.x.y z'", "cat .git/config",
