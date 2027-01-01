@@ -193,7 +193,7 @@ def main() -> int:
     parser.add_argument("--formula", type=Path)
     parser.add_argument("--version")
     parser.add_argument("--sha256")
-    parser.add_argument("--repository", help="<owner>/<repo> of the release")
+    parser.add_argument("--repository", help="GitHub repository of the release, such as antch57/factotum")
     parser.add_argument("--verify", action="store_true", help="check the formula equals the update of --base")
     parser.add_argument("--base", type=Path, help="with --verify: the formula as it is on the tap's main branch")
     parser.add_argument("--versioned", action="store_true",

@@ -181,7 +181,7 @@ jobs:
           echo "sha256=$computed" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository_owner }}/homebrew-tap
+          repository: antch57/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: homebrew-tap
       - name: Move the formulas into Formula/
@@ -237,7 +237,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.checksum.outputs.version }}
-          TAP: ${{ github.repository_owner }}/homebrew-tap
+          TAP: antch57/homebrew-tap
           TARGETS: ${{ steps.targets.outputs.list }}
           VERSIONED: ${{ steps.versioned.outputs.list }}
         working-directory: homebrew-tap
@@ -293,7 +293,7 @@ jobs:
         if: (steps.targets.outputs.list != '' || steps.versioned.outputs.list != '') && steps.pr.outputs.skipped != 'true'
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          TAP: ${{ github.repository_owner }}/homebrew-tap
+          TAP: antch57/homebrew-tap
           VERSION: ${{ steps.checksum.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
           TARGETS: ${{ steps.targets.outputs.list }}
@@ -384,7 +384,7 @@ jobs:
         if: steps.targets.outputs.list != ''
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          TAP: ${{ github.repository_owner }}/homebrew-tap
+          TAP: antch57/homebrew-tap
           VERSION: ${{ steps.checksum.outputs.version }}
           TARGETS: ${{ steps.targets.outputs.list }}
           MERGED: ${{ steps.merge.outputs.number }}

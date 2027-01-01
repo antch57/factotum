@@ -33,14 +33,14 @@ CONFIG_SPEC = importlib.util.spec_from_file_location("release_config", ROOT / "s
 release_config = importlib.util.module_from_spec(CONFIG_SPEC)
 CONFIG_SPEC.loader.exec_module(release_config)
 FORMULA = """class Factotum < Formula
-  homepage "https://github.com/OWNER/REPO"
-  url "https://github.com/OWNER/REPO/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
+  homepage "https://github.com/old/factotum"
+  url "https://github.com/old/factotum/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 end
 """
 VERSIONED_BASE = """class Factotum < Formula
-  homepage "https://github.com/OWNER/REPO"
-  url "https://github.com/OWNER/REPO/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
+  homepage "https://github.com/old/factotum"
+  url "https://github.com/old/factotum/releases/download/v0.0.0/factotum-0.0.0.tar.gz"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   conflicts_with "factotum-beta", because: "both install factotum"
   conflicts_with "other", because: "also"
@@ -213,11 +213,6 @@ class PackageTest(unittest.TestCase):
             self.assertNotIn("notifier", script)
         self.assertIn("clients/\n", (ROOT / ".gitignore").read_text())
 
-    def test_a_real_owner_name_is_not_hard_coded(self):
-        for name in (".claude-plugin/marketplace.json", ".github/workflows/release.yml",
-                     "scripts/update_homebrew_formula.py"):
-            self.assertNotIn("antch57", (ROOT / name).read_text(), name)
-
     def test_the_tap_owns_every_formula(self):
         self.assertEqual(sorted(ROOT.glob("*.rb")), [])
 
@@ -384,7 +379,7 @@ class PackageTest(unittest.TestCase):
         )
         self.assertIn("https://github.com/acme/factotum/releases/download/v1.2.3/factotum-1.2.3.tar.gz", updated)
         self.assertIn('homepage "https://github.com/acme/factotum"', updated)
-        self.assertNotIn("OWNER", updated)
+        self.assertNotIn("old/factotum", updated)
         self.assertIn(f'sha256 "{"a" * 64}"', updated)
 
     def test_formula_targets_route_by_channel(self):
@@ -575,7 +570,8 @@ class PackageTest(unittest.TestCase):
         self.assertIn("delay=$((delay * 2))", workflow)
         self.assertIn("HOMEBREW_TAP_TOKEN", workflow)
         self.assertIn('--repository "$GITHUB_REPOSITORY"', workflow)
-        self.assertIn("${{ github.repository_owner }}/homebrew-tap", workflow)
+        self.assertIn("antch57/homebrew-tap", workflow)
+        self.assertNotIn("github.repository_owner", workflow)
         self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", workflow)
         self.assertEqual(workflow.count("    permissions:\n"), 3)
         self.assertIn("Homebrew formula PR already exists", workflow)
@@ -785,7 +781,7 @@ class PackageTest(unittest.TestCase):
         self.assertIn("exit 1", first_step)
         self.assertIn("TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", first_step)
         self.assertLess(steps.index("HOMEBREW_TAP_TOKEN is not set"), steps.index("actions/checkout"))
-        tap_steps = job.split("repository: ${{ github.repository_owner }}/homebrew-tap", 1)[1]
+        tap_steps = job.split("repository: antch57/homebrew-tap", 1)[1]
         # The read-only release listing runs on the workflow token; every tap write uses the tap token.
         versioned, tap_steps = tap_steps.split("- name: Select formulas to update", 1)
         self.assertIn("GH_TOKEN: ${{ github.token }}", versioned)
@@ -1006,7 +1002,6 @@ class PackageTest(unittest.TestCase):
         self.assertIn('git config user.email "41898282+github-actions[bot]@users.noreply.github.com"',
                       workflow)
         self.assertIn("run: bash scripts/sync_beta.sh origin", workflow)
-        self.assertNotIn("antch57", workflow)
 
     def _sync_beta(self, setup, open_pr="", reject_beta=False, pr_json=None, auto_merge=False, merge_fails=False,
                     merge_tree_status=None):
