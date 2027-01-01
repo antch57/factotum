@@ -8,7 +8,7 @@ How every Factotum setting is set by a settings-file key (the harness also by th
 
 ### Requirement: Config shows every setting and its source
 
-`factotum.py config <client>` MUST print one row per setting: `harness`, `workspaces`, `workspace`, `model`, `status_line`, `visuals`, one `models.<role>` and `plugins.<entry>` row per entry, `blocked_owners` and `guard_allow`. Each row MUST show the key, the value and its source: the client name, `global`, `built-in` or `--harness`. A list setting MUST name every file that adds to it. A client that does not exist MUST stop the command with exit code 1.
+`factotum.py config <client>` MUST print one row per setting: `workspaces`, `workspace`, `model`, `status_line`, `visuals`, one `models.<role>` and `plugins.<entry>` row per entry, `blocked_owners` and `guard_allow`. Each row MUST show the key, the value and its source: the client name, `global` or `built-in`. A list setting MUST name every file that adds to it. A client that does not exist MUST stop the command with exit code 1.
 
 #### Scenario: Source is shown for a global value
 
@@ -20,7 +20,8 @@ How every Factotum setting is set by a settings-file key (the harness also by th
 
 - **GIVEN** a client `acme` with no settings files
 - **WHEN** `factotum.py config acme` runs
-- **THEN** it prints rows for `harness`, `workspaces`, `workspace`, `model`, `status_line`, `visuals`, `models.design` through `models.research`, `plugins.*`, `blocked_owners` and `guard_allow`, each with source `built-in`.
+- **THEN** it prints rows for `workspaces`, `workspace`, `model`, `status_line`, `visuals`, `models.design` through `models.research`, `plugins.*`, `blocked_owners` and `guard_allow`, each with source `built-in`
+- **AND** the first row is `workspaces`.
 
 #### Scenario: Unknown client
 
@@ -40,9 +41,9 @@ How every Factotum setting is set by a settings-file key (the harness also by th
 - **WHEN** `factotum.py config acme` runs
 - **THEN** its `visuals` row shows `false` with source `acme`.
 
-### Requirement: Ten keys; unknown keys warn once and are ignored
+### Requirement: Nine keys; unknown keys warn once and are ignored
 
-The settings keys MUST be `harness`, `workspaces`, `workspace`, `model`, `models`, `plugins`, `blocked_owners`, `guard_allow`, `status_line` and `visuals`. Any other key in a settings file MUST be ignored with one stderr line `warning: <path>: ignoring unknown key <key>`, printed once per run, and the command MUST go on.
+The settings keys MUST be `workspaces`, `workspace`, `model`, `models`, `plugins`, `blocked_owners`, `guard_allow`, `status_line` and `visuals`. Any other key in a settings file MUST be ignored with one stderr line `warning: <path>: ignoring unknown key <key>`, printed once per run, and the command MUST go on.
 
 #### Scenario: An unknown key warns and is ignored
 
@@ -86,7 +87,7 @@ A setting MUST resolve from the client file, else the global file, else its buil
 
 ### Requirement: Wrong-typed values stop the command with one line
 
-A settings file that is not valid JSON, is not a JSON object, or holds a wrong-typed value MUST stop the command with exit code 1 and one stderr line naming the file and the problem, without a traceback. `models` and `plugins` MUST be objects, `harness`, `workspaces`, `workspace` and `model` strings, `status_line` and `visuals` true or false, `blocked_owners` a string or list of strings, and `guard_allow` entries strings starting `mcp__`.
+A settings file that is not valid JSON, is not a JSON object, or holds a wrong-typed value MUST stop the command with exit code 1 and one stderr line naming the file and the problem, without a traceback. `models` and `plugins` MUST be objects, `workspaces`, `workspace` and `model` strings, `status_line` and `visuals` true or false, `blocked_owners` a string or list of strings, and `guard_allow` entries strings starting `mcp__`.
 
 #### Scenario: Invalid JSON
 
@@ -111,27 +112,6 @@ A settings file that is not valid JSON, is not a JSON object, or holds a wrong-t
 - **GIVEN** client `acme`'s settings file sets `"guard_allow": ["Bash"]`
 - **WHEN** `factotum.py config acme` runs
 - **THEN** it exits 1 and stderr has one line ending `guard_allow must list connector tools, each starting with mcp__`.
-
-### Requirement: --harness is the only flag
-
-`--harness <name>` MUST be the only settings flag, and it MUST win over both files for `harness`. Every other setting MUST be set in a settings file only. `--harness` without a name MUST print `--harness needs a name` and exit 2.
-
-#### Scenario: The flag wins for harness
-
-- **GIVEN** a client `acme`
-- **WHEN** `factotum.py --harness claude config acme` runs
-- **THEN** it exits 0 and the `harness` row shows `claude` with source `--harness`.
-
-#### Scenario: A missing name
-
-- **WHEN** `factotum.py --harness` runs
-- **THEN** it prints `--harness needs a name` to stderr and exits 2.
-
-#### Scenario: Another settings flag is not accepted
-
-- **GIVEN** a client `acme`
-- **WHEN** `factotum.py --model opus config acme` runs
-- **THEN** it exits non-zero and no `model` value of `opus` is shown.
 
 ### Requirement: Workspace keys are read from one file each
 
@@ -162,3 +142,13 @@ Factotum MUST read settings from exactly two JSON files: the global settings fil
 - **GIVEN** a client `acme` with no global or client settings file
 - **WHEN** `factotum.py config acme` runs
 - **THEN** it exits 0 and every row shows source `built-in`.
+
+### Requirement: There are no settings flags
+
+Every setting MUST be set in a settings file only; no command-line flag MUST set or override a setting.
+
+#### Scenario: Another settings flag is not accepted
+
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py --model opus config acme` runs
+- **THEN** it exits non-zero and no `model` value of `opus` is shown.

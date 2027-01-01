@@ -74,42 +74,6 @@ The technical style in every role prompt MUST say to keep any co-author trailer 
 - **THEN** it contains `Keep any co-author trailer the harness adds.`
 - **AND** it does not contain `Co-authored-by: Copilot`.
 
-### Requirement: The harness setting accepts only claude
-
-The `harness` setting and its `--harness` flag MUST stay in `--help`, `config` and the settings docs, with default `claude`. `claude` MUST be the only accepted value. Any other value MUST stop the command with `invalid harness <value> from <source>: expected claude` when the setting is resolved (`config` and the head launch), where the source is `--harness`, `global` or the client name. There MUST be no `harness` command.
-
-#### Scenario: The default is claude
-
-- **GIVEN** a client `acme` and no file or flag that sets `harness`
-- **WHEN** `factotum.py config acme` runs
-- **THEN** it exits 0 and the `harness` row shows `claude` with source `built-in`.
-
-#### Scenario: claude is accepted from a flag
-
-- **GIVEN** a client `acme`
-- **WHEN** `factotum.py --harness claude config acme` runs
-- **THEN** it exits 0 and the `harness` row shows `claude` with source `--harness`.
-
-#### Scenario: Another harness from a flag is refused
-
-- **GIVEN** a client `acme`
-- **WHEN** `factotum.py --harness copilot config acme` runs
-- **THEN** it exits 1
-- **AND** stderr has the line `invalid harness copilot from --harness: expected claude` and no `Traceback`.
-
-#### Scenario: Another harness from a settings file is refused
-
-- **GIVEN** client `acme`'s settings file sets `"harness": "copilot"`
-- **WHEN** `factotum.py config acme` runs
-- **THEN** it exits 1
-- **AND** stderr has the line `invalid harness copilot from acme: expected claude`.
-
-#### Scenario: There is no harness command
-
-- **GIVEN** a client `acme`
-- **WHEN** `factotum.py harness acme` runs
-- **THEN** it prints the usage line to stderr and exits 2.
-
 ### Requirement: The version lives in a root VERSION file
 
 The package version MUST live in a root `VERSION` file: one line, `MAJOR.MINOR.PATCH`, then a newline. A Homebrew install (which copies `Dir["*"]`) and a checkout both carry it. `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` MUST carry the same version.
@@ -147,3 +111,25 @@ The package version MUST live in a root `VERSION` file: one line, `MAJOR.MINOR.P
 
 - **WHEN** `scripts/package.py` builds the release archives
 - **THEN** both the tarball and the zip contain `factotum-<version>/VERSION`.
+
+### Requirement: Claude Code is the only harness
+
+Factotum MUST always launch Claude Code and MUST offer no way to pick another harness: no `--harness` flag, no `harness` setting, no `harness` row in `config`, and no `harness` command. Neither `--help` nor the usage line MUST mention `--harness`.
+
+#### Scenario: Help does not mention a harness flag
+
+- **WHEN** `factotum.py --help` runs
+- **THEN** it exits 0 and stdout does not contain `--harness`.
+
+#### Scenario: Config shows no harness row
+
+- **GIVEN** a client `acme` with no settings files
+- **WHEN** `factotum.py config acme` runs
+- **THEN** it exits 0 and stdout has no row whose key is `harness`.
+
+#### Scenario: There is no harness command
+
+- **GIVEN** a client `acme`
+- **WHEN** `factotum.py harness acme` runs
+- **THEN** it prints the usage line to stderr and exits 2
+- **AND** the usage line does not contain `--harness`.
