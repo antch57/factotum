@@ -523,14 +523,16 @@ class AgentsJsonTests(CoreTestCase):
             with self.subTest(role=role):
                 self.assertEqual(model, module.DEFAULT_MODELS[role], f"{page} model for {role}")
 
-    def test_sub_agents_get_the_personality_as_written(self):
+    def test_sub_agents_get_no_personality(self):
         folder = self.home / ".factotum" / "clients" / "acme"
         folder.mkdir(parents=True)
         (folder / "personality.md").write_text("CLIENT-P")
+        (self.home / ".factotum" / "personality.md").write_text("GLOBAL-P")
         for role, agent in self.agents().items():
             with self.subTest(role=role):
-                self.assertIn("CLIENT-P", agent["prompt"])
-                self.assertNotIn("## Sub-agent names", agent["prompt"])
+                self.assertNotIn("CLIENT-P", agent["prompt"])
+                self.assertNotIn("GLOBAL-P", agent["prompt"])
+                self.assertIn("Keep any co-author trailer the harness adds.", agent["prompt"])
 
     def test_prompts_carry_the_trailer_line_and_no_unfilled_placeholder(self):
         spec = importlib.util.spec_from_file_location("factotum_prompts", SCRIPT)
