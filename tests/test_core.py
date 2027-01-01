@@ -1335,7 +1335,6 @@ class LaunchTests(CoreTestCase):
                               capture_output=True, text=True, env=env)
 
     GLOBAL_LINE = {"type": "command", "command": "echo global"}
-    NOTE = "note: keeping your Claude Code status line; factotum: acme is not shown\n"
 
     def test_status_line_names_the_client(self):
         self.make_client("acme")
@@ -1489,18 +1488,31 @@ class LaunchTests(CoreTestCase):
         env = {"PATH": "/usr/bin:/bin", "HOME": str(self.home)}
         self.assertEqual(self.run_status(data, env=env).stdout, "factotum: acme\nno connectors\n")
 
-    def test_user_status_line_is_not_overridden(self):
-        self.make_client("acme")
-        data, _, _ = self.launch_settings(user={"statusLine": self.GLOBAL_LINE})
-        self.assertNotIn("statusLine", data)
-
-    def test_empty_user_status_line_does_not_step_aside(self):
-        for value in (None, "echo global", 3, ["x"], True):
-            with self.subTest(value=value):
+    def test_factotum_status_line_wins_over_user_and_workspace(self):
+        line = lambda text: {"statusLine": {"type": "command", "command": "echo " + text}}
+        work = self.home / "factotum" / "acme" / ".claude"
+        for label, user, project, local in (("user", line("global"), None, None),
+                                            ("project", None, line("project"), None),
+                                            ("local", None, None, line("local"))):
+            with self.subTest(label):
+                self.home_reset()
                 self.make_client("acme")
-                data, err, _ = self.launch_settings(user={"statusLine": value})
+                shutil.rmtree(work, ignore_errors=True)
+                work.mkdir(parents=True)
+                files = {self.home / ".claude" / "settings.json": user, work / "settings.json": project,
+                         work / "settings.local.json": local or {"theme": "light"}}
+                (self.home / ".claude").mkdir(exist_ok=True)
+                texts = {path: json.dumps(value) for path, value in files.items() if value is not None}
+                for path, text in texts.items():
+                    path.write_text(text)
+                data, err, _ = self.launch_settings()
                 self.assertEqual(self.run_status(data).stdout, "factotum: acme\nno connectors\n")
                 self.assertEqual(err, "")
+                self.assertEqual({path: path.read_text() for path in texts}, texts)
+                self.assertEqual(sorted(p.name for p in work.iterdir()),
+                                 sorted(p.name for p in texts if p.parent == work))
+                self.assertEqual(sorted(p.name for p in (self.home / ".claude").iterdir()),
+                                 sorted(p.name for p in texts if p.parent != work))
 
     def test_empty_client_status_line_does_not_hide_ours(self):
         for value in (None, "echo mine", 3, ["x"], True):
@@ -1508,16 +1520,6 @@ class LaunchTests(CoreTestCase):
                 self.make_client("acme")
                 data, _, _ = self.launch_settings(claude={"statusLine": value})
                 self.assertEqual(self.run_status(data).stdout, "factotum: acme\nno connectors\n")
-
-    def test_stepping_aside_prints_one_note(self):
-        self.make_client("acme")
-        self.launch_settings(user={"statusLine": self.GLOBAL_LINE})
-        module = self.load()
-        err = io.StringIO()
-        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), contextlib.redirect_stderr(err):
-            module.write_launch_settings("acme")
-            module.write_launch_settings("acme")
-        self.assertEqual(err.getvalue(), self.NOTE)
 
     def test_status_line_off_in_client_file_adds_nothing(self):
         self.make_client("acme", {"status_line": False})
