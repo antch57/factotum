@@ -1366,6 +1366,23 @@ class LaunchTests(CoreTestCase):
             agents = json.loads(module.agents_json("acme"))
         self.assertEqual(agents["review"]["model"], "sonnet")
 
+    def test_role_header_scopes_skills_and_mcp_servers(self):
+        roles = self.home / ".factotum" / "clients" / "acme" / "roles"
+        roles.mkdir(parents=True)
+        (roles / "scoped.md").write_text(
+            "---\nname: scoped\ndescription: X\nskills: superpowers:brainstorming, other\n"
+            "mcpServers: github, linear\n---\nBODY\n")
+        (roles / "plain.md").write_text("---\nname: plain\ndescription: X\n---\nBODY\n")
+        module = self.load()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}):
+            agents = json.loads(module.agents_json("acme"))
+        self.assertEqual(agents["scoped"]["skills"], ["superpowers:brainstorming", "other"])
+        self.assertEqual(agents["scoped"]["mcpServers"], ["github", "linear"])
+        for role, agent in agents.items():
+            if role != "scoped":
+                self.assertNotIn("skills", agent)
+                self.assertNotIn("mcpServers", agent)
+
     def test_old_claude_code_is_refused(self):
         self.make_client("acme")
         result = self.run_launcher("acme", path_dir=self.stub("2.1.200 (Claude Code)"))

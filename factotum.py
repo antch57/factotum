@@ -359,7 +359,7 @@ def agents_json(client):
         model = models.get(role) or meta.get("model") or DEFAULT_MODELS.get(role)
         if model:
             agent["model"] = model
-        for key in ("tools", "disallowedTools"):
+        for key in ("tools", "disallowedTools", "skills", "mcpServers"):
             if meta.get(key):
                 agent[key] = [t.strip() for t in meta[key].split(",") if t.strip()]
         agents[role] = agent
