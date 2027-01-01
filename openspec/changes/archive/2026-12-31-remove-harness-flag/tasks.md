@@ -1,0 +1,19 @@
+# Tasks
+
+Branch: `feat/remove-harness-flag` from `beta`, created only after `task-switcher` has merged into `beta` (both edit `factotum.py` `main`, the usage text, `docs/reference/commands.md`, `docs/reference/settings.md` and `docs/supported-harnesses.md`). The pull request targets `beta` and is squash merged. Run the tasks in order in one worktree.
+
+## 1. Remove the flag and the setting
+
+- [x] 1.1 Test first, in `tests/test_core.py`: replace `ClientConfigTests.test_another_harness_from_the_flag_is_refused` with `ClientConfigTests.test_no_harness_choice_is_offered`, one subtest per `claude-harness` scenario: "Help does not mention a harness flag" (`--help` exits 0, no `--harness` in stdout), "Config shows no harness row" (`config acme` has no row keyed `harness`) and "There is no harness command" (`harness acme` exits 2, the usage line has no `--harness`). Drop `{"harness": 5}` from `WrongTypeTests.test_wrong_typed_settings_give_one_line_errors`. A leftover `harness` key is covered by the existing `test_unknown_key_is_ignored_with_a_warning`; add nothing for it. Verify with `python3 -m unittest tests.test_core` that the new test fails for the right reason (today `--help` and the usage line name `--harness`, and `config` prints a `harness` row).
+- [x] 1.2 In `factotum.py`: delete the `--harness` parse at the top of `main` (no replacement, no message); drop `harness` from `KEYS` and `STRING_KEYS`; remove `resolve`'s `harness_flag` parameter and its harness block and row; remove `HARNESSES`; `lead_command(client, fresh=False)` calls `claude_launch`; `launch(client, fresh=False)` calls `check_claude_version()` then `lead_command`; `show_config(client)`; drop `[--harness <name>]` from the `__doc__` usage block and the final usage line in `main`. Verify the 1.1 test passes, `grep -n harness factotum.py` prints nothing, and `make check` passes.
+- [x] 1.3 Commit as `feat(cli): remove the --harness flag and the harness setting` (no `!` unless the user approves one; see design D6). Verify `git status --short` shows no `openspec/` file staged.
+
+## 2. Docs
+
+- [x] 2.1 Remove every mention of the flag and the setting, with no "removed" note or migration text: `docs/reference/commands.md` (the usage line, the `config` example and its source list, the whole `## --harness` section, the exit-code rows for an invalid harness and a missing `--harness` name); `docs/reference/settings.md` (the `harness` key row, `## the ten keys` and "a key outside the ten" become nine (no page links the `#the-ten-keys` anchor), the nearest-value list, the mistakes-table `harness` row, `harness` out of the string-key row, the `config` sources and the example output row); `docs/faq.md` (the "which harnesses work?" answer says factotum launches claude code, the `invalid harness ...` section goes, "[ten keys]" becomes nine); `docs/supported-harnesses.md` (status box says only that factotum launches claude code; keep the page and its nav title); `README.md` only if a line names the setting or flag. Keep the generic word "harness" elsewhere; no `zensical.toml` change. Verify `git grep -n -e "--harness" -e "invalid harness" -e "harness needs" -e '"harness"' -- . ':!openspec' ':!CHANGELOG.md'` prints nothing; run `python3 scripts/lowercase_docs.py`, then verify `python3 scripts/lowercase_docs.py --check` and `make check` pass.
+- [x] 2.2 Commit as `docs(cli): drop the --harness flag and the harness setting`. Verify no `openspec/` file is staged.
+
+## Workflow follow-up
+
+- The lead will run review and security review in parallel once, before the pull request opens.
+- After merge, with every task ticked, archive on its own `chore/archive-remove-harness-flag` branch and pull request, as one `chore(openspec): archive remove-harness-flag` commit (this updates `openspec/specs/claude-harness` and `openspec/specs/settings`).
