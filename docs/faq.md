@@ -103,6 +103,15 @@ that is [the outward guard](concepts/outward-guard.md). sub-agents are refused a
 the lead has to ask you. to let a harmless connector tool through, add it to
 `guard_allow`.
 
+a lead `git push` can also be denied with "has no review marker". the lead must
+record one after both reviews are clear, with
+`git config branch.<branch>.fct-reviewed "$(git rev-parse HEAD) <base>"`. the
+marker must name a commit on the branch. see [the push gate](concepts/outward-guard.md#the-push-gate).
+
+an agent launch can be denied too. a call with an agent `name` is refused (leave
+the name out), and a role brief must start with the `subagent:` header line. see
+[agent calls](concepts/outward-guard.md#agent-calls).
+
 ### every tool call is denied
 
 the hook fails closed. if a settings file cannot be read, `blocked_owners` is
