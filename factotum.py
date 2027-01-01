@@ -19,6 +19,7 @@ Settings live in two files, the only locations:
   ~/.factotum/clients/<client>/factotum.settings.json one client (wins over global)
 """
 import fnmatch
+import glob
 import hashlib
 import json
 import os
@@ -73,6 +74,8 @@ RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto",
 SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z", re.ASCII)
 TAP = "antch57/tap"
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# One rule for project, repo and change folder names in the focus, list and switch (fullmatch: no trailing newline).
+FOCUS_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
         "status_line", "visuals")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
@@ -1190,7 +1193,7 @@ def read_focus(client):
         key = tuple(data[name] for name in ("project", "repo", "change"))
     except Exception:
         return None
-    if not all(isinstance(part, str) and CLIENT_NAME.match(part) for part in key) or key[2] == "archive":
+    if not all(isinstance(part, str) and FOCUS_NAME.fullmatch(part) for part in key) or key[2] == "archive":
         return None
     return key
 
@@ -1201,7 +1204,9 @@ def scan_changes(workspace):
     for folder in Path(workspace).expanduser().glob("projects/*/repos/*/openspec/changes/*"):
         if folder.name == "archive" or folder.is_symlink() or not folder.is_dir():
             continue
-        found.append((folder.parts[-6], folder.parts[-4], folder.name, folder))
+        names = (folder.parts[-6], folder.parts[-4], folder.name)
+        if all(FOCUS_NAME.fullmatch(part) for part in names):
+            found.append((*names, folder))
     return sorted(found)
 
 
@@ -1220,7 +1225,7 @@ def change_line(workspace, found, focus):
                 state = "%d/%d · %s" % (done, total, nxt)
     except OSError:
         pass
-    trees = sorted(Path(workspace).expanduser().glob("projects/%s/worktrees/%s/*/%s" % (project, repo, change)))
+    trees = sorted(Path(workspace).expanduser().glob("projects/%s/worktrees/%s/*/%s" % (glob.escape(project), glob.escape(repo), glob.escape(change))))
     branch = " · %s/%s" % (trees[0].parent.name, change) if trees else ""
     return "%s %s/%s/%s %s%s" % ("*" if focus == (project, repo, change) else " ", project, repo, change, state, branch)
 
@@ -1248,13 +1253,19 @@ def switch_command(client, name):
         return 1
     project, repo, change, _ = matches[0]
     state = home_dir() / "clients" / client / "state"
-    private_dir(state)
     temp = state / ("focus.json.%d.tmp" % os.getpid())
     try:
+        private_dir(state)
         write_private(temp, json.dumps({"project": project, "repo": repo, "change": change}))
         os.replace(temp, state / "focus.json")
+    except OSError as error:
+        print("could not save the focus: %s" % error.strerror, file=sys.stderr)
+        return 1
     finally:
-        temp.unlink(missing_ok=True)
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
     print(change_line(workspace, matches[0], (project, repo, change)))
     return 0
 

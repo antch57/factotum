@@ -1776,6 +1776,10 @@ class ListTests(CoreTestCase):
             ("path tricks in the focus file", dict(changes=["p/r/a-one"], focus={"project": "..", "repo": "r", "change": "a-one"}),
              "  p/r/a-one no tasks yet\n"),
             ("focus file that is not json", dict(changes=["p/r/a-one"], focus="not json"), "  p/r/a-one no tasks yet\n"),
+            ("an underscore repo keeps its focus", dict(changes=["p/my_repo/x"], focus={"project": "p", "repo": "my_repo", "change": "x"}),
+             "* p/my_repo/x no tasks yet\n"),
+            ("names with a space or a control character are not listed",
+             dict(changes=["p/r/a-one", "p/r/a b", "p/r/a\x1bb"]), "  p/r/a-one no tasks yet\n"),
         ]
         for label, spec, expected in cases:
             with self.subTest(label):
@@ -1832,6 +1836,25 @@ class ListTests(CoreTestCase):
                 else:
                     self.assertEqual(json.loads(path.read_text()), focus)
                     self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        with self.subTest("an underscore repo can be switched to"):
+            self.setUp()
+            module, _, _ = self.setup_work(changes=["p/my_repo/x"])
+            self.assertEqual(self.main(module, "switch", "acme", "x"), (0, "* p/my_repo/x no tasks yet\n", "", 0))
+            self.assertEqual(self.main(module, "list", "acme"), (0, "* p/my_repo/x no tasks yet\n", "", 0))
+        with self.subTest("a name with a space is not switchable"):
+            self.setUp()
+            module, _, client = self.setup_work(changes=["p/r/a b"])
+            code, out, err, _ = self.main(module, "switch", "acme", "a b")
+            self.assertEqual((code, out), (1, ""))
+            self.assertFalse((client / "state" / "focus.json").exists())
+        with self.subTest("an unwritable state folder exits 1 without a traceback"):
+            self.setUp()
+            module, _, client = self.setup_work(changes=["p/r/a-one"])
+            (client / "state").write_text("in the way")
+            code, out, err, _ = self.main(module, "switch", "acme", "a-one")
+            self.assertEqual((code, out), (1, ""))
+            self.assertEqual(err.count("\n"), 1)
+            self.assertNotIn("Traceback", err)
         with self.subTest("the list follows the switch"):
             self.setUp()
             module, _, _ = self.setup_work(changes=two, focus={"project": "p", "repo": "r", "change": "b-one"})
