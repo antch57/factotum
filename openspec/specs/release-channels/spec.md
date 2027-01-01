@@ -51,13 +51,13 @@ A release from `beta` MUST NOT commit to any branch and MUST NOT write `CHANGELO
 
 ### Requirement: Release tooling accepts stable and beta versions only
 
-The version written into `VERSION` and both plugin manifests, the package check, and the release tag check MUST accept `MAJOR.MINOR.PATCH` and `MAJOR.MINOR.PATCH-beta.N`, with no leading zeroes in any number, and MUST reject every other form.
+The version written into `VERSION`, the package check, and the release tag check MUST accept `MAJOR.MINOR.PATCH` and `MAJOR.MINOR.PATCH-beta.N`, with no leading zeroes in any number, and MUST reject every other form.
 
-#### Scenario: A beta version is written into all three version files
+#### Scenario: A beta version is written into VERSION
 
-- **GIVEN** a fixture with `VERSION` and both plugin manifests at `0.1.0`
+- **GIVEN** a fixture with `VERSION` at `0.1.0`
 - **WHEN** the release version script sets `0.2.0-beta.1`
-- **THEN** all three files hold `0.2.0-beta.1` and the package version reads back as `0.2.0-beta.1`.
+- **THEN** `VERSION` holds `0.2.0-beta.1` and the package version reads back as `0.2.0-beta.1`.
 
 #### Scenario: A beta tag validates against matching metadata
 
