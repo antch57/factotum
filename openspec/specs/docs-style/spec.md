@@ -21,7 +21,7 @@ and social link names. Every other file SHALL be left byte for byte as it is.
 
 #### Scenario: Only text values change in the site config
 
-- **WHEN** the docs rewrite runs on a `zensical.toml` holding `site_name = "Factotum"`, a nav entry `{ "Getting started" = [...] }` and `repo_url = "https://github.com/OWNER/REPO"`
+- **WHEN** the docs rewrite runs on a `zensical.toml` holding `site_name = "Factotum"`, a nav entry `{ "Getting started" = [...] }` and `repo_url = "https://github.com/antch57/Factotum"`
 - **THEN** the file holds `site_name = "factotum"` and `{ "getting started" = [...] }`, and the `repo_url` line, every key and every other line are unchanged
 
 ### Requirement: Prose is lowercase
@@ -75,8 +75,8 @@ braces, emoji shortcodes, front matter, admonition type markers, and words that 
 
 #### Scenario: Targets, HTML and attributes stay
 
-- **WHEN** a docs page holds `[Docs](https://github.com/OWNER/REPO/Docs)`, `<div class="grid cards" markdown>` and `:material-folder:{ .lg .middle } **A Client**`
-- **THEN** after the rewrite they read `[docs](https://github.com/OWNER/REPO/Docs)`, `<div class="grid cards" markdown>` and `:material-folder:{ .lg .middle } **a client**`
+- **WHEN** a docs page holds `[Docs](https://github.com/antch57/Factotum/Docs)`, `<div class="grid cards" markdown>` and `:material-folder:{ .lg .middle } **A Client**`
+- **THEN** after the rewrite they read `[docs](https://github.com/antch57/Factotum/Docs)`, `<div class="grid cards" markdown>` and `:material-folder:{ .lg .middle } **a client**`
 
 #### Scenario: Front matter and paths stay
 

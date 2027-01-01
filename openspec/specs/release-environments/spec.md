@@ -20,15 +20,15 @@ When a push to `beta` or `main` publishes a new release tag, the Release workflo
 - **THEN** the Release run records one deployment to the `stable` environment
 
 ### Requirement: The deployment links to the release it created
-The deployment's environment URL SHALL be the GitHub Release page of the new tag in the repository that released, built from the run's server URL and repository so no owner name is written in the workflow.
+The deployment's environment URL SHALL be the GitHub Release page of the new tag, built from the run's server URL and repository, which for this repository is `https://github.com/antch57/factotum`.
 
 #### Scenario: The environment URL opens the release page
-- **WHEN** a Release run records a deployment for the tag `v0.2.0-beta.1`
-- **THEN** the deployment's URL is `<server>/<owner>/<repo>/releases/tag/v0.2.0-beta.1`
+- **WHEN** a Release run in `antch57/factotum` records a deployment for the tag `v0.2.0-beta.1`
+- **THEN** the deployment's URL is `https://github.com/antch57/factotum/releases/tag/v0.2.0-beta.1`
 
 #### Scenario: The workflow names no owner
 - **WHEN** `.github/workflows/release.yml` is read
-- **THEN** it contains no hard-coded owner name, and the environment URL uses `github.server_url` and `github.repository`
+- **THEN** the `deployment` job's environment URL uses `github.server_url` and `github.repository`
 
 ### Requirement: Runs that publish nothing record no deployment
 The Release workflow SHALL NOT record a deployment when no new release tag was published by the run, including pushes whose commits do not release and runs started by the `release` event or by `workflow_dispatch`.
@@ -64,8 +64,8 @@ The `beta` environment SHALL accept deployments only from the `beta` branch and 
 - **THEN** neither has a `required_reviewers` or `wait_timer` protection rule
 
 ### Requirement: The release docs describe the environments
-`docs/release.md` SHALL explain the `beta` and `stable` environments, which job records a deployment and when, and give the one-time setup commands with an `<owner>/<repo>` placeholder in place of a real owner.
+`docs/release.md` SHALL explain the `beta` and `stable` environments, which job records a deployment and when, and give the one-time setup commands for `antch57/factotum`, with no owner or repository placeholder.
 
 #### Scenario: Docs cover the environments
 - **WHEN** `docs/release.md` is read
-- **THEN** it has an Environments section that names `beta`, `stable`, the deployment branch policies and the `gh api` setup commands, and it does not name the real owner
+- **THEN** it has an Environments section that names `beta`, `stable`, the deployment branch policies and the `gh api` setup commands on `repos/antch57/factotum/environments/`, and it does not contain `<owner>`
