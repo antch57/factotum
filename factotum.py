@@ -1523,23 +1523,78 @@ def names_settings_file(text):
                                                                   or ".mcp.json" in lowered))
 
 
+FILE_PATH_KEYS = ("file_path", "notebook_path", "path")
+INTERPRETER = re.compile(r"^(eval|node|perl|python[\d.]*|ruby|bash|dash|ksh|sh|zsh)$")
+REDIRECT = re.compile(r"^\d*[<>]+&?")
+
+
+def protected_path(path, cwd):
+    """Is the path, resolved against cwd, a Factotum or client settings or MCP file under the Factotum home?"""
+    path = str(path)
+    for var in ("${HOME}", "$HOME"):
+        path = path.replace(var, str(Path.home()))
+    if path == "~" or path.startswith("~/"):
+        path = str(Path.home()) + path[1:]
+    real = Path(os.path.realpath(os.path.join(cwd, path)))
+    home = Path(os.path.realpath(home_dir()))
+    if real.name == SETTINGS_FILE:
+        return True
+    try:
+        parts = real.relative_to(home).parts
+    except ValueError:
+        return False
+    if len(parts) == 1:
+        return parts[0] == ".mcp.json"
+    return len(parts) >= 3 and parts[0] == "clients" and "/".join(parts[2:]) in (SETTINGS_FILE, ".claude/settings.json", ".mcp.json")
+
+
+def touches_protected(name, tool_input, cwd):
+    """Does the call touch a protected settings path: a file tool path, or a shell word or redirect target?"""
+    if not isinstance(tool_input, dict):
+        return False
+    if name.startswith("mcp__"):
+        return names_settings_file(name + " " + json.dumps(tool_input))
+    if any(isinstance(tool_input.get(key), str) and protected_path(tool_input[key], cwd) for key in FILE_PATH_KEYS):
+        return True
+    command = tool_input.get("command")
+    if name != "Bash" or not isinstance(command, str):
+        return False
+    for words in shell_calls(command):
+        program = program_words(words)
+        if program and INTERPRETER.match(program[0]) and (program[0] == "eval" or any(
+                re.match(r"^-[a-zA-Z]*[ceEp]$", arg) for arg in program[1:])):
+            if names_settings_file(" ".join(words)):
+                return True
+            continue
+        for word in words:
+            for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1]}:
+                if not part:
+                    continue
+                if any(mark in part.replace("${HOME}", "").replace("$HOME", "") for mark in "$*?[`"):
+                    if names_settings_file(part):
+                        return True
+                elif protected_path(part, cwd):
+                    return True
+    return False
+
+
 def owner_deny(payload, owners):
     """Return a deny reason when the tool call reaches a blocked owner, else None."""
     if not isinstance(payload, dict):
         raise ValueError("hook payload is not a JSON object")
     name = str(payload.get("tool_name", ""))
     text = name + " " + json.dumps(payload.get("tool_input", {}))
-    if names_settings_file(text):
-        return "the tool call names a Factotum settings file. " + PROTECTED
+    cwd = payload.get("cwd") or os.getcwd()
+    if not isinstance(cwd, str):
+        raise ValueError("cwd is not a string")
+    if touches_protected(name, payload.get("tool_input", {}), cwd):
+        return "the tool call touches a Factotum settings file. " + PROTECTED
     if not owners:
         return None
     owner = owner_match(text, owners)
     if owner:
         return "the tool call names the blocked owner %s" % owner
     if name == "Bash":
-        cwd = payload.get("cwd") or os.getcwd()
-        if not isinstance(cwd, str):
-            raise ValueError("cwd is not a string")
         owner = owner_match(remote_urls(cwd), owners)
         if owner:
             return "the git remote of %s names the blocked owner %s" % (cwd, owner)

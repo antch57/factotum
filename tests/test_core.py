@@ -962,6 +962,17 @@ class GuardHardeningTests(CoreTestCase):
         for text in ("cat ~/.factotum/clients/acme/notes.md", "cat ~/.claude/settings.json"):
             result = self.guard({"tool_name": "Bash", "tool_input": {"command": text}})
             self.assertEqual(result.stdout, "", text)
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        folder = self.home / ".factotum"
+        result = self.guard({"tool_name": "Read", "tool_input": {"file_path": str(folder / name)}, "cwd": str(self.home)})
+        self.assertIn("factotum client --edit", result.stdout)
+        client_settings = "~/.factotum/clients/acme/.claude/" + "settings.json"
+        for tool, tool_input in (
+                ("Bash", {"command": "git commit -m 'mention %s'" % name}),
+                ("Write", {"file_path": str(self.home / "notes.md"), "content": "see " + name}),
+                ("Bash", {"command": 'git config branch.x.y v && echo "not %s"' % client_settings})):
+            result = self.guard({"tool_name": tool, "tool_input": tool_input, "cwd": str(self.home)})
+            self.assertEqual(result.stdout, "", tool_input)
 
 
 class OutwardGuardTests(CoreTestCase):
