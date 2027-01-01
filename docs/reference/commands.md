@@ -308,8 +308,9 @@ from the client's cached connector check (a `no connectors` row for a known
 client with none; one row alone for a client it does not know), adds a plan row
 for the active change when there is one (the change in focus, see `switch`, while its
 folder exists; otherwise the newest `tasks.md` in the client's workspace), and starts
-a background check when the cache is stale. it prints the themed look unless `visuals` is
-`false` or `NO_COLOR` is set to a non-empty value; then it prints the plain rows. the background check runs `factotum connector-state <client>`,
+a background check when the cache is stale. it prints the themed look unless
+`visuals` is `false` or `NO_COLOR` is set to a non-empty value; then it prints
+the plain rows. the background check runs `factotum connector-state <client>`,
 which writes `state/connectors.json`. you do not run either by hand. see
 [harnesses](../supported-harnesses.md#the-status-line).
 

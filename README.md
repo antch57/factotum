@@ -69,7 +69,7 @@ factotum                  # list clients
 factotum <client>         # start the lead, continuing the last chat
 factotum <client> fresh   # start with a brand-new chat
 factotum config <client>  # every setting, its value and where it came from
-factotum list <client>   # list the changes in flight, * on the one in focus
+factotum list <client>    # list the changes in flight, * on the one in focus
 factotum switch <client> <change>  # move the focus to one change in flight
 factotum setup            # check the relied-on plugins and openspec; installs missing plugins after you say yes
 fct <client>              # the same command, shorter
