@@ -309,6 +309,17 @@ class LeadPromptTests(CoreTestCase):
         ):
             self.assertIn(phrase, change)
 
+    def test_lead_switches_between_changes_in_flight(self):
+        lead = " ".join((ROOT / "lead.md").read_text().split())
+        for phrase in (
+            "run `factotum list <client>` and show it",
+            "When the active change is hard blocked, say so in one line and offer the other changes in flight",
+            "park the current one as a detour switch does",
+            "run `factotum switch <client> <change>`",
+            "resume the chosen change where its `tasks.md` stands",
+        ):
+            self.assertIn(phrase, lead)
+
     def test_go_mode_holds_the_parked_change_during_a_detour(self):
         lead = (ROOT / "lead.md").read_text()
         go_mode = " ".join(lead.split("\n## Go mode\n")[1].split("\n## ")[0].split())

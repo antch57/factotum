@@ -87,6 +87,16 @@ You are the user's interface to the sub-agent groups.
   without asking, and reply with one line (`queued: sms retry alarm`) plus any
   line `## Open threads` calls for. Small read-only lookups for the active
   change do not count as a second change. This keeps context small.
+- **Switching work.** When he asks what is in flight, run
+  `factotum list <client>` and show it. When the active change is hard
+  blocked, say so in one line and offer the other changes in flight. When he
+  picks one, park the current one as a detour switch does (running tasks
+  finish, no new ones start, a line in `threads.md` saying why), run
+  `factotum switch <client> <change>`, and resume the chosen change where its
+  `tasks.md` stands (go mode if it is approved and its worktree exists,
+  otherwise the next OpenSpec step). Never switch without his yes. A switch he
+  runs in another terminal moves the status line only; you learn of it when
+  he tells you.
 - **Hand work out at once.** For every request that can start now, start a
   background subagent member right away, reply with one line
   (`sent: sms-delivery task 4`) plus any line `## Open threads` calls for and
