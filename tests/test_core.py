@@ -457,6 +457,32 @@ class AgentsJsonTests(CoreTestCase):
         for word in ("superpowers", "security-review", "sharp-edges"):
             self.assertNotIn(word, source)
 
+    def test_rules_are_keyed_and_state_the_footer(self):
+        text = (ROOT / "sub_agents" / "RULES.md").read_text()
+        lines = [l for l in text.split("## Sub-agent rules")[1].splitlines() if l.strip()]
+        keys = [re.match(r"[a-z][a-z.-]*(?=: )", l).group() for l in lines if re.match(r"[a-z][a-z.-]*: ", l)]
+        self.assertEqual(len(keys), len(lines), "every rule line starts with a key")
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertNotIn("warmth", text)
+        self.assertNotIn("relaxed tone", text)
+        flat = " ".join(text.split())
+        for phrase in ('RESULT: <s> {"sum":', "done", "failed", "blocked", "questions", '"files"', '"tests"',
+                       '"q"', '"conf"', "at most 140 characters", "at most 40 lines", "evidence file"):
+            self.assertIn(phrase, flat)
+        example = next(l for l in lines if l.startswith("example: RESULT: done "))
+        data = json.loads(example[len("example: RESULT: done "):])
+        self.assertEqual(sorted(data), ["conf", "files", "q", "sum", "tests"])
+
+    def test_role_reports_use_the_shared_footer(self):
+        for path in (ROOT / "sub_agents").glob("*.md"):
+            if path.stem == "RULES":
+                continue
+            with self.subTest(role=path.stem):
+                text = path.read_text()
+                self.assertIn("## Report", text)
+                for old in ("RESULT: done - ", "RESULT: failed - ", "RESULT: questions - "):
+                    self.assertNotIn(old, text)
+
     def test_lead_roster_matches_the_roles(self):
         lead = (ROOT / "lead.md").read_text()
         rows = {}

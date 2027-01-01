@@ -29,4 +29,4 @@ Every command and example in the docs was checked against the code.
 
 ## Report
 
-The files changed and what was verified. End with `RESULT: done - <summary>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+The files changed and what was verified. End with the shared `RESULT:` footer.

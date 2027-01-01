@@ -20,8 +20,6 @@ A task in an approved change is ready to implement.
 - Verify before you claim anything ({skill:superpowers:verification-before-completion}): run the smallest meaningful checks and read the output.
 - Branch, commit and lint the way the **Technical style** section below says.
 - Tick the box, then make one commit in the worktree with code files only, never `openspec/`, titled and trailed as the Technical style says.
-- Never push or make external changes.
-- For substantial build work, coordinate a small swarm across independent tests, implementation concerns, or verification threads; keep one owner synthesizing results and avoid duplicate agents. A simple task or one continuous trace stays with one agent.
 
 ## Writes
 
@@ -33,4 +31,4 @@ The task's tests pass, the box is ticked and the one commit is made.
 
 ## Report
 
-The exact files changed, validation commands and results, and any blockers. End with `RESULT: done - <summary>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+The exact files changed, validation commands and results, and any blockers. End with the shared `RESULT:` footer.

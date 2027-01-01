@@ -38,4 +38,4 @@ Each finding has a scenario and a mitigation, or you say plainly that nothing ex
 
 ## Report
 
-Findings, each ranked as Critical, Important or Minor, with file and line, the scenario, the mitigation and residual risk. End with `RESULT: done - <n findings, the worst one>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+Findings, each ranked as Critical, Important or Minor, with file and line, the scenario, the mitigation and residual risk. End with the shared `RESULT:` footer.

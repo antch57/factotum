@@ -30,4 +30,4 @@ The question is answered with sources and an explicit confidence level.
 
 ## Report
 
-A short answer, the evidence, and an explicit confidence level. End with `RESULT: done - <the answer in one line>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+A short answer, the evidence, and an explicit confidence level. End with the shared `RESULT:` footer.
