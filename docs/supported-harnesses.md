@@ -37,7 +37,7 @@ claude [--continue] --model=<model> [--autocompact 150k] --agents <json>
 | `--continue` | added unless you pass `fresh`, and only when claude code already has a saved chat for the workspace. |
 | `--model` | the lead's `model` setting (default `sonnet`). |
 | `--autocompact` | sets a 150k-token auto-compact window. left out when you have [chosen a size](reference/files.md#compact-window). |
-| `--agents` | one agent per role file, built from the built-in, global and client layers, with `models` applied. |
+| `--agents` | one agent per role file, built from the built-in, global and client layers, with `models` applied. each prompt is the role body, the shared sub-agent rules and the style; a role's `skills` and `mcpServers` header keys pass through as written. |
 | `--settings` | the client's `.claude/settings.json` plus the deny hook, the `plugins` setting, a status line with the client and its connectors, and (look on) the theme, spinner verbs and tips, written to `state/claude-settings.json`. |
 | `--plugin-dir` | the `look/` theme plugin that ships with factotum, so the purple and black theme loads in factotum launches only. left out with the look off (`visuals` false or `NO_COLOR` set). a `theme` of yours or the client's does not stop it. |
 | `--mcp-config` | the global `.mcp.json` and the client's, when they exist. |

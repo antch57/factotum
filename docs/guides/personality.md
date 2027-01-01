@@ -1,17 +1,19 @@
 # personality and style
 
-two files shape the lead and every role group. neither can change the lead's
-rules, such as asking before a push.
+two files shape the lead. neither can change the lead's rules, such as asking
+before a push.
 
-| file | controls | built-in |
-|---|---|---|
-| `personality.md` | voice, tone and sub-agent names | `personalities/default.md` |
-| `style.md` | technical conventions: branches, commits, trailers, pull requests | `styles/conventional.md` |
+| file | controls | built-in | reaches |
+|---|---|---|---|
+| `personality.md` | voice, tone and sub-agent names | `personalities/default.md` | the lead only |
+| `style.md` | technical conventions: branches, commits, trailers, pull requests | `styles/conventional.md` | the lead, and every sub-agent |
 
 the lead puts the style in every build, review and design brief it writes, and
-the personality colors every interaction and names the sub-agents. both are also
-appended to each sub-agent's role. the personality never changes a rule, a
-`subagent_type`, a branch name or a tool argument.
+the personality colors every interaction with you and names the sub-agents. the
+style is also appended to each sub-agent's prompt. the personality is not: sub-agents
+never talk to you, so their prompts carry no voice and no names table. the
+personality never changes a rule, a `subagent_type`, a branch name or a tool
+argument.
 
 ## make a personality for one client
 
@@ -83,9 +85,9 @@ what the sub-agents see:
 - **the lead** gets your personality. if it has no `## Sub-agent names` section,
   the lead also gets the default section after it, so `focused`, `playful` and
   older custom personalities keep the default names with no edit.
-- **each sub-agent** gets the personality as written, with no names added. a
-  personality that includes the section therefore sends that table (about 30
-  lines) to every sub-agent too.
+- **each sub-agent** gets no personality at all, and no names table. it gets
+  the sub-agent rules and the style, as described in
+  [the lead and its roles](../concepts/lead-and-roles.md#what-a-sub-agent-is-sent).
 
 ## set one for every client
 

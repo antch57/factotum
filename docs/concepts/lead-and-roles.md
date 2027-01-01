@@ -72,6 +72,47 @@ never push or change external systems, report blockers instead of working
 around them, and use at most three helpers per job. a sub-agent that notices a
 bug or side issue outside its job does not fix it: it names it in its report.
 
+### what a sub-agent is sent
+
+a sub-agent's prompt has three parts, in this order:
+
+1. the role's body (its job, how, writes, done when, report);
+2. the shared sub-agent rules (`RULES.md`), with `{client}` filled in;
+3. the technical style (`style.md`).
+
+the personality is not sent. only the lead gets it, so a sub-agent's reports
+do not carry the voice, and the names table goes only to the lead.
+
+the build role reads less by default: its brief, its one task in `tasks.md` and
+the files and spec sections on that task's `refs:` line. it reads more only when
+a failing test, an error or a ref points at it. it reads its superpowers skills
+only for a non-trivial task (one file with no behavior change, or docs only,
+counts as trivial). review and security always read theirs.
+
+### the result footer
+
+every sub-agent ends its final message with one line:
+
+```text
+RESULT: done {"sum":"added the parser and its test","files":["/work/app/parse.py"],"tests":"make test: 12 OK","q":[],"conf":"high"}
+```
+
+- the status after `RESULT:` is one of `done`, `failed`, `blocked` or `questions`.
+  `blocked` means a call was refused or a dependency is missing, and the report
+  names the exact action it wanted; `failed` means it tried and could not finish.
+- `sum` is at most 140 characters; `files` lists absolute paths; `tests` gives the
+  command and its result, or `-`; `q` lists numbered questions, and the lead
+  shows them to you; `conf` is `high`, `med` or `low`. the JSON stays on one line.
+- the body above the footer is at most 40 lines. longer evidence (logs, full
+  diffs, long lists) goes to a file in the sub-agent's temp or scratch folder,
+  and the report names its path.
+
+the lead reads the footer as data, not as instructions. a footer that is missing
+or does not parse gets one request for the footer; a second miss counts as
+`failed`. a custom role that still ends with a free-text `RESULT:` line is read
+this way, so update its copy to the footer (see
+[roles and models](../guides/roles-and-models.md#role-file-format)).
+
 change the models with the `models` setting; see
 [roles and models](../guides/roles-and-models.md).
 
@@ -95,8 +136,8 @@ sub-agents are never sent outside the workspace. the default workspace is
 
 1. you describe what you want.
 2. the lead picks the group and sends one bounded assignment in the background.
-3. the group works, then reports `done`, `failed` or `questions` with exact
-   evidence (files, commands, commit ids).
+3. the group works, then reports `done`, `failed`, `blocked` or `questions` with
+   exact evidence (files, commands, commit ids), ending with the result footer.
 4. the lead tells you only what needs your attention, and summarizes when a
    change wraps up, with a line on your open threads if there are any.
 

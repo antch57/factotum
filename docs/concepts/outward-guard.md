@@ -4,7 +4,8 @@ nothing leaves your machine without your yes. on every tool call in a launched
 client, factotum's hook looks for actions that change something outside the
 machine or are hard to undo:
 
-- **a sub-agent is refused.** it puts the exact action in its report to the lead.
+- **a sub-agent is refused.** it puts the exact action in its report to the lead
+  and ends with `RESULT: blocked`.
 - **the lead makes the harness ask you.** you see a permission prompt for that
   one call, even when the session would otherwise have allowed it.
 
