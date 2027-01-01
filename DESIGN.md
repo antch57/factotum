@@ -25,13 +25,13 @@ triage), then gives you a short readout.
 ~/.factotum/                     # global
   factotum.settings.json
   .mcp.json
-  lead.md personality.md style.md RULES.md
+  lead.md flow.md personality.md style.md RULES.md
   roles/<role>.md
 ~/.factotum/clients/<client>/    # one per client
   factotum.settings.json
   .mcp.json
   .claude/settings.json
-  lead.md personality.md style.md RULES.md
+  lead.md flow.md personality.md style.md RULES.md
   roles/<role>.md
   notes.md                       # you write it
   threads.md                     # the lead keeps it
@@ -47,12 +47,10 @@ built-in one. The global and client `.mcp.json` files both load.
 | --- | --- |
 | `factotum.py` | The core: settings, launch, client commands, `use`, `upgrade`, the guard |
 | `bin/factotum` | Launcher that resolves symlinks (so `fct` works) and runs the core |
-| `hooks/` | The guard hook script and its `hooks.json` |
 | `lead.md` | The built-in lead prompt |
+| `flow.md` | The built-in OpenSpec flow, switching and go mode, read from disk on demand |
 | `sub_agents/` | `RULES.md` plus one markdown file per built-in role |
 | `personalities/`, `styles/` | Built-in voices and commit styles |
-| `skills/factotum/` | The skill that explains the tool to the lead |
-| `.claude-plugin/` | Plugin and marketplace manifests |
 | `scripts/` | Packaging and release helpers |
 | `install.sh`, `uninstall.sh` | The macOS installer, which needs Homebrew and links `~/bin/factotum` to `bin/factotum` in this clone, and the uninstaller |
 | `docs/` | The user and developer guides, published as the docs site |
@@ -62,9 +60,11 @@ built-in one. The global and client `.mcp.json` files both load.
 
 1. Load the global and client settings and report where each value came from.
 2. Check that Claude Code is new enough (2.1.295 or later).
-3. Build the lead's system prompt from the lead, style, personality (plus the
-   default sub-agent names when it has no `## Sub-agent names` section), and the
-   client's `notes.md` and `threads.md`. Build each sub-agent's prompt from its
+3. Build the lead's system prompt from `lead.md`, style, personality (plus the
+   default sub-agent names when it has no `## Sub-agent names` section), the
+   client's `notes.md` and `threads.md` in full, and a `flow:` line with the path
+   of `flow.md`. The OpenSpec flow text itself is not in the prompt: the lead reads
+   it from that path when it plans, builds, finishes, archives or switches a change. Build each sub-agent's prompt from its
    role file, then the shared rules, style and personality as written.
 4. Write the client's Claude settings to `state/claude-settings.json` (the
    guard hook, the plugins the client enables, a status line with the

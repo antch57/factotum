@@ -79,11 +79,15 @@ sends a message only to remind you.
 these rules are part of the built-in `lead.md`. a client or global `lead.md`
 [replaces it](clients.md), and these rules with it.
 
-## the 40-line cap
+## full load, no line cap
 
-only the first **40 lines** of each file are loaded. if a file is longer, the
-lead is told it was cut and asked to trim it. keep both files short and
-current.
+`notes.md` and `threads.md` are loaded in full when a chat starts; there is no
+line limit. keep them short and current anyway, because everything in them is
+in the lead's prompt every session.
+
+repo-specific gotchas (build commands, test quirks, branch rules) belong in the
+repository's own docs or its `CLAUDE.md`, not in `notes.md`. the lead's
+workspace `INDEX.md` has a `gotchas` column that points at those repo docs.
 
 ## getting edits into the lead
 
@@ -97,3 +101,8 @@ factotum acme fresh
 
 a fresh chat is the only way to be certain it picks the edits up. the lead's own
 `threads.md` file is the place to carry work across fresh chats.
+
+`flow.md` (the openspec steps, switching and go mode) is not in the prompt. the
+lead is given its path and reads it from disk when it plans, builds, finishes,
+archives or switches a change, so an edit to `flow.md` applies to the next read
+without a fresh chat.

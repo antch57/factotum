@@ -35,7 +35,6 @@ nav = [
     "guides/roles-and-models.md",
     "guides/personality.md",
     "guides/blocked-owners.md",
-    "guides/plugin.md",
     "supported-harnesses.md",
   ] },
   { "reference" = [

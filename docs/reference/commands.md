@@ -23,7 +23,6 @@ factotum client --list                     # list clients
 factotum --version                         # print the version
 factotum --help                            # print usage
 factotum hook <client>                     # the deny hook (reads a payload on stdin)
-factotum hook-auto                         # the deny hook, global list only
 ```
 
 ## start a client
@@ -45,10 +44,14 @@ in order, a launch:
    to `claude`, and sets the look in the launch settings whatever a theme of
    yours or the client's says;
 4. creates the workspace folder and a starter `INDEX.md` in it if they are
-   missing, changes into the folder and replaces itself with the harness.
+   missing. an existing `INDEX.md` from an older factotum is migrated to the
+   current repo table, with its original kept as `INDEX.md.bak` (see
+   [files](files.md#your-workspaces)). then it changes into
+   the folder and replaces itself with the harness.
 
 the last chat continues unless you pass `fresh`, or the workspace has no saved
 chat yet. edits to `lead.md`, `notes.md` or `threads.md` reach the lead after
+`fresh`. `flow.md` is read from disk when the lead needs it, so it needs no
 `fresh`.
 
 ## `config`
@@ -75,7 +78,7 @@ factotum client --list
 | form | what it does |
 |---|---|
 | `--new <name>` | four skippable questions (workspace folder, a one-line note, copy personality and style, add an empty MCP file). writes only what you asked for plus `factotum.settings.json`. stops with exit 1 if the client already exists. ends with how to start and switch clients and a reminder to keep secrets out. |
-| `--edit <name> [file]` | opens one file in `$VISUAL`, else `$EDITOR`, else `vi`. `file` is one of `settings` (the default), `notes`, `threads`, `lead`, `personality`, `style` or `mcp`. an unknown file or client exits 1 before the editor opens. a missing file is created first: `lead`, `personality` and `style` copy the global file or the built-in one; `settings` starts as `{}`, `mcp` as `{"mcpServers": {}}`, and `notes` and `threads` start empty. otherwise the exit code is the editor's. |
+| `--edit <name> [file]` | opens one file in `$VISUAL`, else `$EDITOR`, else `vi`. `file` is one of `settings` (the default), `notes`, `threads`, `lead`, `flow`, `personality`, `style` or `mcp`. an unknown file or client exits 1 before the editor opens. a missing file is created first: `lead`, `flow`, `personality` and `style` copy the global file or the built-in one; `settings` starts as `{}`, `mcp` as `{"mcpServers": {}}`, and `notes` and `threads` start empty. otherwise the exit code is the editor's. |
 | `--delete <name>` | needs a terminal and the exact client name typed back; there is no option to skip it, so it will not run from a pipe. removes the whole client folder. |
 | `--list` | the same list as bare `factotum`: one client name per line. with no clients it prints a hint to stderr. |
 
@@ -85,7 +88,7 @@ factotum client --list
     the client's workspace.
 
 names match `[A-Za-z0-9][A-Za-z0-9._-]*` and cannot be `client`, `config`,
-`connector-state`, `fresh`, `help`, `hook`, `hook-auto`, `list`, `setup`,
+`connector-state`, `fresh`, `help`, `hook`, `list`, `setup`,
 `status-line`, `switch`, `upgrade`, `use` or `version`. a client folder that is a symbolic link, or outside
 `~/.factotum/clients/`, is refused. a wrong `client` form prints
 `usage: factotum client --new <name> | --edit <name> [file] | --delete <name> | --list`
@@ -262,18 +265,18 @@ factotum --help         # usage; also -h and help
 
 `version` works as a word too: `factotum version`.
 
-## `hook` and `hook-auto`
+## `hook`
 
-internal commands that the harness runs before each tool call. they read one
-JSON payload on standard input and print a deny decision when the call reaches a
-blocked owner. `hook <client>` also applies the
+an internal command that the harness runs before each tool call. factotum writes
+it into each `factotum <client>` launch's settings, so it runs only in factotum
+sessions. it reads one JSON payload on standard input and prints a deny decision
+when the call reaches a blocked owner. it also applies the
 [outward guard](../concepts/outward-guard.md): deny for a sub-agent, ask for the
-lead. otherwise they print nothing.
+lead. otherwise it prints nothing.
 
 | command | reads |
 |---|---|
 | `factotum hook <client>` | the global and that client's `blocked_owners` and `guard_allow`. written into each launch's settings for you. |
-| `factotum hook-auto` | the global `blocked_owners` only. used by the plugin. |
 
 one rule does not depend on the owner lists: `hook <client>` denies every tool
 call whose text names a factotum settings file (`factotum.settings.json`), or

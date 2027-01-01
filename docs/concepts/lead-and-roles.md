@@ -24,6 +24,13 @@ the lead's behaviour comes from `lead.md`. in short, it:
 - **dispatches**: every request that can start now goes to a background
   sub-agent right away and the rest is queued. the lead replies in a line (plus a
   reminder line when one is due), so you can queue the next thing;
+- sizes each change before it plans it. a **big** change (more than one file or
+  spec, a new setting, command or file, or a security or trust boundary) follows
+  the openspec flow; a **small** change skips openspec, is built test first, and
+  waits for your yes on a one-line plan that names the path. both get a review
+  and a security check before any push. see [how work flows](workflow.md#how-a-change-moves);
+- reads the full openspec flow from `flow.md` only when it plans, builds,
+  finishes, archives or switches a change, so the lead's own prompt stays short;
 - works on **one change at a time** from design to merge, and parks the rest in
   `threads.md`, confirming with a line such as `queued: sms retry alarm`;
 - **speaks up only for issues**: a blocker, a failure, questions, a task that

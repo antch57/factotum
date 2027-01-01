@@ -180,7 +180,6 @@ only tracked files are packaged, so `git add` new files before `make dev-tap`.
 | `lead.md` | the built-in lead role |
 | `sub_agents/` | `RULES.md` and one markdown file per role |
 | `personalities/`, `styles/` | built-in personalities and technical style |
-| `hooks/`, `skills/`, `.claude-plugin/` | plugin metadata, the hook entry and the skill |
 | `install.sh`, `uninstall.sh` | the source-clone installer (macos, needs homebrew) and the launcher-link remover |
 | `Makefile` | `make` targets for the checks, the docs preview, the sandbox and the dev tap |
 | `scripts/dev/` | `sandbox` and `fake-claude`, the local sandbox, and `tap` with its `formula/` files, the local dev tap |

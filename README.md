@@ -81,13 +81,13 @@ fct <client>              # the same command, shorter
 ~/.factotum/                     # global
   factotum.settings.json         # global settings
   .mcp.json                      # optional: MCP servers for every client
-  lead.md personality.md style.md RULES.md   # optional global overrides of the built-ins
+  lead.md flow.md personality.md style.md RULES.md   # optional global overrides of the built-ins
   roles/<role>.md                # optional: override a built-in role or add one
 ~/.factotum/clients/<client>/    # one per client; the only place client files live
   factotum.settings.json         # optional: client overrides
   .mcp.json                      # optional: client MCP servers
   .claude/settings.json          # optional: the client's own Claude settings
-  lead.md personality.md style.md RULES.md   # optional per-client overrides
+  lead.md flow.md personality.md style.md RULES.md   # optional per-client overrides
   roles/<role>.md                # optional: made only to override or add a role
   notes.md                       # optional: standing facts and lessons (you write it)
   threads.md                     # optional: open threads (the lead keeps it)
@@ -121,7 +121,7 @@ fct acme
 (`install.sh`) links only `factotum`.
 
 edits to `lead.md`, `notes.md` or `threads.md` reach the lead after
-`factotum <client> fresh`. a continued chat may keep the system prompt it was
+`factotum <client> fresh`. `flow.md` is read from disk when the lead needs it. a continued chat may keep the system prompt it was
 first given.
 
 ## learn more
@@ -137,8 +137,7 @@ the full docs site is published on github pages at
   [the outward guard](docs/concepts/outward-guard.md)
 - [switching clients](docs/switching.md)
 - guides: [connectors](docs/guides/connectors.md), [roles and models](docs/guides/roles-and-models.md),
-  [personality](docs/guides/personality.md), [blocking owners](docs/guides/blocked-owners.md),
-  [the plugin](docs/guides/plugin.md)
+  [personality](docs/guides/personality.md), [blocking owners](docs/guides/blocked-owners.md)
 - reference: [commands](docs/reference/commands.md), [settings](docs/reference/settings.md),
   [files](docs/reference/files.md)
 - [harnesses](docs/supported-harnesses.md), [security](docs/security.md) and [FAQ](docs/faq.md)

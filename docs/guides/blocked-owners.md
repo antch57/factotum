@@ -59,9 +59,6 @@ not to retry. a call that is fine prints nothing:
 echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | factotum hook acme
 ```
 
-`factotum hook-auto` does the same using only the global list; it is what the
-plugin uses.
-
 ## test it live
 
 launch the client and ask the lead to run `gh repo view <blocked owner>/x`. the

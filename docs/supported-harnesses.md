@@ -203,5 +203,3 @@ minute. row 2 should show `broken not connected`. fix the connector and wait
 again: its word changes within about a minute. if row 2 stays at the left, claude
 code may be trimming the leading spaces of the row. the rest works the same.
 
-you can also install the repository as a claude code plugin; see
-[use as a plugin](guides/plugin.md).
