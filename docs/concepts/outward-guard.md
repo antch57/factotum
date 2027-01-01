@@ -52,18 +52,26 @@ symbolic links are followed. a shell command is checked word by word: each word
 and each redirect target is resolved the same way, so `cat` of one of these files,
 `> file` into one, and `cp` from one are all denied.
 
-two more rules cover what a path check cannot see:
+names and folders are compared without regard to case, since the usual mac
+filesystem ignores it. two more rules cover what a path check cannot see:
 
-- **any file with the settings name is protected**, in any folder.
-- **inline code is checked by name.** `eval`, and a shell or interpreter (`sh`,
-  `bash`, `zsh`, `python3`, `node`, `perl`, `ruby`, and similar) run with an inline
-  flag such as `-c`, `-e`, `-E` or `-p`, is denied when its text names a protected
-  file.
+- **any file with the settings name is protected**, in any folder, and so is any
+  single word that ends in one of the protected names, wherever it sits.
+- **a shell command the hook cannot follow is checked by name on the whole text.**
+  that is any command with a `cd` or `pushd`, a `$` variable other than `$HOME` or
+  an assignment such as `d=...`, a heredoc or here-string, an interpreter (`sh`,
+  `bash`, `zsh`, `python3`, `node`, `perl`, `ruby`, `eval` and similar) that is
+  piped into or given code in a flag (`-c`, `-e`, `-E`, `-p`, including attached
+  forms like `-c"..."`, and `--eval`). the call is denied when its text names a
+  protected file.
 
-where a word cannot be resolved up front (it has a `$` variable other than
-`$HOME`, a glob character such as `*` or `?`, or a backtick), the hook falls back to
-a name check on that word. tool calls to connector tools are checked by name on the
-whole call.
+`ln`, `mount`, `tar`, and `cp` or `rsync` with a recursive flag are denied when
+they name the factotum home folder, something inside it, or a folder that holds it.
+
+where a single word has a glob character such as `*` or `?` or a backtick, the
+hook falls back to a name check on that word. tool calls to connector tools are
+checked by name on the whole call, and so are the `glob` and `pattern` of the
+search tools (`Grep`, `Glob`).
 
 text that only mentions one of these files does not trip the check. a commit
 message, the content of a file you write, an agent's prompt and an `echo` of the
@@ -85,9 +93,9 @@ the hook checks how an agent is launched, in the `Agent` and `Task` tools:
   subagent: <name> / repo: <repo or -> / change: <change or -> / task: <text>
   ```
 
-  `task` may also carry a whole number, as in `task 4: <text>`. a form such as
-  `task 4.1: <text>` is denied. other agent types, such as `Explore`, are not
-  checked for the header.
+  `task` may also carry an id of letters, digits, underscores and dots, as in
+  `task 4: <text>` or `task 4.1: <text>`. other agent types, such as `Explore`, are
+  not checked for the header.
 
 a denied call says why and tells the agent not to retry it.
 
@@ -122,9 +130,15 @@ commit is an ancestor of the branch, so commits made after the marker are not
 reviewed again by this check. after a re-review, the lead records the marker again
 at the new commit.
 
-these pushes are exempt from the marker check, and only get the usual ask:
+every refspec is checked, not only the first, and options that take a value
+(`-o`, `--push-option`, `--repo`, `--receive-pack`) do not shift the arguments.
+`git send-pack` is checked like `git push`. `--all`, `--mirror` and `--branches`
+need the marker on every local branch.
 
-- `git push --tags`, and a refspec that names a full `refs/tags/...` path;
+these are exempt from the marker check, and only get the usual ask:
+
+- `git push --tags` with no refspec, a refspec that names a full `refs/tags/...`
+  path, and a `tag <name>` pair;
 - `git push --delete` or `-d`, and any refspec that starts with `:`;
 - a push from a branch named `chore/archive-...`.
 
@@ -136,7 +150,10 @@ a push with no branch to check, such as from a detached HEAD, is denied.
 the checks that the gate cannot make:
 
 - **only the lead records the marker.** a sub-agent's `git config` on a marker key
-  is denied, so sub-agents cannot mark their own work as reviewed.
+  (any case), with `-e`, `--edit`, `-f` or `--file`, or on an `include` key, is
+  denied. a sub-agent's edit, write, redirect, `tee`, `sed -i` or copy onto a
+  repository's `.git/config` or a `config.worktree` is denied too, so sub-agents
+  cannot mark their own work as reviewed.
 - **a push inside `bash -c` is not checked for a marker.** it gets the
   plain ask, `git push needs your yes`, with no marker check. the lead should write
   the push as a plain `git push`.
@@ -167,8 +184,9 @@ shell commands cannot be listed. both files add up; check the result with
     - **programs it does not know pass.** add your own rules for them in the
       harness's settings; see [security](../security.md).
     - **settings paths have gaps.** a glob that does not spell out the file name,
-      such as `*.settings.json` in a folder, is not matched. a relative path after
-      a `cd` is resolved from the folder the hook runs in, not from the `cd` target.
+      such as `*.settings.json` in a folder, is not matched. a script, a git alias
+      or a program that builds the path at run time is not followed. after a `cd`,
+      only the name check on the whole text applies.
     - **it runs only where the client's settings are read.** factotum writes the
       guard's hook into each client's claude settings. a `claude` session that
       does not read those settings does not run the hook, so it checks nothing there.

@@ -38,7 +38,9 @@ the lead and the sub-agents are told not to push, deploy, migrate or change a re
 external system without your yes. [the outward guard](concepts/outward-guard.md)
 backs that up in the hook: such a call by a sub-agent is denied, and one by the lead
 makes the harness ask you. it knows common commands and reads connector tool names,
-so treat it as a seatbelt too, not as a boundary.
+so treat it as a seatbelt too, not as a boundary. the review marker it asks for
+before a push is a discipline aid for the lead, and your yes at the push ask is the
+real gate.
 
 ## the security review before a pull request
 
