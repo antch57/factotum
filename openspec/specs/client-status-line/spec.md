@@ -8,7 +8,7 @@ Shows which client a Factotum lead session belongs to in the Claude Code status 
 
 ### Requirement: Launch settings show the client in the status line
 
-When `status_line` is on (the default) and neither the client's own nor the user's Claude settings (`~/.claude/settings.json`) set a `statusLine` object (a non-object counts as not set), the launch settings MUST contain a `statusLine` with `type` `command` and `refreshInterval` `10`. Its `command`, run by `sh`, MUST print `factotum: <client>` as its first row and exit 0, and MUST still print exactly that row if Python cannot run.
+When `status_line` is on (the default) and the client's own Claude settings set no `statusLine` object (a non-object counts as not set), the launch settings MUST contain a `statusLine` with `type` `command` and `refreshInterval` `10`, whatever the user's or the workspace's Claude settings hold. Its `command`, run by `sh`, MUST print `factotum: <client>` as its first row and exit 0, and MUST still print exactly that row if Python cannot run.
 
 #### Scenario: The status line names the client
 
@@ -47,25 +47,9 @@ When the client's own Claude settings set a `statusLine` object, the launch sett
 - **THEN** their `statusLine` equals `{"type": "command", "command": "echo mine", "padding": 2}`
 - **AND** nothing is written to stderr.
 
-### Requirement: Factotum steps aside for the user's status line
-
-When `status_line` is on, the user's Claude settings set a `statusLine` object and the client's own do not, the launch settings MUST NOT contain a `statusLine` key, so Claude Code shows the user's line. Factotum MUST print one line to stderr, once per launch: `note: keeping your Claude Code status line; factotum: <client> is not shown`.
-
-#### Scenario: The user's status line is not overridden
-
-- **GIVEN** a client `acme` with no Claude settings of its own, and user Claude settings `{"statusLine": {"type": "command", "command": "echo global"}}`
-- **WHEN** the launch settings for `acme` are written
-- **THEN** they have no `statusLine` key.
-
-#### Scenario: Stepping aside prints one short note
-
-- **GIVEN** a client `acme` with no Claude settings of its own, and user Claude settings `{"statusLine": {"type": "command", "command": "echo global"}}`
-- **WHEN** the launch settings for `acme` are written twice in one run
-- **THEN** stderr holds exactly one line, `note: keeping your Claude Code status line; factotum: acme is not shown`.
-
 ### Requirement: The status_line setting turns the feature off
 
-`status_line` MUST be a Factotum setting that either the global or the client settings file may set, with the client value winning. Its built-in default is `true`. When it is `false`, the launch settings MUST NOT gain a `statusLine` from Factotum, and Factotum MUST print nothing about the status line. Any value the client's own Claude settings set for `statusLine` is still copied as it is.
+`status_line` MUST be a Factotum setting that either the global or the client settings file may set, with the client value winning. Its built-in default is `true`. When it is `false`, the launch settings MUST NOT gain a `statusLine` from Factotum, no connector states are shown, and Factotum MUST print nothing about the status line. Any value the client's own Claude settings set for `statusLine` is still copied as it is.
 
 #### Scenario: Off in the client file adds nothing
 
@@ -114,7 +98,7 @@ When `status_line` is on, the user's Claude settings set a `statusLine` object a
 
 ### Requirement: The status line is regenerated without touching the client's file
 
-The status line MUST be written into the launch settings at every launch. Neither the client's own Claude settings file nor the user's MUST be changed. Writing the launch settings again MUST give the same `statusLine`.
+The status line MUST be written into the launch settings at every launch. Factotum MUST NOT change the client's own Claude settings file, the user's Claude settings file, or the workspace's `.claude/settings.json` or `.claude/settings.local.json`. Writing the launch settings again MUST give the same `statusLine`.
 
 #### Scenario: The client's file gains no status line
 
@@ -128,6 +112,13 @@ The status line MUST be written into the launch settings at every launch. Neithe
 - **GIVEN** a client `acme` with no Claude settings of its own, and no user Claude settings
 - **WHEN** the launch settings for `acme` are written twice
 - **THEN** the `statusLine` after the second write equals the one after the first.
+
+#### Scenario: User and workspace settings files are left byte for byte
+
+- **GIVEN** a client `acme` with no Claude settings of its own, user Claude settings `{"statusLine": {"type": "command", "command": "echo global"}}`, a workspace `.claude/settings.json` of `{"statusLine": {"type": "command", "command": "echo project"}}` and a workspace `.claude/settings.local.json` of `{"theme": "light"}`
+- **WHEN** the launch settings for `acme` are written
+- **THEN** the user file and both workspace files hold exactly the bytes they held before
+- **AND** no other file is created in the user's or the workspace's `.claude` folder.
 
 ### Requirement: The status line shows in Claude Code
 
@@ -486,3 +477,35 @@ When the client has connectors, the status line MUST print a second row: `connec
 - **WHEN** the status line runs with no `COLUMNS`
 - **THEN** its second row is exactly `connectors: jira-prod ok`
 - **AND** its output does not contain `s3cret` or `PWNED`.
+
+### Requirement: Factotum's status line wins in its own launches
+
+When `status_line` is on and the client's own Claude settings set no `statusLine` object, a `statusLine` object in the user's Claude settings (`~/.claude/settings.json`) or in the workspace's `.claude/settings.json` or `.claude/settings.local.json` MUST NOT stop Factotum from adding its own. Factotum MUST print nothing about it.
+
+#### Scenario: A user status line does not hide Factotum's
+
+- **GIVEN** a client `acme` with no Claude settings of its own, no connector files, and user Claude settings `{"statusLine": {"type": "command", "command": "echo global"}}`
+- **WHEN** the launch settings for `acme` are written
+- **THEN** their status line command prints `factotum: acme\nno connectors\n` in the plain look
+- **AND** nothing is written to stderr.
+
+#### Scenario: A workspace project status line does not hide Factotum's
+
+- **GIVEN** a client `acme` with no Claude settings of its own, no connector files, no user Claude settings, and a workspace `.claude/settings.json` of `{"statusLine": {"type": "command", "command": "echo project"}}`
+- **WHEN** the launch settings for `acme` are written
+- **THEN** their status line command prints `factotum: acme\nno connectors\n` in the plain look
+- **AND** nothing is written to stderr.
+
+#### Scenario: A workspace local status line does not hide Factotum's
+
+- **GIVEN** a client `acme` with no Claude settings of its own, no connector files, no user Claude settings, and a workspace `.claude/settings.local.json` of `{"statusLine": {"type": "command", "command": "echo local"}}`
+- **WHEN** the launch settings for `acme` are written
+- **THEN** their status line command prints `factotum: acme\nno connectors\n` in the plain look
+- **AND** nothing is written to stderr.
+
+#### Scenario: The client's own status line still wins over Factotum's
+
+- **GIVEN** client `acme`'s own Claude settings are `{"statusLine": {"type": "command", "command": "echo mine"}}`, and user Claude settings `{"statusLine": {"type": "command", "command": "echo global"}}`
+- **WHEN** the launch settings for `acme` are written
+- **THEN** their `statusLine` equals `{"type": "command", "command": "echo mine"}`
+- **AND** nothing is written to stderr.
