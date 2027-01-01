@@ -59,7 +59,9 @@ filesystem ignores it. two more rules cover what a path check cannot see:
   single word that ends in one of the protected names, wherever it sits.
 - **the hook follows `cd`, `pushd` and simple variables.** a later word is resolved
   against the folder the command has moved to, and `d=...` or `export d=...` is
-  substituted into later words, so `cd <client>/.claude && cat <file>` is denied by path.
+  substituted into later words, so `cd <client>/.claude && cat <file>` is denied by path. `popd` and `cd -` are followed too, and a recursive search
+  (`grep -r`, `rg`, `find`, `du`, `ls -R`) is denied when its start folder, or the current
+  folder when none is given, is or holds the factotum home, as in `cd ~ && grep -r x .`.
 - **code is checked by name on its text.** that is the code given to an interpreter
   (`sh`, `bash`, `zsh`, `python3`, `node`, `perl`, `ruby`, `eval` and similar) in a flag
   (`-c`, `-e`, `-E`, `-p`, including attached forms like `-c"..."`, and `--eval`), text
