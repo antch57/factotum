@@ -69,8 +69,8 @@ why, and the user-visible impact. Never change files.
 | `model` | default model. the `models` setting overrides it. |
 | `tools` | comma-separated tools the role may use. |
 | `disallowedTools` | comma-separated tools the role may not use. |
-| `skills` | comma-separated skill names the role is scoped to, passed to claude code as written. |
-| `mcpServers` | comma-separated MCP server names the role is scoped to, passed to claude code as written. |
+| `skills` | comma-separated skill names, passed to claude code as written. what claude code does with them is not verified here. |
+| `mcpServers` | comma-separated MCP server names, passed to claude code as written. what claude code does with them is not verified here. |
 
 the built-in roles set neither `skills` nor `mcpServers`. factotum passes both
 keys through unchanged, but it has not verified that claude code applies them to
@@ -111,8 +111,9 @@ a role named in `models` gets that model:
     becomes an instruction to read that skill's `SKILL.md` from your installed
     plugins, or a note that the skill is not available. the built-in design,
     build and review roles use this for their openspec, test-first and review
-    skills (build reads its skills only for a non-trivial task). if those plugins are not installed, the sub-agent says so in its
-    report and follows the rest of its brief. for superpowers and sharp-edges
+    skills (build reads its skills only for a non-trivial task). if those
+    plugins are not installed, the sub-agent says so in its report and follows
+    the rest of its brief. for superpowers and sharp-edges
     the note also says you can install them with `factotum setup`.
 
 ## pin a skill
