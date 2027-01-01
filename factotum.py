@@ -925,18 +925,23 @@ def map_index_table(table):
     repo_at = lower.index("repo")
     project_at = lower.index("project") if "project" in lower else None
     base_at = next((lower.index(name) for name in ("base for features", "base") if name in lower), None)
-    known = {repo_at, base_at}
+    same = {name: lower.index(name) for name in INDEX_HEAD[1:] if name in lower}
+    if base_at is not None:
+        same["base"] = base_at
+    known = {repo_at} | set(same.values())
     extra = [at for at in range(len(head)) if at not in known]
     out = [index_table_row(INDEX_HEAD + [lower[at] for at in extra]),
            "|" + "---|" * (len(INDEX_HEAD) + len(extra))]
     for line in table[2:]:
         cells = index_cells(line)
+        overflow = cells[len(head):]
         cells += [""] * (len(head) - len(cells))
         repo = cells[repo_at]
         project = cells[project_at] if project_at is not None else ""
-        path = "projects/%s/repos/%s" % (project, repo) if project and repo else ""
-        base = cells[base_at] if base_at is not None else ""
-        out.append(index_table_row([repo, path, base, "", "", "", "", ""] + [cells[at] for at in extra]))
+        computed = "projects/%s/repos/%s" % (project, repo) if project and repo else ""
+        mapped = [repo] + [cells[same[name]] if name in same else "" for name in INDEX_HEAD[1:]]
+        mapped[1] = mapped[1] or computed
+        out.append(index_table_row(mapped + [cells[at] for at in extra] + overflow))
     return out
 
 
@@ -944,9 +949,12 @@ def migrate_index_text(text):
     """Return the text of an old INDEX.md with its repo table mapped, or added at the end."""
     lines = text.splitlines()
     out, at, mapped = [], 0, False
+    fenced = False
     while at < len(lines):
         line = lines[at]
-        is_table = (line.lstrip().startswith("|") and at + 1 < len(lines)
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        is_table = (not fenced and line.lstrip().startswith("|") and at + 1 < len(lines)
                     and INDEX_SEPARATOR.match(lines[at + 1].strip()))
         if not is_table:
             out.append(line)

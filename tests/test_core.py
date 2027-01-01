@@ -1160,6 +1160,21 @@ class LaunchTests(CoreTestCase):
         self.assertEqual(lines[0] + "\n", self.NEW_HEAD)
         self.assertEqual(lines[2], "| site | projects/web/repos/site | beta |  |  |  |  |  | web | the shop | flaky e2e |")
 
+    def test_launch_migration_maps_same_name_columns_and_keeps_overflow(self):
+        index = self.old_index("| Repo | Path | Base | Docs | Note |\n|---|---|---|---|---|\n"
+                               "| site | /x/site | beta | README.md | hi | stray |\n")
+        self.run_launcher("acme")
+        lines = index.read_text().splitlines()
+        self.assertEqual(lines[0], "| repo | path | base | docs | test | lint | entry | gotchas | note |")
+        self.assertEqual(lines[2], "| site | /x/site | beta | README.md |  |  |  |  | hi | stray |")
+
+    def test_launch_migration_leaves_fenced_tables_alone(self):
+        fenced = "```\n| Project | Repo |\n|---|---|\n| web | site |\n```\n"
+        index = self.old_index(fenced + self.OLD_TABLE)
+        self.run_launcher("acme")
+        text = index.read_text()
+        self.assertTrue(text.startswith(fenced + self.NEW_HEAD), text)
+
     def test_launch_migration_keeps_other_text(self):
         other = "## Layout\n\n- one\n\nfree text here\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
         index = self.old_index(other + self.OLD_TABLE + "\ntail line\n")
