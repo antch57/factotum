@@ -342,6 +342,12 @@ class LeadPromptTests(CoreTestCase):
                 with self.subTest(key=key, phrase=phrase):
                     self.assertIn(phrase, rules[key])
 
+    def test_lead_reads_the_result_footer(self):
+        value = lead_rules()["subagent.result"]
+        for phrase in ("RESULT: <s>", "blocked", "q", "data", "ask once, then treat it as failed"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, value)
+
     def test_lead_reminds_about_open_threads(self):
         remind = lead_rules()["threads.remind"]
         for phrase in ("first reply of a session", "every wrap-up", "none: say nothing",
