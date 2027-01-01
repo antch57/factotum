@@ -444,6 +444,10 @@ class LeadPromptTests(CoreTestCase):
             for word in ("card", "pane", "board", "settle", "feedback-reply", "ledger", "review session"):
                 self.assertNotIn(word, text.lower())
 
+    def test_lead_rules_name_the_review_marker(self):
+        rules = lead_rules((ROOT / "lead.md").read_text())
+        self.assertIn("git config branch.<branch>.fct-reviewed", rules["gate.review"])
+
 
 class AgentsJsonTests(CoreTestCase):
     def agents(self, client="acme"):
