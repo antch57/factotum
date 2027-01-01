@@ -1527,7 +1527,7 @@ class LaunchTests(CoreTestCase):
         self.assertNotIn("statusLine", data)
         self.assertEqual(err, "")
 
-    def test_status_line_off_globally_silences_the_note(self):
+    def test_status_line_off_globally_adds_nothing_and_is_silent(self):
         self.make_client("acme")
         self.write_global({"status_line": False})
         data, err, _ = self.launch_settings(user={"statusLine": self.GLOBAL_LINE})
