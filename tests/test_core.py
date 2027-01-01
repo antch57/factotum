@@ -487,6 +487,11 @@ class AgentsJsonTests(CoreTestCase):
         self.assertIn("| bravo | Designer |", section)
         self.assertIn("papa, quebec, romeo", section)
 
+    def test_built_in_personality_voice_is_neutral_and_short(self):
+        text = (ROOT / "personalities" / "default.md").read_text()
+        voice = text.split("## Sub-agent names")[0]
+        self.assertLessEqual(len(voice.encode()), 300)
+
     def test_lead_states_the_personality_reach(self):
         reach = lead_rules()["personality.reach"]
         self.assertIn("voice, tone and sub-agent names", reach)
