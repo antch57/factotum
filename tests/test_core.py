@@ -309,6 +309,17 @@ class LeadPromptTests(CoreTestCase):
         ):
             self.assertIn(phrase, change)
 
+    def test_lead_switches_between_changes_in_flight(self):
+        lead = " ".join((ROOT / "lead.md").read_text().split())
+        for phrase in (
+            "run `factotum list <client>` and show it",
+            "When the active change is hard blocked, say so in one line and offer the other changes in flight",
+            "park the current one as a detour switch does",
+            "run `factotum switch <client> <change>`",
+            "resume the chosen change where its `tasks.md` stands",
+        ):
+            self.assertIn(phrase, lead)
+
     def test_go_mode_holds_the_parked_change_during_a_detour(self):
         lead = (ROOT / "lead.md").read_text()
         go_mode = " ".join(lead.split("\n## Go mode\n")[1].split("\n## ")[0].split())
@@ -1716,6 +1727,156 @@ class UseTests(CoreTestCase):
         self.assertFalse((self.home / ".factotum" / "clients" / "upgrade").exists())
 
 
+class ListTests(CoreTestCase):
+    load = LaunchTests.load
+    make_client = LaunchTests.make_client
+    USAGE = "usage: factotum.py list <client> | switch <client> <change>\n"
+
+    def setup_work(self, changes=(), focus=None):
+        """A client acme with the given change folders ("p/r/name" or ("p/r/name", tasks text)); returns (module, work, client)."""
+        work = self.home / "work"
+        client = self.make_client("acme", {"workspace": str(work)})
+        for entry in changes:
+            name, tasks = (entry, None) if isinstance(entry, str) else entry
+            project, repo, change = name.split("/")
+            folder = work / "projects" / project / "repos" / repo / "openspec" / "changes" / change
+            folder.mkdir(parents=True, exist_ok=True)
+            if tasks is not None:
+                (folder / "tasks.md").write_text(tasks)
+        if focus is not None:
+            (client / "state").mkdir(exist_ok=True)
+            text = focus if isinstance(focus, str) else json.dumps(focus)
+            (client / "state" / "focus.json").write_text(text)
+        return self.load(), work, client
+
+    def main(self, module, *args):
+        """Run main in-process with Popen mocked; return (code, stdout, stderr, Popen call count)."""
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": str(self.home)}), \
+                mock.patch.object(module.subprocess, "Popen") as popen, \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = module.main(list(args))
+        return code, out.getvalue(), err.getvalue(), popen.call_count
+
+    def test_list_shows_the_changes_in_flight(self):
+        two = ["p/r/a-one", "p/r/b-one"]
+        cases = [
+            ("changes across repos, archive skipped", dict(changes=["p/r/b-one", "p/r/a-one", "p/r/archive", "q/s/c-one"]),
+             "  p/r/a-one no tasks yet\n  p/r/b-one no tasks yet\n  q/s/c-one no tasks yet\n"),
+            ("nothing in flight", dict(changes=["p/r/archive"]), "No changes in flight.\n"),
+            ("progress and branch", dict(changes=[("p/r/sms", "- [x] 1.1 Test\n- [ ] 1.2 Build it\n")], worktrees=["p/r/feat/sms"]),
+             "  p/r/sms 1/2 · next 1.2 Build it · feat/sms\n"),
+            ("all done without a worktree", dict(changes=[("p/r/done", "- [x] 1 A\n")]), "  p/r/done 1/1 · all done\n"),
+            ("an archive branch is not the change's branch", dict(changes=["p/r/sms"], worktrees=["p/r/chore/archive-sms"]),
+             "  p/r/sms no tasks yet\n"),
+            ("focus is marked", dict(changes=two, focus={"project": "p", "repo": "r", "change": "b-one"}),
+             "  p/r/a-one no tasks yet\n* p/r/b-one no tasks yet\n"),
+            ("a stale focus marks nothing", dict(changes=["p/r/a-one"], focus={"project": "p", "repo": "r", "change": "gone"}),
+             "  p/r/a-one no tasks yet\n"),
+            ("path tricks in the focus file", dict(changes=["p/r/a-one"], focus={"project": "..", "repo": "r", "change": "a-one"}),
+             "  p/r/a-one no tasks yet\n"),
+            ("focus file that is not json", dict(changes=["p/r/a-one"], focus="not json"), "  p/r/a-one no tasks yet\n"),
+            ("an underscore repo keeps its focus", dict(changes=["p/my_repo/x"], focus={"project": "p", "repo": "my_repo", "change": "x"}),
+             "* p/my_repo/x no tasks yet\n"),
+            ("names with a space or a control character are not listed",
+             dict(changes=["p/r/a-one", "p/r/a b", "p/r/a\x1bb"]), "  p/r/a-one no tasks yet\n"),
+        ]
+        for label, spec, expected in cases:
+            with self.subTest(label):
+                self.setUp()
+                worktrees = spec.pop("worktrees", [])
+                module, work, _ = self.setup_work(**spec)
+                for tree in worktrees:
+                    project, repo, kind, change = tree.split("/")
+                    (work / "projects" / project / "worktrees" / repo / kind / change).mkdir(parents=True)
+                self.assertEqual(self.main(module, "list", "acme"), (0, expected, "", 0))
+        with self.subTest("unreadable tasks.md"):
+            if os.geteuid() == 0:
+                self.skipTest("root reads anything")
+            module, work, _ = self.setup_work(changes=[("p/r/a-one", "- [ ] 1 Go\n")])
+            path = work / "projects/p/repos/r/openspec/changes/a-one/tasks.md"
+            path.chmod(0)
+            try:
+                self.assertEqual(self.main(module, "list", "acme"), (0, "  p/r/a-one no tasks yet\n", "", 0))
+            finally:
+                path.chmod(0o644)
+        with self.subTest("no process, no write"):
+            module, work, client = self.setup_work(changes=[("p/r/a-one", "- [ ] 1 Go\n")])
+            before = sorted((str(p), p.stat().st_mtime_ns) for root in (work, client) for p in root.rglob("*"))
+            self.assertEqual(self.main(module, "list", "acme"), (0, "  p/r/a-one 0/1 · next 1 Go\n", "", 0))
+            self.assertEqual(before, sorted((str(p), p.stat().st_mtime_ns) for root in (work, client) for p in root.rglob("*")))
+
+    def test_switch_focuses_one_change(self):
+        two = ["p/r/a-one", "p/r/b-one"]
+        sms = ["p/r/sms", "q/s/sms"]
+        old = {"project": "p", "repo": "r", "change": "a-one"}
+        cases = [
+            ("by change name", dict(changes=two), "b-one", 0, "* p/r/b-one no tasks yet\n", "",
+             {"project": "p", "repo": "r", "change": "b-one"}),
+            ("by qualified name", dict(changes=sms), "s/sms", 0, "* q/s/sms no tasks yet\n", "",
+             {"project": "q", "repo": "s", "change": "sms"}),
+            ("by full name replaces the focus", dict(changes=two, focus=old), "p/r/b-one", 0, "* p/r/b-one no tasks yet\n", "",
+             {"project": "p", "repo": "r", "change": "b-one"}),
+            ("unknown name keeps the focus", dict(changes=["p/r/a-one"], focus=old), "nope", 1, "",
+             "no change 'nope' in flight; see: factotum list acme\n", old),
+            ("ambiguous name", dict(changes=sms), "sms", 1, "",
+             "'sms' matches several changes; name one of:\np/r/sms\nq/s/sms\n", None),
+        ]
+        for label, spec, name, code, out, err, focus in cases:
+            with self.subTest(label):
+                self.setUp()
+                module, _, client = self.setup_work(**spec)
+                path = client / "state" / "focus.json"
+                before = path.read_bytes() if path.exists() else None
+                self.assertEqual(self.main(module, "switch", "acme", name), (code, out, err, 0))
+                if focus is None:
+                    self.assertFalse(path.exists())
+                elif code:
+                    self.assertEqual(path.read_bytes(), before)
+                else:
+                    self.assertEqual(json.loads(path.read_text()), focus)
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        with self.subTest("an underscore repo can be switched to"):
+            self.setUp()
+            module, _, _ = self.setup_work(changes=["p/my_repo/x"])
+            self.assertEqual(self.main(module, "switch", "acme", "x"), (0, "* p/my_repo/x no tasks yet\n", "", 0))
+            self.assertEqual(self.main(module, "list", "acme"), (0, "* p/my_repo/x no tasks yet\n", "", 0))
+        with self.subTest("a name with a space is not switchable"):
+            self.setUp()
+            module, _, client = self.setup_work(changes=["p/r/a b"])
+            code, out, err, _ = self.main(module, "switch", "acme", "a b")
+            self.assertEqual((code, out), (1, ""))
+            self.assertFalse((client / "state" / "focus.json").exists())
+        with self.subTest("an unwritable state folder exits 1 without a traceback"):
+            self.setUp()
+            module, _, client = self.setup_work(changes=["p/r/a-one"])
+            (client / "state").write_text("in the way")
+            code, out, err, _ = self.main(module, "switch", "acme", "a-one")
+            self.assertEqual((code, out), (1, ""))
+            self.assertEqual(err.count("\n"), 1)
+            self.assertNotIn("Traceback", err)
+        with self.subTest("the list follows the switch"):
+            self.setUp()
+            module, _, _ = self.setup_work(changes=two, focus={"project": "p", "repo": "r", "change": "b-one"})
+            self.assertEqual(self.main(module, "switch", "acme", "a-one")[0], 0)
+            self.assertEqual(self.main(module, "list", "acme"),
+                             (0, "* p/r/a-one no tasks yet\n  p/r/b-one no tasks yet\n", "", 0))
+
+    def test_list_and_switch_are_reserved_client_names(self):
+        for name in ("list", "switch"):
+            with self.subTest(name):
+                result = self.run_core("client", "--new", name)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.home / ".factotum" / "clients" / name).exists())
+        module, _, _ = self.setup_work()
+        for label, args, code, err in (
+                ("missing client", ["list"], 2, self.USAGE),
+                ("missing change name", ["switch", "acme"], 2, self.USAGE),
+                ("unknown client", ["list", "ghost"], 1, "No client 'ghost'. Create it with: factotum client --new ghost\n")):
+            with self.subTest(label):
+                self.assertEqual(self.main(module, *args), (code, "", err, 0))
+
+
 class BarTests(CoreTestCase):
     # Reuse LaunchTests' helpers without inheriting its test methods (they would run twice).
     load = LaunchTests.load
@@ -2059,6 +2220,46 @@ for line in sys.stdin:
             shutil.rmtree(work / "projects")
             put("archive", "- [ ] 1 Archived\n")
             self.assertEqual(run(), (0, "factotum: acme\nno connectors\n", 0))
+
+    def test_status_line_follows_the_focused_change(self):
+        work = self.home / "work"
+        client = self.make_client("acme", {"workspace": str(work)})
+        module = self.load()
+        changes = work / "projects" / "p" / "repos" / "r" / "openspec" / "changes"
+
+        def put(change, text, age=0):
+            path = changes / change / "tasks.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            os.utime(path, (time.time() - age, time.time() - age))
+
+        def focus(text):
+            (client / "state").mkdir(exist_ok=True)
+            (client / "state" / "focus.json").write_text(text)
+
+        def run():
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, {"HOME": str(self.home), "NO_COLOR": "1"}), \
+                    mock.patch.object(module.subprocess, "Popen") as popen, \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                module.main(["status-line", "acme"])
+            self.assertEqual((popen.call_count, err.getvalue()), (0, ""))
+            return out.getvalue().splitlines()[2:]
+
+        put("old-one", "- [ ] 1 Old\n", age=100)
+        put("new-one", "- [ ] 1 Go\n")
+        with self.subTest("the focused change wins over a newer tasks.md"):
+            focus(json.dumps({"project": "p", "repo": "r", "change": "old-one"}))
+            self.assertEqual(run(), ["plan: old-one 0/1 · next 1 Old"])
+        with self.subTest("a focus without tasks shows no plan row"):
+            (changes / "draft").mkdir()
+            focus(json.dumps({"project": "p", "repo": "r", "change": "draft"}))
+            self.assertEqual(run(), [])
+        with self.subTest("a stale or damaged focus falls back to the newest tasks.md"):
+            for text in (json.dumps({"project": "p", "repo": "r", "change": "gone"}),
+                         json.dumps({"project": "..", "repo": "r", "change": "x"}), "{not json"):
+                focus(text)
+                self.assertTrue(run()[0].startswith("plan: new-one "), text)
 
     def test_status_line_chooses_themed_or_plain_look(self):
         self.make_client("acme")

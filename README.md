@@ -69,6 +69,8 @@ factotum                  # list clients
 factotum <client>         # start the lead, continuing the last chat
 factotum <client> fresh   # start with a brand-new chat
 factotum config <client>  # every setting, its value and where it came from
+factotum list <client>    # list the changes in flight, * on the one in focus
+factotum switch <client> <change>  # move the focus to one change in flight
 factotum setup            # check the relied-on plugins and openspec; installs missing plugins after you say yes
 fct <client>              # the same command, shorter
 ```
@@ -90,6 +92,7 @@ fct <client>              # the same command, shorter
   notes.md                       # optional: standing facts and lessons (you write it)
   threads.md                     # optional: open threads (the lead keeps it)
   state/claude-settings.json     # written at each launch
+  state/focus.json               # written by factotum switch: the change in focus
 ```
 
 for each markdown file the client's copy beats the global one, which beats the

@@ -5,6 +5,8 @@ Usage:
   factotum.py                                      List clients
   factotum.py [--harness <name>] <client> [fresh]  Start the lead in the client's workspace
   factotum.py [--harness <name>] config <client>   Every setting, its value and source
+  factotum.py list <client>                        List the changes in flight in the client's workspace
+  factotum.py switch <client> <change>             Move the client's focus to one change in flight
   factotum.py setup                                Check the relied-on plugins and openspec; install plugins (asks)
   factotum.py use [stable | beta | <version>]      List installed Homebrew versions, or put one on PATH
   factotum.py upgrade [--beta]                     Upgrade the stable (or beta) Homebrew formula
@@ -17,6 +19,7 @@ Settings live in two files, the only locations:
   ~/.factotum/clients/<client>/factotum.settings.json one client (wins over global)
 """
 import fnmatch
+import glob
 import hashlib
 import json
 import os
@@ -67,10 +70,12 @@ THEME_BAD = "239;68;68"
 THEME_TEXT = "255;255;255"
 THEME_CODE = re.compile(r"\x1b\[[0-9;]*m")
 STATE_WORDS = {"connected": "ok", "needs-auth": "reauth", "failed": "not connected"}
-RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "setup", "status-line", "upgrade", "use", "version"}
+RESERVED = {"client", "config", "connector-state", "fresh", "hook", "hook-auto", "help", "list", "setup", "status-line", "switch", "upgrade", "use", "version"}
 SEMVER = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-beta\.(?:0|[1-9]\d*))?\Z", re.ASCII)
 TAP = "antch57/tap"
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# One rule for project, repo and change folder names in the focus, list and switch (fullmatch: no trailing newline).
+FOCUS_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
         "status_line", "visuals")
 STRING_KEYS = ("harness", "workspaces", "workspace", "model")
@@ -685,8 +690,16 @@ def plan_row(change, text, columns):
     return row[:width - 1] + "…" if width and len(row) > width else row
 
 
-def active_tasks(workspace):
-    """(change, text) of the newest tasks.md under the workspace's projects, archive skipped; None when there is none."""
+def active_tasks(workspace, focus=None):
+    """(change, text) of the focused change's tasks.md, else the newest one under the workspace's projects; None when there is none."""
+    if focus:
+        folder = Path(workspace).expanduser() / "projects" / focus[0] / "repos" / focus[1] / "openspec" / "changes" / focus[2]
+        if folder.is_dir() and not folder.is_symlink():
+            path = folder / "tasks.md"
+            if path.is_symlink() or not path.is_file():
+                return None
+            with open(path, "rb") as handle:
+                return focus[2], handle.read(PLAN_READ_MAX).decode("utf-8", "replace")
     best, best_time = None, None
     for path in Path(workspace).expanduser().glob("projects/*/repos/*/openspec/changes/*/tasks.md"):
         if path.parent.name == "archive" or path.is_symlink() or not path.is_file():
@@ -811,7 +824,7 @@ def status_line(client):
     plan = None
     if CLIENT_NAME.match(client) and (home_dir() / "clients" / client).is_dir():
         try:
-            plan = active_tasks(next(value for key, value, _ in resolve(client) if key == "workspace"))
+            plan = active_tasks(next(value for key, value, _ in resolve(client) if key == "workspace"), read_focus(client))
         except Exception:
             plan = None
     columns = os.environ.get("COLUMNS")
@@ -1171,6 +1184,90 @@ def installed_formulae(brew):
                 and name not in installed:
             installed.append(name)
     return installed
+
+
+def read_focus(client):
+    """The (project, repo, change) in state/focus.json, or None when it is missing, damaged or names a path trick."""
+    try:
+        data = json.loads((home_dir() / "clients" / client / "state" / "focus.json").read_text())
+        key = tuple(data[name] for name in ("project", "repo", "change"))
+    except Exception:
+        return None
+    if not all(isinstance(part, str) and FOCUS_NAME.fullmatch(part) for part in key) or key[2] == "archive":
+        return None
+    return key
+
+
+def scan_changes(workspace):
+    """Every change in flight as (project, repo, change, folder), sorted; archive, symlinks and non-folders skipped."""
+    found = []
+    for folder in Path(workspace).expanduser().glob("projects/*/repos/*/openspec/changes/*"):
+        if folder.name == "archive" or folder.is_symlink() or not folder.is_dir():
+            continue
+        names = (folder.parts[-6], folder.parts[-4], folder.name)
+        if all(FOCUS_NAME.fullmatch(part) for part in names):
+            found.append((*names, folder))
+    return sorted(found)
+
+
+def change_line(workspace, found, focus):
+    """One list line for a scanned change: mark, project/repo/change, progress and next task, branch."""
+    project, repo, change, folder = found
+    state = "no tasks yet"
+    path = folder / "tasks.md"
+    try:
+        if not path.is_symlink() and path.is_file():
+            with open(path, "rb") as handle:
+                progress = plan_progress(handle.read(PLAN_READ_MAX).decode("utf-8", "replace"))
+            if progress:
+                done, total, number, title = progress
+                nxt = "all done" if number is None else "next " + (number + " " + title if number else title)
+                state = "%d/%d · %s" % (done, total, nxt)
+    except OSError:
+        pass
+    trees = sorted(Path(workspace).expanduser().glob("projects/%s/worktrees/%s/*/%s" % (glob.escape(project), glob.escape(repo), glob.escape(change))))
+    branch = " · %s/%s" % (trees[0].parent.name, change) if trees else ""
+    return "%s %s/%s/%s %s%s" % ("*" if focus == (project, repo, change) else " ", project, repo, change, state, branch)
+
+
+def list_command(client):
+    """Print one line per change in flight in the client's workspace; never write or start a process."""
+    workspace = next(value for key, value, _ in resolve(client) if key == "workspace")
+    focus = read_focus(client)
+    lines = [change_line(workspace, found, focus) for found in scan_changes(workspace)]
+    print("\n".join(lines) if lines else "No changes in flight.")
+    return 0
+
+
+def switch_command(client, name):
+    """Point the client's focus at the one change in flight that name matches; refuse none or several."""
+    workspace = next(value for key, value, _ in resolve(client) if key == "workspace")
+    found = scan_changes(workspace)
+    matches = [item for item in found if name in (item[2], "%s/%s" % (item[1], item[2]), "%s/%s/%s" % item[:3])]
+    if not matches:
+        print("no change '%s' in flight; see: %s list %s" % (name, NAME, client), file=sys.stderr)
+        return 1
+    if len(matches) > 1:
+        print("'%s' matches several changes; name one of:" % name, file=sys.stderr)
+        print("\n".join("%s/%s/%s" % item[:3] for item in matches), file=sys.stderr)
+        return 1
+    project, repo, change, _ = matches[0]
+    state = home_dir() / "clients" / client / "state"
+    temp = state / ("focus.json.%d.tmp" % os.getpid())
+    try:
+        private_dir(state)
+        write_private(temp, json.dumps({"project": project, "repo": repo, "change": change}))
+        os.replace(temp, state / "focus.json")
+    except OSError as error:
+        print("could not save the focus: %s" % error.strerror, file=sys.stderr)
+        return 1
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+    print(change_line(workspace, matches[0], (project, repo, change)))
+    return 0
 
 
 def use_command(args):
@@ -1698,6 +1795,18 @@ def main(argv):
         return use_command(args[1:])
     if args[0] == "upgrade":
         return upgrade_command(args[1:])
+    if args[0] in ("list", "switch"):
+        if len(args) != (2 if args[0] == "list" else 3):
+            print("usage: %s.py list <client> | switch <client> <change>" % NAME, file=sys.stderr)
+            return 2
+        if not CLIENT_NAME.match(args[1]) or not (home_dir() / "clients" / args[1]).is_dir():
+            print("No client '%s'. Create it with: %s client --new %s" % (args[1], NAME, args[1]), file=sys.stderr)
+            return 1
+        try:
+            return list_command(args[1]) if args[0] == "list" else switch_command(args[1], args[2])
+        except SettingsError as err:
+            print(err, file=sys.stderr)
+            return 1
     if args[0] == "status-line" and len(args) == 2:
         return status_line(args[1])
     if args[0] == "connector-state" and len(args) == 2:
@@ -1720,7 +1829,7 @@ def main(argv):
     if args[0] == "setup":
         print("usage: factotum.py setup (takes no arguments)", file=sys.stderr)
         return 2
-    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | setup | use | upgrade", file=sys.stderr)
+    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | list <client> | switch <client> <change> | setup | use | upgrade", file=sys.stderr)
     return 2
 
 
