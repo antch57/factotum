@@ -30,4 +30,4 @@ The lead has an ordered plan, or a list of questions that block one.
 
 ## Report
 
-Ordered steps with their dependencies, then risks, then numbered questions. Say that the plan is not approval: the user approves the change. End with `RESULT: done - <n steps, the biggest risk>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+Ordered steps with their dependencies, then risks, then numbered questions. Say that the plan is not approval: the user approves the change. End with the shared `RESULT:` footer.

@@ -65,7 +65,8 @@ built-in one. The global and client `.mcp.json` files both load.
    client's `notes.md` and `threads.md` in full, and a `flow:` line with the path
    of `flow.md`. The OpenSpec flow text itself is not in the prompt: the lead reads
    it from that path when it plans, builds, finishes, archives or switches a change. Build each sub-agent's prompt from its
-   role file, then the shared rules, style and personality as written.
+   role file, then the shared rules and style as written. The personality is
+   not sent to sub-agents.
 4. Write the client's Claude settings to `state/claude-settings.json` (the
    guard hook, the plugins the client enables, a status line with the
    client and its connectors, and deny rules that block Edit and Write on the

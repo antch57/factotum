@@ -69,11 +69,24 @@ why, and the user-visible impact. Never change files.
 | `model` | default model. the `models` setting overrides it. |
 | `tools` | comma-separated tools the role may use. |
 | `disallowedTools` | comma-separated tools the role may not use. |
+| `skills` | comma-separated skill names, passed to claude code as written. what claude code does with them is not verified here. |
+| `mcpServers` | comma-separated MCP server names, passed to claude code as written. what claude code does with them is not verified here. |
 
-every role also gets the shared sub-agent rules (`RULES.md`), the technical
-style and the personality appended to its body. a `{client}` placeholder in
-those shared files is replaced by the client's name; the role's own body is not
-changed. the role's name comes from its file name.
+the built-in roles set neither `skills` nor `mcpServers`. factotum passes both
+keys through unchanged, but it has not verified that claude code applies them to
+a sub-agent. before you depend on either key, check it with a test launch.
+
+every role's prompt is its body, then the shared sub-agent rules (`RULES.md`),
+then the technical style. the personality is not added: it reaches only the
+lead. a `{client}` placeholder in the shared files is replaced by the client's
+name; the role's own body is not changed. the role's name comes from its file
+name.
+
+a custom role should end its report with the result footer described in
+[the lead and its roles](../concepts/lead-and-roles.md#the-result-footer):
+`RESULT: <done|failed|blocked|questions> {json}`. a role copied from an older
+factotum still ends with a free-text `RESULT:` line. the lead asks for the
+footer once and then treats the report as `failed`, so update the copy.
 
 ## add a role
 
@@ -98,8 +111,9 @@ a role named in `models` gets that model:
     becomes an instruction to read that skill's `SKILL.md` from your installed
     plugins, or a note that the skill is not available. the built-in design,
     build and review roles use this for their openspec, test-first and review
-    skills. if those plugins are not installed, the sub-agent says so in its
-    report and follows the rest of its brief. for superpowers and sharp-edges
+    skills (build reads its skills only for a non-trivial task). if those
+    plugins are not installed, the sub-agent says so in its report and follows
+    the rest of its brief. for superpowers and sharp-edges
     the note also says you can install them with `factotum setup`.
 
 ## pin a skill

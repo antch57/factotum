@@ -346,8 +346,7 @@ def agents_json(client):
     models = {key[len("models."):]: value for key, value, source in resolve(client)
               if key.startswith("models.") and source != "built-in"}
     shared = []
-    for name, builtin in (("RULES.md", "sub_agents/RULES.md"), ("style.md", "styles/conventional.md"),
-                          ("personality.md", "personalities/default.md")):
+    for name, builtin in (("RULES.md", "sub_agents/RULES.md"), ("style.md", "styles/conventional.md")):
         path = resolve_markdown(client, name, builtin)
         if path:
             shared.append(path.read_text().rstrip().replace("{client}", client))
@@ -360,7 +359,7 @@ def agents_json(client):
         model = models.get(role) or meta.get("model") or DEFAULT_MODELS.get(role)
         if model:
             agent["model"] = model
-        for key in ("tools", "disallowedTools"):
+        for key in ("tools", "disallowedTools", "skills", "mcpServers"):
             if meta.get(key):
                 agent[key] = [t.strip() for t in meta[key].split(",") if t.strip()]
         agents[role] = agent

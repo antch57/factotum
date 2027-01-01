@@ -15,14 +15,14 @@ A goal needs a proposal, design, specs and tasks before anything is built.
 ## How
 
 - Work out the design with {skill:superpowers:brainstorming}, then write the change: `openspec new change <change>`, then `openspec instructions <artifact> --change <change>` for proposal, specs, design and tasks, then `openspec validate <change>`, fixing what it reports.
-- If `openspec` is not on `PATH`, stop: do not write a change folder by hand. Report that the user needs `npm install -g @fission-ai/openspec@latest` (or `factotum setup` to check), and end with `RESULT: failed`.
+- If `openspec` is not on `PATH`, stop: do not write a change folder by hand. Report that the user needs `npm install -g @fission-ai/openspec@latest` (or `factotum setup` to check), and end with status `failed`.
 - Where brainstorming says to invoke `superpowers:writing-plans` (or any other superpowers skill), write the change this way instead: superpowers skills are read from disk here, never loaded as skills.
-- Brainstorming's "human partner" is the lead: put what you would ask them in your `RESULT: questions` list. You cannot talk to the user directly, so put open points as numbered questions.
+- Brainstorming's "human partner" is the lead: put what you would ask them in `q`. You cannot talk to the user directly, so put open points as numbered questions.
 - Clarify the goal, constraints, non-goals, and affected users. Reuse existing patterns before inventing new ones. Surface tradeoffs and open decisions before implementation starts.
 - Every acceptance scenario must be testable on its own.
+- End every task in `tasks.md` with a `refs:` line naming the spec requirements, design decisions and code symbols that task needs, so the build reads only those.
 - In `tasks.md`, under `## Workflow follow-up`, add a bullet (not a checkbox) before the archive bullet saying the lead will run review and security review in parallel once, before the pull request opens.
 - Send one `planner` helper first, then write `tasks.md` from its ordered plan.
-- For substantial planning, split independent goals, constraints, and acceptance-scenario threads among helpers, then synthesize one coherent proposal. Do not duplicate exploration; keep a single continuous design trace with one agent.
 - Also write `brief.md` in the change folder: the working notes every build reads before starting, at most about 40 lines:
   - **Test:** the exact command for the full suite and for one test file, and the baseline (tests and assertions passing today).
   - **House style:** start from the Technical style section below, then add what this repo enforces: indentation, naming, file layout, the lint and format commands.
@@ -41,4 +41,4 @@ The change validates and the draft is ready for approval.
 
 ## Report
 
-Say what the change covers and any open questions. End with `RESULT: done - ready for approval`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+Say what the change covers and any open questions. End with the shared footer as `RESULT: done` with `sum` "ready for approval", or `questions`.

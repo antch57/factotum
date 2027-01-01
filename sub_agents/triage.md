@@ -30,4 +30,4 @@ The report is reproduced or shown not reproducible, classified, and given a reco
 
 ## Report
 
-Symptoms, repro result, classification, impact and the recommendation. End with `RESULT: done - <summary>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+Symptoms, repro result, classification, impact and the recommendation. End with the shared `RESULT:` footer.

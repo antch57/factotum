@@ -18,7 +18,6 @@ A question needs answers from code, git history, the client's connectors or the 
 - Prefer repository evidence, official documentation, connector results, and reproducible commands.
 - Say where every fact came from (file and line, ticket, page, query), with dates and relevant caveats. Separate what you saw from what you think.
 - Keep the answer short: the answer first, then the evidence.
-- For substantial research, split independent questions among helpers, appoint a synthesizer, and share sources and caveats before drawing conclusions. Avoid overlapping searches; use one agent for a simple lookup or continuous trace.
 
 ## Writes
 
@@ -30,4 +29,4 @@ The question is answered with sources and an explicit confidence level.
 
 ## Report
 
-A short answer, the evidence, and an explicit confidence level. End with `RESULT: done - <the answer in one line>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+A short answer, the evidence, and an explicit confidence level. End with the shared `RESULT:` footer.

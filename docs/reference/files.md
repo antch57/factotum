@@ -10,9 +10,9 @@ where every file lives, who writes it and what it does.
 | `.mcp.json` | you | connectors for every client. loads together with the client's file. |
 | `lead.md` | you | replaces the built-in lead for every client without its own. |
 | `flow.md` | you | replaces the built-in openspec flow for every client without its own. read from disk when the lead needs it. |
-| `personality.md` | you | voice, tone and sub-agent names for every client without its own. |
-| `style.md` | you | technical style for every client without its own. |
-| `RULES.md` | you | replaces the built-in sub-agent rules. |
+| `personality.md` | you | voice, tone and sub-agent names for the lead, for every client without its own. sub-agents get no personality. |
+| `style.md` | you | technical style for the lead and every sub-agent, for every client without its own. |
+| `RULES.md` | you | replaces the built-in sub-agent rules, which are keyed and state the result footer. sent to every sub-agent. |
 | `roles/<role>.md` | you | overrides a built-in role, or adds a role, for every client. |
 
 all are optional, and so is the folder: factotum treats missing files as empty.
@@ -113,7 +113,7 @@ folder has its own copy. copy one into your folder to override it.
 |---|---|
 | `lead.md` | the lead's role: the keyed rules (gates, size, threads, dispatch). |
 | `flow.md` | the openspec flow, switching and go mode. read from disk when the lead needs it. |
-| `sub_agents/RULES.md` | the shared sub-agent rules. |
+| `sub_agents/RULES.md` | the shared sub-agent rules: one keyed rule per line, with the result footer. sent to every sub-agent with the role body and the style. |
 | `sub_agents/<role>.md` | the eight role files: `design`, `planner`, `build`, `review`, `research`, `security`, `docs`, `triage`. |
 | `personalities/default.md`, `focused.md`, `playful.md` | the built-in voices. `default.md` also holds the default sub-agent names (`## Sub-agent names`), which the lead uses when a personality has no such section. |
 | `styles/conventional.md` | the built-in technical style. |

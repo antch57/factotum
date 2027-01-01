@@ -31,4 +31,4 @@ Findings are reported, or you say plainly that nothing worth fixing remains.
 
 ## Report
 
-Findings ranked most severe first, each with file and line, what is wrong and a concrete failure case. End with `RESULT: done - <n findings, the worst one>`, `RESULT: failed - <why>` or `RESULT: questions - <what>`.
+Findings ranked most severe first, each with file and line, what is wrong and a concrete failure case. End with the shared `RESULT:` footer.
