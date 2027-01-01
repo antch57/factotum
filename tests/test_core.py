@@ -999,7 +999,7 @@ class OutwardGuardTests(CoreTestCase):
         return module.shell_reason(command)
 
     def test_sub_agent_is_denied_and_the_lead_must_ask(self):
-        for tool, tool_input in (("Bash", {"command": "git push origin feat/x"}),
+        for tool, tool_input in (("Bash", {"command": "git push origin --tags"}),
                                  ("mcp__jira__createJiraIssue", {}),
                                  ("mcp__slack__slack_send_message", {}),
                                  ("Bash", {"command": "aws s3 rm s3://bucket/key"})):
@@ -1111,6 +1111,73 @@ class OutwardGuardTests(CoreTestCase):
 
     def test_other_agent_types_skip_the_header(self):
         self.assertIsNone(self.decide("Agent", {"subagent_type": "Explore", "prompt": "fix the bug"}, sub=False))
+
+
+class PushGateTests(CoreTestCase):
+    """A lead push of a branch is asked only once the review marker is at HEAD or an ancestor."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.home / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "feat/x")
+        self.commit("one")
+        self.first = self.git("rev-parse", "HEAD")
+        self.commit("two")
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t",
+                   GIT_COMMITTER_EMAIL="t@x")
+        done = subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, text=True,
+                              env=env)
+        return done.stdout.strip()
+
+    def commit(self, name):
+        (self.repo / name).write_text(name)
+        self.git("add", name)
+        self.git("commit", "-q", "-m", name)
+
+    def mark(self, sha, branch="feat/x"):
+        self.git("config", "branch.%s.fct-reviewed" % branch, "%s beta" % sha)
+
+    def decide(self, command, sub=False):
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.repo)}
+        if sub:
+            payload["agent_id"] = "agent-1"
+        done = subprocess.run([sys.executable, str(SCRIPT), "hook", "acme"], input=json.dumps(payload),
+                              capture_output=True, text=True, env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        out = json.loads(done.stdout)["hookSpecificOutput"]
+        return out["permissionDecision"], out["permissionDecisionReason"]
+
+    def test_a_reviewed_branch_is_asked(self):
+        for sha in (self.git("rev-parse", "HEAD"), self.first):  # reviewed HEAD, and a fix pushed after the review
+            self.mark(sha)
+            for command in ("git push -u origin feat/x", "git push"):
+                with self.subTest(sha=sha, command=command):
+                    self.assertEqual(self.decide(command)[0], "ask")
+
+    def test_an_unreviewed_branch_is_denied_with_the_command(self):
+        decision, reason = self.decide("git push -u origin feat/x")
+        self.assertEqual(decision, "deny")
+        self.assertIn("fct-reviewed", reason)
+
+    def test_a_rebased_branch_is_denied(self):
+        self.mark(self.first)
+        self.git("checkout", "-q", "--orphan", "other")
+        self.commit("three")
+        self.git("branch", "-q", "-M", "feat/x")
+        self.assertEqual(self.decide("git push")[0], "deny")
+
+    def test_tags_deletes_and_archive_branches_skip_the_marker(self):
+        self.git("checkout", "-q", "-b", "chore/archive-x")
+        for command in ("git push -u origin chore/archive-x", "git push origin --delete feat/x",
+                        "git push origin :feat/x", "git push --tags", "git push origin refs/tags/v1"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command)[0], "ask")
+
+    def test_a_sub_agent_cannot_write_the_marker(self):
+        self.assertEqual(self.decide('git config branch.feat/x.fct-reviewed "abc beta"', sub=True)[0], "deny")
 
 
 class WrongTypeTests(CoreTestCase):

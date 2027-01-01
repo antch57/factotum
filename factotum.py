@@ -1871,6 +1871,53 @@ def outward_reason(payload, allowed):
     return shell_reason(command) if isinstance(command, str) else None
 
 
+def git_out(where, *args):
+    """Run git in where with a 2 s limit; the exit code and its output."""
+    done = subprocess.run(["git", "-C", where, *args], capture_output=True, text=True, timeout=2,
+                          env=dict(os.environ, LC_ALL="C"))
+    return done.returncode, done.stdout.strip()
+
+
+def push_gate(command, cwd):
+    """Why the lead's git push has no review marker yet, or None when it is exempt or reviewed."""
+    for words in shell_calls(command):
+        words = program_words(words)
+        if words[:1] != ["git"] or git_reason(words[1:]) != "git push":
+            continue
+        args = words[1:]
+        where = os.path.join(cwd, args[args.index("-C") + 1]) if "-C" in args[:args.index("push")] else cwd
+        rest = args[args.index("push") + 1:]
+        refs = plain_words(rest)[1:]
+        if {"--tags", "--delete", "-d"}.intersection(rest) or any(r.startswith((":", "refs/tags/")) for r in refs):
+            continue
+        branch = refs[0].split(":")[0].lstrip("+").removeprefix("refs/heads/") if refs else "HEAD"
+        if branch == "HEAD":
+            code, branch = git_out(where, "symbolic-ref", "--short", "HEAD")
+            if code != 0:
+                return "the push has no branch to check for a review marker (detached HEAD?)"
+        if branch.startswith("chore/archive-"):
+            continue
+        command_hint = ('After the code review and security review, run: git config branch.%s.fct-reviewed '
+                        '"$(git rev-parse HEAD) <base>"' % branch)
+        code, marker = git_out(where, "config", "--get", "branch.%s.fct-reviewed" % branch)
+        sha = marker.split(" ")[0]
+        if code != 0 or not re.fullmatch(r"[0-9a-f]{7,64}", sha):
+            return "branch %s has no review marker. %s" % (branch, command_hint)
+        if git_out(where, "merge-base", "--is-ancestor", sha, "refs/heads/" + branch)[0] != 0:
+            return "the review marker of branch %s is not an ancestor of it. %s" % (branch, command_hint)
+    return None
+
+
+def marker_write(command):
+    """Does this shell text run git config on a review marker key?"""
+    for words in shell_calls(command):
+        words = program_words(words)
+        if words[:1] == ["git"] and "config" in plain_words(words[1:])[:1] and any(
+                w.endswith(".fct-reviewed") for w in words[2:]):
+            return True
+    return False
+
+
 def run_guard(client):
     """Read a PreToolUse payload on stdin and print a deny or, for the lead's outward calls, a prompt to the user."""
     decision = "deny"
@@ -1897,6 +1944,9 @@ def run_guard(client):
                     r"subagent: \S+ / repo: (\S+|-) / change: (\S+|-) / task( \d+)?: .+", first):
                 reason = ("a role brief starts with the header line 'subagent: <name> / repo: <repo or -> / "
                           "change: <change or -> / task: <text>'")
+        command = tool_input.get("command") if isinstance(tool_input.get("command"), str) else ""
+        if not reason and payload.get("agent_id") and marker_write(command):
+            reason = "only the lead records the review marker (a .fct-reviewed git config key)"
         if reason:
             reason += ". Do not retry or work around it."
         else:
@@ -1906,6 +1956,9 @@ def run_guard(client):
                            "action you wanted in your report")
             elif reason:
                 decision, reason = "ask", reason + " needs your yes"
+                gate = push_gate(command, str(payload.get("cwd") or os.getcwd())) if "git push" in reason else None
+                if gate:
+                    decision, reason = "deny", gate + ". Do not retry or work around it"
         if not reason:
             return 0
     except BaseException as err:
