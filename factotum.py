@@ -36,7 +36,6 @@ from urllib.parse import unquote
 
 NAME = "factotum"
 SETTINGS_FILE = NAME + ".settings.json"
-NOTE_LINES = 40
 MIN_CLAUDE = (2, 1, 295)
 LOOK_THEME = "custom:factotum-look:factotum"  # look/themes/factotum.json, loaded with --plugin-dir
 SPINNER_VERBS = {"mode": "append", "verbs": ["Delegating", "Briefing the crew", "Lining it up",
@@ -247,10 +246,7 @@ def lead_prompt(client):
         path = home_dir() / "clients" / client / name
         if name == "notes.md" and not path.is_file():
             continue
-        lines = path.read_text().splitlines() if path.is_file() else []
-        text = "\n".join(lines[:NOTE_LINES])
-        if len(lines) > NOTE_LINES:
-            text += "\n(%s was cut at %d lines; trim it.)" % (name, NOTE_LINES)
+        text = path.read_text().rstrip("\n") if path.is_file() else ""
         if name == "threads.md" and not text.strip():
             text = "No open threads yet. Create this file when you save the first one."
         parts.append("## %s\n%s" % (path, text))

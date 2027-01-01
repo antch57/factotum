@@ -190,12 +190,13 @@ class LeadPromptTests(CoreTestCase):
                 self.assertIn(str(path), prompt)
                 self.assertEqual(path.exists(), case == "empty")
 
-    def test_a_long_threads_file_is_cut(self):
+    def test_long_notes_and_threads_load_in_full(self):
+        self.write_md("notes.md", "".join("N%d\n" % n for n in range(1, 201)), "acme")
         self.write_md("threads.md", "".join("T%d\n" % n for n in range(1, 51)), "acme")
         prompt = self.build()
-        self.assertIn("T40", prompt)
-        self.assertNotIn("T41", prompt)
-        self.assertIn("threads.md was cut at 40 lines", prompt)
+        self.assertIn("N200", prompt)
+        self.assertIn("T50", prompt)
+        self.assertNotIn("was cut at", prompt)
 
     def test_voice_only_personality_keeps_the_default_names(self):
         self.write_md("personality.md", "CLIENT-P", "acme")
