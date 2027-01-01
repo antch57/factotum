@@ -29,6 +29,7 @@ all are optional, and so is the folder: factotum treats missing files as empty.
 | `threads.md` | the lead | open threads. read at the start of every session. |
 | `state/claude-settings.json` | factotum | written at each launch. do not edit. |
 | `state/connectors.json` | factotum | the last connector check, written by the status line's background check: connector names and words only, owner-only (0600). the status line reads it. do not edit. |
+| `state/focus.json` | factotum | the change in focus: `{"project", "repo", "change"}`, written only by `factotum switch`, owner-only (0600). the status line and `factotum list` read it. a missing or damaged file means no focus. do not edit. |
 | `state/connectors.lock` | factotum | present only while a connector check runs. do not edit. |
 
 only the client folder is required. `notes.md` and `threads.md` exist only per
@@ -49,9 +50,10 @@ client.
     <client>`, then a row with the connectors and their states, read from
     `state/connectors.json` (or `no connectors` when a known client has none; a
     client factotum does not know, and the one-row fallback, show the first row
-    alone), then a plan row for the newest `tasks.md` of an
-    open change in the client's workspace (its `projects/*/repos/*/openspec/changes/`
-    folders, `archive` skipped), read live from that file. a `statusLine` object in the client's own claude settings
+    alone), then a plan row for the active change: the one
+    `factotum switch` put in focus (`state/focus.json`) while its folder exists,
+    otherwise the newest `tasks.md` of an open change in the client's workspace
+    (its `projects/*/repos/*/openspec/changes/` folders, `archive` skipped), read live from that file. a `statusLine` object in the client's own claude settings
     (`.claude/settings.json` in the client folder) is kept as it is. if your own
     claude code settings (`~/.claude/settings.json`) set a `statusLine` object,
     factotum leaves yours showing and prints one `note:` line at launch. only an

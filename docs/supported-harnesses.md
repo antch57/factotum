@@ -94,11 +94,16 @@ plan: plan-role 1/3 · next 1.2 Add the role file
 - **row 3 (plan)** shows the active change's progress and its next task. it is
   left out when there is no active change, or when its `tasks.md` has no
   checkboxes. it is never right-aligned.
-  - the active change is the `tasks.md` with the newest modification time among
+  - the active change is the change in focus, set by `factotum switch` and kept in
+    `state/focus.json`, while its folder
+    `<workspace>/projects/<project>/repos/<repo>/openspec/changes/<change>/` exists and
+    is not a symbolic link. with no such focus (none set, damaged, or its folder
+    gone or archived) it is the `tasks.md` with the newest modification time among
     `<workspace>/projects/*/repos/*/openspec/changes/*/tasks.md`, where
     `<workspace>` is the client's `workspace` setting. a change folder named
     `archive` is skipped, and so is anything that is not a regular file.
-    touching a `tasks.md` makes its change the active one.
+    without a focus, touching a `tasks.md` makes its change the active one. a
+    focused change with no `tasks.md` shows no plan row.
   - the row reads `plan: <change> <done>/<total> · next <number> <title>`, for
     example `plan: plan-role 1/3 · next 1.2 Add the role file`. a box is done
     when it holds `x` or `X`. the number is the first word after the box when it

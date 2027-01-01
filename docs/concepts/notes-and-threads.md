@@ -42,7 +42,10 @@ factotum client --edit acme threads
 ```
 
 work you ask for that cannot start yet is queued there without asking. a
-detour is different: an idea, a bug or a side issue outside the current task,
+switching to another change in flight (see
+[workflow](workflow.md#switching-between-changes-in-flight)) parks the current one
+here too, with a line saying why, so `threads.md` still records what was set aside
+and what it waits on. a detour is different: an idea, a bug or a side issue outside the current task,
 whether you mention it or the lead or a sub-agent finds it. the lead keeps the
 current work going and asks in one line whether to work on it now or save it for
 later. it is saved only if you choose later. if you want neither or do not

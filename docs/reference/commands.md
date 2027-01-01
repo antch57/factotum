@@ -11,6 +11,8 @@ factotum                                   # list clients
 factotum <client>                          # start the lead, continuing the last chat
 factotum <client> fresh                    # start with a brand-new chat
 factotum config <client>                   # every setting, its value and its source
+factotum list <client>                     # list the changes in flight, * on the one in focus
+factotum switch <client> <change>          # move the focus to one change in flight
 factotum setup                             # check the relied-on plugins and openspec; install missing plugins on yes
 factotum use [stable | beta | <version>]   # list or switch the installed homebrew formula
 factotum upgrade [--beta]                  # upgrade the stable (or beta) homebrew formula
@@ -85,8 +87,8 @@ factotum client --list
     the client's workspace.
 
 names match `[A-Za-z0-9][A-Za-z0-9._-]*` and cannot be `client`, `config`,
-`connector-state`, `fresh`, `help`, `hook`, `hook-auto`, `setup`, `status-line`,
-`upgrade`, `use` or `version`. a client folder that is a symbolic link, or outside
+`connector-state`, `fresh`, `help`, `hook`, `hook-auto`, `list`, `setup`,
+`status-line`, `switch`, `upgrade`, `use` or `version`. a client folder that is a symbolic link, or outside
 `~/.factotum/clients/`, is refused. a wrong `client` form prints
 `usage: factotum client --new <name> | --edit <name> [file] | --delete <name> | --list`
 and exits 2.
@@ -175,6 +177,54 @@ exit codes: 0 on success, 1 when homebrew is missing or a brew step fails, 2 for
 bad target or extra arguments. a client folder named `use` can no longer be
 launched as `factotum use`; the name is reserved.
 
+## `list` and `switch`
+
+```sh
+factotum list <client>
+factotum switch <client> <change>
+```
+
+`list` prints one line per openspec change in flight in the client's workspace:
+every folder under `<workspace>/projects/<project>/repos/<repo>/openspec/changes/`
+except `archive`, a symbolic link or a file, sorted by project, then repo, then
+change. it only reads: it writes no file, starts no process and uses no network,
+and reads at most the first 256 kib of each `tasks.md`.
+
+```text
+  acme/api/sms-retry 3/7 · next 2.1 Add the backoff · feat/sms-retry
+* acme/web/login-fix 1/2 · next 1.2 Ship it
+  acme/web/theme no tasks yet
+```
+
+each line reads `<mark> <project>/<repo>/<change> <state>[ · <branch>]`. the mark
+is `*` on the change in focus and a space on the others. the state is
+`<done>/<total> · next <number> <title>`, `<done>/<total> · all done`, or
+`no tasks yet` when `tasks.md` is missing, unreadable or has no checkboxes. the
+branch is `<type>/<change>` of the first worktree folder found at
+`<workspace>/projects/<project>/worktrees/<repo>/<type>/<change>`, and is left out
+when there is none. with nothing in flight it prints `No changes in flight.`.
+
+`switch` moves the client's focus to one change in flight. `<change>` may be
+`<change>`, `<repo>/<change>` or `<project>/<repo>/<change>`, matched against the
+changes `list` shows. with one match it records the focus in
+`state/focus.json` in the client folder (owner-only, 0600), replacing any earlier
+focus, and prints that change's line with the `*` mark. it does not move
+files, branches or worktrees: the focus only says which change the status line
+shows. with no match it prints
+`no change '<name>' in flight; see: factotum list <client>` to stderr; with several
+it prints `'<name>' matches several changes; name one of:` and each match as
+`<project>/<repo>/<change>`. either way it exits 1 and leaves the focus as it was.
+
+a focus file that is missing, not valid JSON or names a path trick (or `archive`)
+is treated as no focus, with no error. see the
+[status line](#status-line) for how the focus picks the plan row.
+
+exit codes: 0 on success, 1 for an unknown client (`No client '<name>'. Create it
+with: factotum client --new <name>`) or a refused `switch`, 2 for a wrong number of
+arguments (`usage: factotum.py list <client> | switch <client> <change>`). a client
+folder named `list` or `switch` can no longer be launched by name; both names are
+reserved.
+
 ## `upgrade`
 
 ```sh
@@ -250,11 +300,14 @@ you can run them by hand to test a list; see
 [block github owners](../guides/blocked-owners.md). details of the check are in
 [blocked owners](../concepts/blocked-owners.md).
 
+<a id="status-line"></a>
+
 two more internal commands serve the status line. claude code runs
 `factotum status-line <client>` every 10 seconds; it prints the status line rows
 from the client's cached connector check (a `no connectors` row for a known
 client with none; one row alone for a client it does not know), adds a plan row
-for the newest `tasks.md` in the client's workspace when there is one, and starts
+for the active change when there is one (the change in focus, see `switch`, while its
+folder exists; otherwise the newest `tasks.md` in the client's workspace), and starts
 a background check when the cache is stale. it prints the themed look unless `visuals` is
 `false` or `NO_COLOR` is set to a non-empty value; then it prints the plain rows. the background check runs `factotum connector-state <client>`,
 which writes `state/connectors.json`. you do not run either by hand. see
@@ -265,7 +318,7 @@ which writes `state/connectors.json`. you do not run either by hand. see
 | code | meaning |
 |---|---|
 | 0 | success, including a hook that allows or denies the call (a deny is a printed decision, not a failure). |
-| 1 | a client, settings or version error: no such client, an unreadable settings file, an invalid harness, a harness that is not installed or is too old, or a `client`, `setup`, `use` or `upgrade` action that failed. |
+| 1 | a client, settings or version error: no such client, an unreadable settings file, an invalid harness, a harness that is not installed or is too old, or a `client`, `setup`, `use`, `upgrade`, `list` or `switch` action that failed. |
 | 2 | a usage error (an unrecognized command line or a missing `--harness` name), or a hook that denied but could not print its decision, in which case the reason goes to stderr. |
 
 when a launch succeeds, `factotum` is replaced by the harness, so the exit code

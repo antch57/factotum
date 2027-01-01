@@ -81,3 +81,14 @@ next task in the parked change. anything else you ask for is queued in
 `threads.md` without asking, and confirmed in one line such as
 `queued: sms retry alarm`. this keeps each agent's context small and your
 attention on one thing.
+
+## switching between changes in flight
+
+`factotum list <client>` shows every change in flight across the client's
+projects, with its progress, next task and branch. ask the lead what is in flight
+and it shows that list; when the current change is hard blocked it says so in one
+line and offers the others. if you pick one, the lead parks the current change the
+way a detour does (running tasks finish, no new ones start, a line in `threads.md`
+says why), runs `factotum switch <client> <change>` and resumes the chosen change
+where its `tasks.md` stands. it never switches without your yes. see
+[commands](../reference/commands.md#list-and-switch).

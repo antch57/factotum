@@ -62,8 +62,8 @@ built-in role models: `design` `opus`; `planner`, `build`, `review`, `security` 
     `status_line: false`.
 
     the connectors row and the plan row are under this same switch. the plan row
-    reads the newest `tasks.md` in the client's workspace and needs no setting of
-    its own. in the plain look the plan row reads `plan: <change> <done>/<total> ·
+    follows the change in focus (`factotum switch`), or else reads the newest
+    `tasks.md` in the client's workspace, and needs no setting of its own. in the plain look the plan row reads `plan: <change> <done>/<total> ·
     next <number> <title>`. see [harnesses](../supported-harnesses.md).
 
     to turn the status line off for one client, set `status_line` to `false` in
