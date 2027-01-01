@@ -539,6 +539,21 @@ class AgentsJsonTests(CoreTestCase):
         self.assertIn("Critical, Important or Minor", prompts["security"])
         self.assertIn("Once per change, before its pull request opens, you run alongside the `security` group", prompts["review"])
 
+    def test_build_reads_brief_task_and_refs(self):
+        build, design = (" ".join((ROOT / "sub_agents" / f"{r}.md").read_text().split()) for r in ("build", "design"))
+        for phrase in ("brief.md", "refs:", "only when a failing test, an error or a ref points at it"):
+            self.assertIn(phrase, build)
+        self.assertNotIn("Read the design and existing code before editing", build)
+        self.assertIn("refs:", design)
+        self.assertIn("every task", design)
+
+    def test_build_reads_skills_only_for_non_trivial_tasks(self):
+        roles = {r: " ".join((ROOT / "sub_agents" / f"{r}.md").read_text().split()) for r in ("build", "review")}
+        for phrase in ("non-trivial", "one file with no behavior change, or docs only",
+                       "{skill:superpowers:test-driven-development}"):
+            self.assertIn(phrase, roles["build"])
+        self.assertIn("Every code review MUST follow {skill:superpowers:requesting-code-review}", roles["review"])
+
     def test_docs_role_table_matches_the_roles(self):
         spec = importlib.util.spec_from_file_location("factotum_docs_table", SCRIPT)
         module = importlib.util.module_from_spec(spec)

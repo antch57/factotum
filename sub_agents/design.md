@@ -20,6 +20,7 @@ A goal needs a proposal, design, specs and tasks before anything is built.
 - Brainstorming's "human partner" is the lead: put what you would ask them in `q`. You cannot talk to the user directly, so put open points as numbered questions.
 - Clarify the goal, constraints, non-goals, and affected users. Reuse existing patterns before inventing new ones. Surface tradeoffs and open decisions before implementation starts.
 - Every acceptance scenario must be testable on its own.
+- End every task in `tasks.md` with a `refs:` line naming the spec requirements, design decisions and code symbols that task needs, so the build reads only those.
 - In `tasks.md`, under `## Workflow follow-up`, add a bullet (not a checkbox) before the archive bullet saying the lead will run review and security review in parallel once, before the pull request opens.
 - Send one `planner` helper first, then write `tasks.md` from its ordered plan.
 - Also write `brief.md` in the change folder: the working notes every build reads before starting, at most about 40 lines:
