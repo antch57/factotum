@@ -65,6 +65,9 @@ filesystem ignores it. two more rules cover what a path check cannot see:
   (`-c`, `-e`, `-E`, `-p`, including attached forms like `-c"..."`, and `--eval`), text
   piped into one, and a heredoc fed to one. the call is denied when that text names a
   protected file. a `cd`, a variable or a heredoc alone does not trigger a name check.
+- **a script that is written and then run is denied.** when one command names a
+  protected file outside the exempt text below and also runs a script (an interpreter
+  with a file argument, `source`, `.` or `./x`), it is denied.
 
 `ln`, `mount`, `tar`, and `cp` or `rsync` with a recursive flag are denied when
 they name the factotum home folder, something inside it, or a folder that holds it.
@@ -72,9 +75,12 @@ they name the factotum home folder, something inside it, or a folder that holds 
 a word with a glob character such as `*`, `?` or `[` is expanded, also ignoring letter
 case, and denied when any match is a protected file or inside the factotum home. a
 glob whose fixed start is already inside the home is denied even when nothing matches.
-a word with a backtick or an unknown variable gets a name check on that word. `Grep`
-and `Glob` are denied when their `path` is the factotum home or inside its `clients`
-folder, or when a `Glob` pattern starts there. tool calls to connector tools are
+a word with a backtick or an unknown variable gets a name check on that word. a file
+named by `-F` or `--body-file` gets the same glob expansion. `grep -r`, `rg`, `find`, `du`,
+`ls -R` and `xargs` are denied when a word, or the folder the command has moved to when it
+names no path, is the factotum home or inside its `clients` folder. `Grep` and `Glob` are
+denied when their `path` is the factotum home, inside its `clients` folder or a folder that
+holds the home (`~`, `/`), or when a `Glob` pattern starts in one of those. tool calls to connector tools are
 checked by name on the whole call, and so are the `glob` and `pattern` of the
 search tools.
 
@@ -158,9 +164,10 @@ a push with no branch to check, such as from a detached HEAD, is denied.
 the checks that the gate cannot make:
 
 - **only the lead records the marker.** a sub-agent's `git config` on a marker key
-  (any case), with `-e`, `--edit`, `-f` or `--file`, or on an `include` key, is
+  (any case), with `-e`, `--edit`, `-f`, `--file` or `--worktree`, or on an `include` key, is
   denied. a sub-agent's edit, write, redirect, `tee`, `sed -i` or copy onto a
-  repository's `.git/config` or a `config.worktree` is denied too, so sub-agents
+  repository's `.git/config` or a `config.worktree` is denied too, also when the path is
+  built with `cd`, a simple variable, a glob or split quotes, so sub-agents
   cannot mark their own work as reviewed. a sub-agent's shell text that contains
   `.fct-reviewed`, `.git/config` or `config.worktree` in any form, or that runs
   `git config` inside `-c` or `eval` code, is denied as well.
@@ -193,11 +200,11 @@ shell commands cannot be listed. both files add up; check the result with
       something passes, and so does a `query` tool that accepts writes.
     - **programs it does not know pass.** add your own rules for them in the
       harness's settings; see [security](../security.md).
-    - **settings paths have gaps.** a glob that does not spell out the file name,
-      such as `*.settings.json` in a folder, is not matched. a script, a git alias
-      or a program that builds the path at run time is not followed. a `cd` or a
-      variable the hook cannot resolve (from a command, say) is not followed, and
-      a script written by one command and run by another is not read.
+    - **settings paths have gaps.** a path built at run time by a script, a git
+      alias or a program is not followed, and neither is a route through the
+      environment. a `cd` target or variable that comes from a command
+      substitution cannot be resolved and is not followed. a script written by one
+      command and run by another is not read.
     - **it runs only where the client's settings are read.** factotum writes the
       guard's hook into each client's claude settings. a `claude` session that
       does not read those settings does not run the hook, so it checks nothing there.
