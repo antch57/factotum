@@ -284,6 +284,17 @@ class LeadPromptTests(CoreTestCase):
         ):
             self.assertIn(phrase, lead)
 
+    def test_built_in_style_stands_alone(self):
+        style = " ".join((ROOT / "styles" / "conventional.md").read_text().split())
+        for phrase in (
+            "the repo's base branch",
+            "Conventional Commits",
+            "never amend",
+            "pull request",
+            "code review and a security review",
+        ):
+            self.assertIn(phrase, style)
+
     def test_lead_always_archives_a_merged_change(self):
         lead = " ".join((ROOT / "lead.md").read_text().split())
         self.assertIn("archive the change (step 6 of the OpenSpec flow)", lead)

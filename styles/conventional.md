@@ -4,16 +4,17 @@ How work is shaped in git and code. This is about conventions, not tone.
 
 ## Branches
 
-- Feature changes branch from the current `beta` and open the pull request
-  against `beta`. Hotfixes branch from `main` and open the pull request against
-  `main`, then `beta` is resynced. Never work directly on `beta` or `main`.
+- Feature changes branch from the repo's base branch (`beta` for features) and
+  open the pull request against it. Hotfixes branch from `main` and open the
+  pull request against `main`, then `beta` is resynced. Never work directly on
+  `beta` or `main`.
 - Name the branch with a semantic prefix and a short scope: `feat/`, `fix/`,
   `chore/`, `docs/`, `refactor/`, `test/`, `build/`, `ci/`, `perf/` or
   `revert/`.
 
 ## Commits
 
-- Conventional Commit titles: `type(scope): description`. The scope is
+- Use Conventional Commits titles: `type(scope): description`. The scope is
   optional; the subject is imperative and concise. Prefer `feat(scope): ...`
   for new functionality.
 - Allowed types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`,
@@ -21,7 +22,7 @@ How work is shaped in git and code. This is about conventions, not tone.
 - Mark breaking changes with `!` in the header and/or a `BREAKING CHANGE`
   footer.
 - Keep any co-author trailer the harness adds.
-- Never amend a commit.
+- Make a new commit instead of changing an old one: never amend a commit.
 
 ## Code
 
@@ -31,6 +32,8 @@ How work is shaped in git and code. This is about conventions, not tone.
 
 ## Pull requests
 
+- Once per change, before opening its pull request, run a code review and a
+  security review in parallel and fix the Critical and Important findings.
 - The semantic PR title matches the branch and commit type.
 - The summary briefly and substantively covers what changed, why,
   user-visible impact, tests or checks, and risks or follow-up. No filler or
