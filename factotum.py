@@ -1528,24 +1528,64 @@ INTERPRETER = re.compile(r"^(eval|node|perl|python[\d.]*|ruby|bash|dash|ksh|sh|z
 REDIRECT = re.compile(r"^\d*[<>]+&?")
 
 
-def protected_path(path, cwd):
-    """Is the path, resolved against cwd, a Factotum or client settings or MCP file under the Factotum home?"""
+def expand_path(path, cwd):
+    """The real path of a tool path or shell word, with ~ and $HOME expanded, resolved against cwd."""
     path = str(path)
     for var in ("${HOME}", "$HOME"):
         path = path.replace(var, str(Path.home()))
     if path == "~" or path.startswith("~/"):
         path = str(Path.home()) + path[1:]
-    real = Path(os.path.realpath(os.path.join(cwd, path)))
-    home = Path(os.path.realpath(home_dir()))
-    if real.name == SETTINGS_FILE:
+    return Path(os.path.realpath(os.path.join(cwd, path)))
+
+
+def protected_path(path, cwd):
+    """Is the path, resolved against cwd, a Factotum or client settings or MCP file under the Factotum home?"""
+    real = expand_path(path, cwd)
+    if real.name.casefold() == SETTINGS_FILE:
         return True
-    try:
-        parts = real.relative_to(home).parts
-    except ValueError:
+    parts, home = [p.casefold() for p in real.parts], [p.casefold() for p in expand_path(home_dir(), "/").parts]
+    if parts[:len(home)] != home:
         return False
+    parts = parts[len(home):]
     if len(parts) == 1:
         return parts[0] == ".mcp.json"
     return len(parts) >= 3 and parts[0] == "clients" and "/".join(parts[2:]) in (SETTINGS_FILE, ".claude/settings.json", ".mcp.json")
+
+
+def touches_home(path, cwd):
+    """Is the path the Factotum home folder, inside it, or a folder holding it?"""
+    real, home = expand_path(path, cwd), expand_path(home_dir(), "/")
+    return real == home or home in real.parents or real in home.parents
+
+
+def word_names_file(word):
+    """Is this one word (no spaces, so not prose) a path ending in a protected settings or MCP file name?"""
+    lowered = word.casefold()
+    if any(char.isspace() for char in lowered):
+        return False
+    return lowered.endswith(SETTINGS_FILE) or (lowered.endswith((".claude/settings.json", ".mcp.json"))
+                                               and "." + NAME in lowered)
+
+
+CODE_FLAG = re.compile(r"^(-[a-zA-Z]*[ceEp]|--(eval|print|command|exec|code)\b)")
+RECURSIVE = re.compile(r"^(-[a-zA-Z]*[rRa]|--recursive|--archive)")
+
+
+def shell_needs_name_match(command, calls):
+    """Does the shell text do something the word check cannot follow (cd, variables, heredocs, code in a flag)?"""
+    if "<<" in command:
+        return True
+    for words in calls:
+        program = program_words(words)
+        head = program[0] if program else ""
+        if head in ("cd", "pushd") or (words and re.match(r"^\w+=", words[0])):
+            return True
+        if any(re.search(r"\$[\w{]", w.replace("${HOME}", "").replace("$HOME", "")) for w in words):
+            return True
+        if INTERPRETER.match(head) and (head == "eval" or "|" in command
+                                        or any(CODE_FLAG.match(arg) for arg in program[1:])):
+            return True
+    return False
 
 
 def touches_protected(name, tool_input, cwd):
@@ -1554,27 +1594,68 @@ def touches_protected(name, tool_input, cwd):
         return False
     if name.startswith("mcp__"):
         return names_settings_file(name + " " + json.dumps(tool_input))
+    if name in ("Grep", "Glob") and any(isinstance(tool_input.get(key), str) and names_settings_file(tool_input[key])
+                                        for key in ("glob", "pattern")):
+        return True
     if any(isinstance(tool_input.get(key), str) and protected_path(tool_input[key], cwd) for key in FILE_PATH_KEYS):
         return True
     command = tool_input.get("command")
     if name != "Bash" or not isinstance(command, str):
         return False
-    for words in shell_calls(command):
+    calls = shell_calls(command)
+    if shell_needs_name_match(command, calls) and names_settings_file(command):
+        return True
+    for words in calls:
         program = program_words(words)
-        if program and INTERPRETER.match(program[0]) and (program[0] == "eval" or any(
-                re.match(r"^-[a-zA-Z]*[ceEp]$", arg) for arg in program[1:])):
-            if names_settings_file(" ".join(words)):
+        head = program[0] if program else ""
+        if head in ("ln", "mount", "tar") or (head in ("cp", "rsync") and any(RECURSIVE.match(a) for a in program[1:])):
+            if any(not arg.startswith("-") and touches_home(arg, cwd) for arg in program[1:]):
                 return True
-            continue
         for word in words:
             for part in {word, REDIRECT.sub("", word), word.split("=", 1)[-1]}:
                 if not part:
                     continue
+                if word_names_file(part):
+                    return True
                 if any(mark in part.replace("${HOME}", "").replace("$HOME", "") for mark in "$*?[`"):
                     if names_settings_file(part):
                         return True
                 elif protected_path(part, cwd):
                     return True
+    return False
+
+
+GIT_CONFIG_WRITERS = {"cp", "dd", "install", "ln", "mv", "rm", "tee", "truncate"}
+
+
+def git_config_path(path, cwd):
+    """Is the path a git config file (.git/config or a config.worktree), where the review marker could be forged?"""
+    parts = [p.casefold() for p in expand_path(path, cwd).parts]
+    return parts[-1:] == ["config.worktree"] or (parts[-2:] == [".git", "config"])
+
+
+def touches_git_config(name, tool_input, cwd):
+    """Does a file tool or a shell write (redirect, tee, sed -i, cp...) target a git config file?"""
+    if not isinstance(tool_input, dict):
+        return False
+    if name in ("Edit", "Write", "NotebookEdit", "MultiEdit"):
+        return any(isinstance(tool_input.get(key), str) and git_config_path(tool_input[key], cwd)
+                   for key in FILE_PATH_KEYS)
+    command = tool_input.get("command")
+    if name != "Bash" or not isinstance(command, str):
+        return False
+    for words in shell_calls(command):
+        program = program_words(words)
+        head = program[0] if program else ""
+        targets = []
+        for i, word in enumerate(words):
+            found = re.match(r"^\d*>+&?(.*)$", word)
+            if found:
+                targets.append(found.group(1) or (words[i + 1] if i + 1 < len(words) else ""))
+        if head in GIT_CONFIG_WRITERS or (head in ("sed", "perl") and any(re.match(r"^-[a-zA-Z]*i", a) for a in program[1:])):
+            targets += [a.split("=", 1)[-1] for a in program[1:] if not a.startswith("-")]
+        if any(t and git_config_path(t, cwd) for t in targets):
+            return True
     return False
 
 
@@ -1878,43 +1959,97 @@ def git_out(where, *args):
     return done.returncode, done.stdout.strip()
 
 
+PUSH_VALUED = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+
+
+def push_branches(args, where):
+    """The local branches a git push or send-pack (its arguments, after the program) sends; an error text instead."""
+    at, skip, plain = None, False, []
+    for i, arg in enumerate(args):
+        if skip:
+            skip = False
+        elif arg.startswith("-"):
+            skip = arg in VALUED
+        else:
+            at = i
+            break
+    sub = args[at] if at is not None else ""
+    rest = args[at + (2 if sub in ("lfs", "subtree") else 1):] if at is not None else []
+    skip = False
+    for arg in rest:
+        if skip:
+            skip = False
+        elif arg.startswith("-"):
+            skip = arg in PUSH_VALUED
+        else:
+            plain.append(arg)
+    refs = plain if any(a == "--repo" or a.startswith("--repo=") for a in rest) else plain[1:]
+    if {"--all", "--mirror", "--branches"}.intersection(rest):
+        code, listed = git_out(where, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+        return [b for b in listed.split("\n") if b] if code == 0 else "the push sends every branch but they cannot be listed"
+    if {"--delete", "-d"}.intersection(rest) or ("--tags" in rest and not refs):
+        return []
+    branches, tag = [], False
+    for ref in refs:
+        if tag or ref.startswith(("refs/tags/", ":", "+:")):
+            tag = False
+        elif ref == "tag":
+            tag = True
+        else:
+            branches.append(ref.split(":")[0].lstrip("+").removeprefix("refs/heads/"))
+    if not refs:
+        branches = ["HEAD"]
+    return branches
+
+
+def marker_problem(where, branch):
+    """Why this branch has no valid review marker, or None."""
+    if branch == "HEAD":
+        code, branch = git_out(where, "symbolic-ref", "--short", "HEAD")
+        if code != 0:
+            return "the push has no branch to check for a review marker (detached HEAD?)"
+    if branch.startswith("chore/archive-"):
+        return None
+    command_hint = ('After the code review and security review, run: git config branch.%s.fct-reviewed '
+                    '"$(git rev-parse HEAD) <base>"' % branch)
+    code, marker = git_out(where, "config", "--get", "branch.%s.fct-reviewed" % branch)
+    sha = marker.split(" ")[0]
+    if code != 0 or not re.fullmatch(r"[0-9a-f]{7,64}", sha):
+        return "branch %s has no review marker. %s" % (branch, command_hint)
+    if git_out(where, "merge-base", "--is-ancestor", sha, "refs/heads/" + branch)[0] != 0:
+        return "the review marker of branch %s is not an ancestor of it. %s" % (branch, command_hint)
+    return None
+
+
 def push_gate(command, cwd):
-    """Why the lead's git push has no review marker yet, or None when it is exempt or reviewed."""
+    """Why the lead's git push has no review marker yet for one of its branches, or None when exempt or reviewed."""
     for words in shell_calls(command):
         words = program_words(words)
         if words[:1] != ["git"] or git_reason(words[1:]) != "git push":
             continue
         args = words[1:]
-        where = os.path.join(cwd, args[args.index("-C") + 1]) if "-C" in args[:args.index("push")] else cwd
-        rest = args[args.index("push") + 1:]
-        refs = plain_words(rest)[1:]
-        if {"--tags", "--delete", "-d"}.intersection(rest) or any(r.startswith((":", "refs/tags/")) for r in refs):
-            continue
-        branch = refs[0].split(":")[0].lstrip("+").removeprefix("refs/heads/") if refs else "HEAD"
-        if branch == "HEAD":
-            code, branch = git_out(where, "symbolic-ref", "--short", "HEAD")
-            if code != 0:
-                return "the push has no branch to check for a review marker (detached HEAD?)"
-        if branch.startswith("chore/archive-"):
-            continue
-        command_hint = ('After the code review and security review, run: git config branch.%s.fct-reviewed '
-                        '"$(git rev-parse HEAD) <base>"' % branch)
-        code, marker = git_out(where, "config", "--get", "branch.%s.fct-reviewed" % branch)
-        sha = marker.split(" ")[0]
-        if code != 0 or not re.fullmatch(r"[0-9a-f]{7,64}", sha):
-            return "branch %s has no review marker. %s" % (branch, command_hint)
-        if git_out(where, "merge-base", "--is-ancestor", sha, "refs/heads/" + branch)[0] != 0:
-            return "the review marker of branch %s is not an ancestor of it. %s" % (branch, command_hint)
+        where = os.path.join(cwd, args[args.index("-C") + 1]) if "-C" in args and args.index("-C") + 1 < len(args) else cwd
+        branches = push_branches(args, where)
+        if isinstance(branches, str):
+            return branches
+        for branch in branches:
+            problem = marker_problem(where, branch)
+            if problem:
+                return problem
     return None
 
 
-def marker_write(command):
-    """Does this shell text run git config on a review marker key?"""
+def marker_write(command, cwd):
+    """Does this shell text run git config on a review marker key, edit git config, or pull in an include?"""
     for words in shell_calls(command):
         words = program_words(words)
-        if words[:1] == ["git"] and "config" in plain_words(words[1:])[:1] and any(
-                w.endswith(".fct-reviewed") for w in words[2:]):
-            return True
+        if words[:1] == ["git"] and "config" in plain_words(words[1:])[:1]:
+            for word in (w.casefold() for w in words[1:]):
+                if (word.endswith(".fct-reviewed") or word.startswith("include") or word in ("-e", "--edit", "-f", "--file")
+                        or word.startswith(("--file=", "--edit="))):
+                    return True
+            if any(git_config_path(w, cwd) for w in words[2:] if not w.startswith("-")):
+                return True
     return False
 
 
@@ -1941,12 +2076,14 @@ def run_guard(client):
                 reason = ("a named agent stays alive after its job, so launch helpers without a name "
                           "(leave the name field out)")
             elif tool_input.get("subagent_type") in roles and not re.match(
-                    r"subagent: \S+ / repo: (\S+|-) / change: (\S+|-) / task( \d+)?: .+", first):
+                    r"subagent: \S+ / repo: (\S+|-) / change: (\S+|-) / task( [\w.]+)?: .+", first):
                 reason = ("a role brief starts with the header line 'subagent: <name> / repo: <repo or -> / "
-                          "change: <change or -> / task: <text>'")
+                          "change: <change or -> / task: <text>' (or 'task <n>: <text>')")
         command = tool_input.get("command") if isinstance(tool_input.get("command"), str) else ""
-        if not reason and payload.get("agent_id") and marker_write(command):
-            reason = "only the lead records the review marker (a .fct-reviewed git config key)"
+        cwd = str(payload.get("cwd") or os.getcwd())
+        if not reason and payload.get("agent_id") and (
+                marker_write(command, cwd) or touches_git_config(str(payload.get("tool_name")), tool_input, cwd)):
+            reason = "only the lead records the review marker (a .fct-reviewed git config key) or edits git config"
         if reason:
             reason += ". Do not retry or work around it."
         else:
@@ -1956,7 +2093,7 @@ def run_guard(client):
                            "action you wanted in your report")
             elif reason:
                 decision, reason = "ask", reason + " needs your yes"
-                gate = push_gate(command, str(payload.get("cwd") or os.getcwd())) if "git push" in reason else None
+                gate = push_gate(command, cwd) if "git push" in reason else None
                 if gate:
                     decision, reason = "deny", gate + ". Do not retry or work around it"
         if not reason:

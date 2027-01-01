@@ -978,6 +978,27 @@ class GuardHardeningTests(CoreTestCase):
             result = self.guard({"tool_name": tool, "tool_input": tool_input, "cwd": str(self.home)})
             self.assertEqual(result.stdout, "", tool_input)
 
+    def test_path_protection_ignores_case_and_keeps_the_name_match_for_tricky_shell(self):
+        self.write_client("acme", {})
+        name = "factotum." + "settings.json"  # built in parts: the guard denies tool text that names the file
+        folder = "~/." + "factotum"
+        client_file = "/CLIENTS/acme/.CLAUDE/" + "Settings.JSON"
+        for command in ("echo {} > ~/.Fact" + "otum/" + name.upper(), "cp x " + folder + client_file,
+                        "cd %s && tee %s.bak" % (folder, name), "d=%s; cp x $d/%s.bak" % (folder, name),
+                        "bash <<'EOF'\necho x > %s/%s.bak\nEOF" % (folder, name),
+                        "python3 -c\"open('%s.bak')\"" % name, "node --eval \"x('%s.bak')\"" % name,
+                        "ln -s %s ~/l" % folder, "cp -r %s /tmp/x" % folder, "tar cf x.tar " + folder,
+                        "cat *" + name):
+            result = self.guard({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.home)})
+            self.assertIn("factotum client --edit", result.stdout, command)
+        for tool, tool_input in (("Grep", {"pattern": name}), ("Glob", {"pattern": "**/" + name}),
+                                 ("Grep", {"glob": "*" + name, "pattern": "x"})):
+            result = self.guard({"tool_name": tool, "tool_input": tool_input, "cwd": str(self.home)})
+            self.assertIn("factotum client --edit", result.stdout, tool_input)
+        prose = self.guard({"tool_name": "Bash", "tool_input": {"command": 'echo "see %s here"' % name},
+                            "cwd": str(self.home)})
+        self.assertEqual(prose.stdout, "")
+
 
 class OutwardGuardTests(CoreTestCase):
     """Sub-agents are refused outward or hard-to-undo calls; the lead gets a prompt the user must answer."""
@@ -1108,6 +1129,8 @@ class OutwardGuardTests(CoreTestCase):
         self.assertEqual(self.decide("Agent", {"subagent_type": "build", "prompt": "fix the bug"}, sub=False), "deny")
         self.assertEqual(self.decide("Task", {"subagent_type": "build", "prompt": "x\n" + header}, sub=False), "deny")
         self.assertIsNone(self.decide("Agent", {"subagent_type": "build", "prompt": header}, sub=False))
+        dotted = "subagent: delta / repo: - / change: c / task 4.1: x\nfix the bug"
+        self.assertIsNone(self.decide("Agent", {"subagent_type": "build", "prompt": dotted}, sub=False))
 
     def test_other_agent_types_skip_the_header(self):
         self.assertIsNone(self.decide("Agent", {"subagent_type": "Explore", "prompt": "fix the bug"}, sub=False))
@@ -1140,8 +1163,8 @@ class PushGateTests(CoreTestCase):
     def mark(self, sha, branch="feat/x"):
         self.git("config", "branch.%s.fct-reviewed" % branch, "%s beta" % sha)
 
-    def decide(self, command, sub=False):
-        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.repo)}
+    def decide(self, command, sub=False, tool="Bash", tool_input=None):
+        payload = {"tool_name": tool, "tool_input": tool_input or {"command": command}, "cwd": str(self.repo)}
         if sub:
             payload["agent_id"] = "agent-1"
         done = subprocess.run([sys.executable, str(SCRIPT), "hook", "acme"], input=json.dumps(payload),
@@ -1178,6 +1201,32 @@ class PushGateTests(CoreTestCase):
 
     def test_a_sub_agent_cannot_write_the_marker(self):
         self.assertEqual(self.decide('git config branch.feat/x.fct-reviewed "abc beta"', sub=True)[0], "deny")
+
+    def test_a_sub_agent_cannot_forge_the_marker_by_other_routes(self):
+        for command in ('git config branch.feat/x.FCT-Reviewed "abc beta"', "git config -e", "git config --edit",
+                        "git config include.path ../x", "git config includeIf.gitdir:/.path x",
+                        "echo x >> .git/config", "sed -i s/a/b/ .git/config", "tee -a .git/CONFIG",
+                        "echo x > .git/worktrees/w/config.worktree"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command, sub=True)[0], "deny")
+        for tool in ("Edit", "Write"):
+            path = str(self.repo / ".git" / "config")
+            self.assertEqual(self.decide("", sub=True, tool=tool, tool_input={"file_path": path})[0], "deny")
+
+    def test_every_refspec_option_value_and_bulk_push_is_checked(self):
+        self.git("branch", "other")
+        self.mark(self.git("rev-parse", "HEAD"))
+        for command in ("git push origin feat/x other", "git push origin feat/x:feat/x other:other",
+                        "git push -o ci.skip origin other", "git push --push-option=a origin other",
+                        "git push --receive-pack x origin other", "git push --repo origin other",
+                        "git push --all", "git push --mirror", "git send-pack origin other"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command)[0], "deny")
+        self.mark(self.git("rev-parse", "HEAD"), "other")
+        for command in ("git push origin feat/x other", "git push --all", "git push -o x origin other",
+                        "git push origin tag v1", "git push origin feat/x refs/tags/v1", "git send-pack origin other"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(command)[0], "ask")
 
 
 class WrongTypeTests(CoreTestCase):
