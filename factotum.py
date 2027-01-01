@@ -3,8 +3,8 @@
 
 Usage:
   factotum.py                                      List clients
-  factotum.py [--harness <name>] <client> [fresh]  Start the lead in the client's workspace
-  factotum.py [--harness <name>] config <client>   Every setting, its value and source
+  factotum.py <client> [fresh]                     Start the lead in the client's workspace
+  factotum.py config <client>                      Every setting, its value and source
   factotum.py list <client>                        List the changes in flight in the client's workspace
   factotum.py switch <client> <change>             Move the client's focus to one change in flight
   factotum.py setup                                Check the relied-on plugins and openspec; install plugins (asks)
@@ -76,9 +76,9 @@ TAP = "antch57/tap"
 CLIENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 # One rule for project, repo and change folder names in the focus, list and switch (fullmatch: no trailing newline).
 FOCUS_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-KEYS = ("harness", "workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
+KEYS = ("workspaces", "workspace", "model", "models", "plugins", "blocked_owners", "guard_allow",
         "status_line", "visuals")
-STRING_KEYS = ("harness", "workspaces", "workspace", "model")
+STRING_KEYS = ("workspaces", "workspace", "model")
 MODEL_NAME = re.compile(r"^[A-Za-z0-9._:\[\]-]+$")
 PROTECTED = "Factotum settings are changed by the user in their own terminal (factotum client --edit), not by the agent"
 WARNED = set()
@@ -170,7 +170,7 @@ def load_settings(path, scope):
     return data
 
 
-def resolve(client, harness_flag=None):
+def resolve(client):
     """Merge built-in, global and client settings into rows of (key, value, source)."""
     base = home_dir()
     layers = [("global", load_settings(base / SETTINGS_FILE, "global")),
@@ -183,14 +183,8 @@ def resolve(client, harness_flag=None):
                 value, source = data[key], name
         return value, source
 
-    harness, source = nearest("harness", "claude")
-    if harness_flag is not None:
-        harness, source = harness_flag, "--harness"
-    if harness not in HARNESSES:
-        raise SettingsError("invalid harness %s from %s: expected claude" % (harness, source))
-    rows = [("harness", harness, source)]
     workspaces, source = nearest("workspaces", "~/" + NAME)
-    rows.append(("workspaces", workspaces, source))
+    rows = [("workspaces", workspaces, source)]
     default = str(Path(workspaces) / client)
     rows.append(("workspace",) + nearest("workspace", default))
     rows.append(("model",) + nearest("model", "sonnet"))
@@ -955,13 +949,9 @@ def claude_launch(client, fresh=False):
     return argv, str(workspace)
 
 
-HARNESSES = {"claude": (claude_launch, check_claude_version)}
-
-
-def lead_command(client, fresh=False, harness=None):
-    """Build the lead's command for the client's harness; return (argv, workspace folder)."""
-    name = {key: value for key, value, _ in resolve(client, harness)}["harness"]
-    return HARNESSES[name][0](client, fresh)
+def lead_command(client, fresh=False):
+    """Build the lead's command; return (argv, workspace folder)."""
+    return claude_launch(client, fresh)
 
 
 def list_clients():
@@ -1368,15 +1358,14 @@ def client_command(args):
     return 2
 
 
-def launch(client, fresh=False, harness=None):
+def launch(client, fresh=False):
     """Replace this process with the lead, running in the client's workspace."""
     if not CLIENT_NAME.match(client) or not (home_dir() / "clients" / client).is_dir():
         print("No client '%s'. Create it with: %s client --new %s" % (client, NAME, client), file=sys.stderr)
         return 1
     try:
-        name = {key: value for key, value, _ in resolve(client, harness)}["harness"]
-        HARNESSES[name][1]()
-        argv, workspace = lead_command(client, fresh, harness)
+        check_claude_version()
+        argv, workspace = lead_command(client, fresh)
         Path(workspace).mkdir(parents=True, exist_ok=True)
         seed_index(client, workspace)
         found = shutil.which(argv[0])
@@ -1390,9 +1379,9 @@ def launch(client, fresh=False, harness=None):
     os.execv(argv[0], argv)
 
 
-def show_config(client, harness_flag=None):
+def show_config(client):
     """Print every setting with its value and where it comes from."""
-    for key, value, source in resolve(client, harness_flag):
+    for key, value, source in resolve(client):
         shown = ", ".join(value) if isinstance(value, list) else json.dumps(value) if not isinstance(value, str) else value
         print("%-32s %-24s %s" % (key, shown, source))
 
@@ -1771,14 +1760,6 @@ def run_guard(client):
 def main(argv):
     """Run the command line; return the exit code."""
     args = list(argv)
-    harness = None
-    if "--harness" in args:
-        at = args.index("--harness")
-        if at + 1 >= len(args):
-            print("--harness needs a name", file=sys.stderr)
-            return 2
-        harness = args[at + 1]
-        del args[at:at + 2]
     if not args:
         return list_clients()
     if args[0] in ("-h", "--help", "help"):
@@ -1819,17 +1800,17 @@ def main(argv):
             print("No client '%s'. Create it with: %s client --new %s" % (args[1], NAME, args[1]), file=sys.stderr)
             return 1
         try:
-            show_config(args[1], harness)
+            show_config(args[1])
         except SettingsError as err:
             print(err, file=sys.stderr)
             return 1
         return 0
     if args[0] not in RESERVED and (len(args) == 1 or (len(args) == 2 and args[1] == "fresh")):
-        return launch(args[0], len(args) == 2, harness)
+        return launch(args[0], len(args) == 2)
     if args[0] == "setup":
         print("usage: factotum.py setup (takes no arguments)", file=sys.stderr)
         return 2
-    print("usage: factotum.py [--harness <name>] <client> [fresh] | config <client> | list <client> | switch <client> <change> | setup | use | upgrade", file=sys.stderr)
+    print("usage: factotum.py <client> [fresh] | config <client> | list <client> | switch <client> <change> | setup | use | upgrade", file=sys.stderr)
     return 2
 
 
